@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
@@ -50,6 +50,14 @@ import { normalizeCreateIssueAlternatives } from "../logic/createIssueAlternativ
 
 const LOCAL_STORAGE_KEY = "prevCreateIssueData";
 
+const createDraftContextId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+    const value = Math.floor(Math.random() * 16);
+    return (character === "x" ? value : (value & 0x3) | 0x8).toString(16);
+  });
+};
+
 dayjs.extend(utc);
 
 const criteriaTreeHasMissingIds = (items) => {
@@ -89,6 +97,7 @@ export const useCreateIssue = () => {
     []
   );
 
+  const [gisDraftContextId] = useState(() => storedData.gisDraftContextId || createDraftContextId());
   const [activeStep, setActiveStep] = useState(storedData.activeStep || 0);
   const [completed] = useState(storedData.completed || {});
   const [selectedModel, setSelectedModel] = useState(storedData.selectedModel || null);
@@ -149,7 +158,7 @@ export const useCreateIssue = () => {
   const modelSupportsConsensusSimulation =
     selectedModel?.supportsConsensusSimulation === true;
 
-  useEffect(() => {
+  const persistDraftNow = useCallback((overrides = {}) => {
     const dataToSave = buildStoredCreateIssueData({
       activeStep,
       completed,
@@ -170,30 +179,17 @@ export const useCreateIssue = () => {
       consensusMaxPhases,
       consensusThreshold,
       simulateConsensus,
+      gisDraftContextId,
     });
+    persistStoredCreateIssueData(LOCAL_STORAGE_KEY, { ...dataToSave, ...overrides });
+  }, [activeStep, completed, selectedModel, showConsensusModels, effectiveIsConsensus, alternatives,
+    criteria, addedExperts, expertWeights, expertWeightsCustomized, issueName, issueDescription,
+    expressionDomainConfig, paramValues, criteriaWeightingConfig, closureDate, consensusMaxPhases,
+    consensusThreshold, simulateConsensus, gisDraftContextId]);
 
-    persistStoredCreateIssueData(LOCAL_STORAGE_KEY, dataToSave);
-  }, [
-    activeStep,
-    completed,
-    selectedModel,
-    showConsensusModels,
-    effectiveIsConsensus,
-    alternatives,
-    criteria,
-    addedExperts,
-    expertWeights,
-    expertWeightsCustomized,
-    issueName,
-    issueDescription,
-    closureDate,
-    consensusMaxPhases,
-    consensusThreshold,
-    expressionDomainConfig,
-    paramValues,
-    criteriaWeightingConfig,
-    simulateConsensus,
-  ]);
+  useEffect(() => {
+    persistDraftNow();
+  }, [persistDraftNow]);
 
   useEffect(() => {
     if (!effectiveIsConsensus || !modelSupportsConsensusSimulation) {
@@ -531,6 +527,8 @@ export const useCreateIssue = () => {
 
   return {
     loading,
+    gisDraftContextId,
+    persistDraftNow,
     activeStep,
     completed,
     selectedModel,

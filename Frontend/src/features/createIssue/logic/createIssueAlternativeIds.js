@@ -20,10 +20,30 @@ export const normalizeCreateIssueAlternatives = (alternatives) =>
     const id = typeof alternative.id === "string" && alternative.id.trim()
       ? alternative.id
       : buildAlternativeId();
+    const gisSource = alternative.gisSource && typeof alternative.gisSource === "object"
+      && alternative.gisSource.provider === "cretevalley-gis"
+      && typeof alternative.gisSource.publicationId === "string"
+      && typeof alternative.gisSource.geometryId === "string"
+      ? {
+        provider: "cretevalley-gis",
+        publicationId: alternative.gisSource.publicationId,
+        geometryId: alternative.gisSource.geometryId,
+        originalName: typeof alternative.gisSource.originalName === "string" ? alternative.gisSource.originalName : name,
+        criterionValues: Array.isArray(alternative.gisSource.criterionValues)
+          ? alternative.gisSource.criterionValues.filter((item) => item && typeof item === "object").map((item) => ({
+            criterionId: String(item.criterionId || ""),
+            value: typeof item.value === "number" && Number.isFinite(item.value) ? item.value : null,
+            unit: typeof item.unit === "string" ? item.unit : "",
+            status: typeof item.status === "string" ? item.status : "insufficient_data",
+          }))
+          : [],
+      }
+      : null;
     return [{
       id,
       name,
       description: typeof alternative.description === "string" ? alternative.description : "",
+      ...(gisSource ? { gisSource } : {}),
     }];
   });
 

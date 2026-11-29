@@ -7,6 +7,7 @@ import {
   Divider,
   Collapse,
   Typography,
+  Alert,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import AddIcon from "@mui/icons-material/Add";
@@ -14,6 +15,8 @@ import CancelOutlinedIcon from "@mui/icons-material/CancelOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import InboxOutlinedIcon from "@mui/icons-material/InboxOutlined";
 import { TransitionGroup } from "react-transition-group";
+import PublicIcon from "@mui/icons-material/Public";
+import { isGisHandoffAvailable, startGisHandoff } from "../../../services/gisIntegration.service";
 
 import {
   addAlternative,
@@ -33,7 +36,9 @@ import {
 
 export const AlternativesStep = () => {
   const theme = useTheme();
-  const { alternatives, setAlternatives } = useCreateIssueContext();
+  const { alternatives, setAlternatives, gisDraftContextId, persistDraftNow } = useCreateIssueContext();
+  const [gisHandoffBusy, setGisHandoffBusy] = useState(false);
+  const [gisHandoffError, setGisHandoffError] = useState("");
 
   const [inputValue, setInputValue] = useState("");
   const [inputDescription, setInputDescription] = useState("");
@@ -46,6 +51,19 @@ export const AlternativesStep = () => {
   const [alternativeToRemove, setAlternativeToRemove] = useState(null);
 
   const reversed = useMemo(() => alternatives.slice().reverse(), [alternatives]);
+
+  const handleCreateGeographicalAlternatives = async () => {
+    setGisHandoffError("");
+    setGisHandoffBusy(true);
+    try {
+      persistDraftNow();
+      const destination = await startGisHandoff(gisDraftContextId);
+      window.location.assign(destination);
+    } catch (error) {
+      setGisHandoffError(error?.message || "Could not open the local GIS.");
+      setGisHandoffBusy(false);
+    }
+  };
 
   const handleAddAlternative = () => {
     addAlternative(
@@ -113,6 +131,24 @@ export const AlternativesStep = () => {
           {alternatives.length} added
         </Typography>
       </Stack>
+
+      {isGisHandoffAvailable() && <Stack spacing={0.75} sx={{ p: 1.25, border: `1px solid ${theme.palette.divider}`, borderRadius: 2, bgcolor: theme.palette.action.hover }}>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} justifyContent="space-between">
+          <Stack spacing={0.2}>
+            <Typography variant="subtitle2">Create geographical alternatives</Typography>
+            <Typography variant="caption" color="text.secondary">Use a GIS project and return a confirmed comparison publication.</Typography>
+          </Stack>
+          <Button
+            variant="outlined"
+            color="info"
+            startIcon={<PublicIcon />}
+            onClick={handleCreateGeographicalAlternatives}
+            disabled={gisHandoffBusy}
+            sx={{ flexShrink: 0 }}
+          >{gisHandoffBusy ? "Opening GIS…" : "Open Crete Valley GIS"}</Button>
+        </Stack>
+        {gisHandoffError && <Alert severity="error" onClose={() => setGisHandoffError("")}>{gisHandoffError}</Alert>}
+      </Stack>}
 
       <Stack spacing={0.75}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} alignItems="stretch">

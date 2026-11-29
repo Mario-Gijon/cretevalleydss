@@ -91,4 +91,4 @@ docs/
 
 ## Development
 
-For the additive local Docker development setup, see [docs/development.md](docs/development.md).
+For the additive local Docker development setup, see [docs/development.md](docs/development.md). For the local GIS publication handoff, see [docs/gis-integration-local.md](docs/gis-integration-local.md).

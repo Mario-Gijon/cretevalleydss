@@ -23,6 +23,7 @@ import { ExpertsStep } from "../experts/ExpertsStep";
 import { ExpressionDomainStep } from "../expressionDomains/ExpressionDomainStep";
 import { ModelSelectionStep } from "../modelSelection/ModelSelectionStep";
 import { SummaryStep } from "../summary/SummaryStep";
+import { GisPublicationReturnDialog } from "../alternatives/GisPublicationReturnDialog";
 
 import { ColorlibConnector, ColorlibStepIcon } from "./StepperLibConnector";
 import { CircularLoading } from "../../../components/LoadingProgress/CircularLoading";
@@ -135,6 +136,7 @@ const CreateIssueViewContent = () => {
 
         <Box sx={contentSx}>
           <Stack sx={{ width: "100%", minHeight: 0, mt: 2 }}>
+            <GisPublicationReturnDialog />
             <Typography
               variant="body2"
               sx={{ color: "text.secondary", fontWeight: 650, mb: 1.1, maxWidth: 760 }}

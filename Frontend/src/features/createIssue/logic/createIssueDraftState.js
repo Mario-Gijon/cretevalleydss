@@ -3,6 +3,8 @@ import dayjs from "dayjs";
 
 export const CREATE_ISSUE_DRAFT_VERSION = 1;
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const EMPTY_EXPRESSION_DOMAIN_CONFIG = {
   mode: "global",
   globalDomainId: "",
@@ -35,6 +37,7 @@ const normalizeCurrentCreateIssueDraft = (draft) => {
 
   return {
     draftVersion: CREATE_ISSUE_DRAFT_VERSION,
+    gisDraftContextId: UUID_RE.test(draft.gisDraftContextId || "") ? draft.gisDraftContextId : null,
     activeStep:
       Number.isInteger(draft.activeStep) && draft.activeStep >= 0
         ? draft.activeStep
@@ -222,8 +225,10 @@ export const buildStoredCreateIssueData = ({
   consensusMaxPhases,
   consensusThreshold,
   simulateConsensus,
+  gisDraftContextId,
 }) => ({
   draftVersion: CREATE_ISSUE_DRAFT_VERSION,
+  gisDraftContextId: UUID_RE.test(gisDraftContextId || "") ? gisDraftContextId : null,
   activeStep,
   completed,
   selectedModel,

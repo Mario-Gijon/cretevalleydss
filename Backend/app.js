@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import authRouter from "./routes/auth.route.js";
 import issueRouter from "./routes/issue.route.js";
 import adminRouter from "./routes/admin.route.js";
+import gisIntegrationRouter from "./routes/gisIntegration.route.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 
 const BACKEND_STARTED_AT = new Date().toISOString();
@@ -74,6 +75,7 @@ app.use("/api/docs/jsdoc", express.static(jsdocDirPath));
 app.use("/api/auth", authRouter);
 app.use("/api/issues", issueRouter);
 app.use("/api/admin", adminRouter);
+app.use("/api/gis-integration", gisIntegrationRouter);
 
 app.use("/api", (_req, res) => {
   return res.status(404).json({
