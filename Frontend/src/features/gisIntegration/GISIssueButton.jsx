@@ -33,6 +33,7 @@ const GISIssueButton = ({ issueId, returnView = "active", returnTab = 0, size = 
       referrerPolicy="no-referrer"
       size={size}
       variant={variant}
+      color="secondary"
       startIcon={<PublicIcon />}
       aria-label="View in GIS"
       sx={{ textTransform: "none", whiteSpace: "nowrap" }}
