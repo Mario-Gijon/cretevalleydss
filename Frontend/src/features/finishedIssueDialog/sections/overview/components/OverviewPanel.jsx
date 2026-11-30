@@ -12,6 +12,7 @@ const OverviewPanel = ({
   title,
   icon,
   count,
+  action,
   children,
   sx,
 }) => (
@@ -26,6 +27,7 @@ const OverviewPanel = ({
           {count}
         </Typography>
       ) : null}
+      {action}
     </Box>
     {children}
   </Box>

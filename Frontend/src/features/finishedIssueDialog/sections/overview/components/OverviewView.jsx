@@ -6,11 +6,11 @@ import CriteriaStructurePanel from "./CriteriaStructurePanel";
 import IssueInformationPanel from "./IssueInformationPanel";
 import ParticipationPanel from "./ParticipationPanel";
 
-const OverviewView = ({ data }) => (
+const OverviewView = ({ data, issue }) => (
   <Box sx={overviewRootSx}>
     <IssueInformationPanel data={data} />
     <Box sx={issueInfoColumnsSx}>
-      <AlternativesPanel alternatives={data.alternatives} />
+      <AlternativesPanel alternatives={data.alternatives} issue={issue} />
       <CriteriaStructurePanel data={data} />
     </Box>
     <ParticipationPanel

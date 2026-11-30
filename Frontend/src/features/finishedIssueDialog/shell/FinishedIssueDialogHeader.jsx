@@ -20,7 +20,6 @@ import MoreVertIcon from "@mui/icons-material/MoreVert";
 import { useFinishedIssueDialogContext } from "../context/finishedIssueDialog.context";
 import { formatFinishedIssuePhaseLabel } from "../logic/formatFinishedIssuePhaseLabel";
 import FinishedIssueNavigation from "./FinishedIssueNavigation";
-import GISIssueButton from "../../gisIntegration/GISIssueButton.jsx";
 import {
   finishedIssueContentFrameSx,
   finishedIssueHeaderControlsSx,
@@ -55,9 +54,6 @@ const FinishedIssueDialogHeader = () => {
             <FinishedIssueNavigation navigation={navigation} />
 
             <Stack direction="row" spacing={0.75} alignItems="center" sx={finishedIssueHeaderControlsSx}>
-              {dialog?.payload?.issue?.hasGeographicAlternatives ? (
-                <GISIssueButton issueId={dialog.payload.issue.id} returnView="finished" />
-              ) : null}
               {isCompactLayout ? (
                 <IconButton aria-label="Open issue actions" onClick={(event) => setMobileActionsMenuAnchor(event.currentTarget)}>
                   <MoreVertIcon />

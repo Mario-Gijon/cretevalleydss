@@ -1,6 +1,7 @@
 import { Box, Stack, Tooltip, Typography } from "@mui/material";
 import CategoryOutlinedIcon from "@mui/icons-material/CategoryOutlined";
 import ViewInArRoundedIcon from "@mui/icons-material/ViewInArRounded";
+import GISIssueButton from "../../../../gisIntegration/GISIssueButton.jsx";
 
 import {
   overviewAlternativeRowSx,
@@ -9,11 +10,14 @@ import {
 } from "../overview.styles";
 import OverviewPanel from "./OverviewPanel";
 
-const AlternativesPanel = ({ alternatives }) => (
+const AlternativesPanel = ({ alternatives, issue }) => (
   <OverviewPanel
     title="Alternatives"
     icon={<CategoryOutlinedIcon fontSize="small" />}
     count={alternatives.length}
+    action={issue?.hasGeographicAlternatives === true ? (
+      <GISIssueButton issueId={issue.id} returnView="finished" />
+    ) : null}
   >
     {alternatives.length ? (
       <Stack data-testid="overview-alternatives-list" spacing={0.75} sx={issueInfoSharedViewportSx}>

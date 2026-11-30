@@ -1,9 +1,23 @@
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-chartjs-2", () => ({
   Doughnut: ({ data }) => <div data-testid="participation-chart">{data.datasets[0].data.join(",")}</div>,
+}));
+
+vi.mock("../../../../../src/features/gisIntegration/GISIssueButton.jsx", () => ({
+  default: ({ issueId, returnView }) => (
+    <a
+      href={`http://localhost:5177/?dss_issue_id=${issueId}&dss_return_view=${returnView}`}
+      target="crete-valley-gis"
+      rel="opener"
+      aria-label="View in GIS"
+    >
+      <svg data-testid="gis-button-icon" />
+      View in GIS
+    </a>
+  ),
 }));
 
 import OverviewView from "../../../../../src/features/finishedIssueDialog/sections/overview/components/OverviewView";
@@ -24,14 +38,16 @@ import {
 } from "../../../../../src/features/finishedIssueDialog/sections/overview/overview.styles.js";
 import { buildFinishedIssuePayloadFixture } from "../../../../mocks/fixtures/finishedIssueDialog.fixtures.js";
 
-const renderView = (data) => render(
-  <ThemeProvider theme={createTheme()}><OverviewView data={data} /></ThemeProvider>
+const renderView = (data, issue) => render(
+  <ThemeProvider theme={createTheme()}><OverviewView data={data} issue={issue} /></ThemeProvider>
 );
 
 const dataFor = (payload = buildFinishedIssuePayloadFixture(), rows = []) => ({
   ...buildOverviewData(payload),
   expertParticipation: { rows },
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("Issue info view", () => {
   it("renders the four panels in the intended structure and only configuration fields", () => {
@@ -104,6 +120,34 @@ describe("Issue info view", () => {
     expect(screen.getByText("Named option")).toBeInTheDocument();
     expect(screen.getByText("A clear explanation.")).toBeInTheDocument();
     expect(screen.getByText("Name only")).toBeInTheDocument();
+  });
+
+  it("places the GIS link beside the alternatives count for geographic issues", () => {
+    vi.stubEnv("VITE_GIS_INTEGRATION_URL", "http://localhost:5177/");
+    const payload = buildFinishedIssuePayloadFixture();
+    payload.issue.id = "geographic-issue";
+    payload.issue.hasGeographicAlternatives = true;
+    const data = dataFor(payload);
+    renderView(data, payload.issue);
+
+    const alternativesHeader = screen.getByRole("heading", { name: "Alternatives" }).parentElement;
+    const link = within(alternativesHeader).getByRole("link", { name: "View in GIS" });
+    expect(within(alternativesHeader).getByText(String(data.alternatives.length))).toBeInTheDocument();
+    expect(link).toHaveAttribute("href", expect.stringContaining("dss_issue_id=geographic-issue"));
+    expect(link).toHaveAttribute("href", expect.stringContaining("dss_return_view=finished"));
+    expect(link).toHaveAttribute("target", "crete-valley-gis");
+    expect(link).toHaveAttribute("rel", "opener");
+    expect(link.querySelector("svg")).not.toBeNull();
+  });
+
+  it("omits the GIS link for issues without geographic alternatives", () => {
+    vi.stubEnv("VITE_GIS_INTEGRATION_URL", "http://localhost:5177/");
+    const payload = buildFinishedIssuePayloadFixture();
+    payload.issue.id = "non-geographic-issue";
+    payload.issue.hasGeographicAlternatives = false;
+    renderView(dataFor(payload), payload.issue);
+
+    expect(screen.queryByRole("link", { name: "View in GIS" })).not.toBeInTheDocument();
   });
 
   it("keeps compact status icons and allows full-process and other rows to expand into ordered details", async () => {

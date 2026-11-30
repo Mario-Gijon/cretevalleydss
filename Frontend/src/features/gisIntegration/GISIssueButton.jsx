@@ -34,10 +34,10 @@ const GISIssueButton = ({ issueId, returnView = "active", returnTab = 0, size = 
       size={size}
       variant={variant}
       startIcon={<PublicIcon />}
-      aria-label="View alternatives in GIS"
+      aria-label="View in GIS"
       sx={{ textTransform: "none", whiteSpace: "nowrap" }}
     >
-      View alternatives in GIS
+      View in GIS
     </Button>
   );
 };

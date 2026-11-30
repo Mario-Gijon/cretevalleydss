@@ -12,7 +12,7 @@ const OverviewSection = () => {
     expertParticipation: buildEvaluationsWorkspaceData({ payload, selection: null }).participation,
   };
 
-  return <OverviewView data={data} />;
+  return <OverviewView data={data} issue={payload?.issue} />;
 };
 
 export default OverviewSection;
