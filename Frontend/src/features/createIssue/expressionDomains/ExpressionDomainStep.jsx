@@ -38,6 +38,7 @@ import {
   formatSupportedExpressionDomainLabels,
   formatSupportedExpressionDomainRequirement,
 } from "../../../utils/expressionDomains";
+import { validateExpressionDomainEvaluation } from "../../expressionDomains";
 
 const normalizeDomainId = (value) => String(value || "").trim();
 
@@ -130,7 +131,7 @@ export const ExpressionDomainStep = () => {
   const theme = useTheme();
   const { allData, expressionDomainConfig, setExpressionDomainConfig } =
     useCreateIssueContext();
-  const { selectedModel, criteria } = allData;
+  const { selectedModel, criteria, alternatives = [] } = allData;
 
   const { expressionDomains, setExpressionDomains, globalDomains } =
     useIssuesDataContext();
@@ -251,6 +252,51 @@ export const ExpressionDomainStep = () => {
   };
 
   const hasCompatibleDomains = allDomains.length > 0;
+  const supportsGisAutomation = String(selectedModel?.apiModelKey || "").toLowerCase().includes("topsis")
+    && selectedModel?.evaluationStructureKey === "alternativeCriteriaMatrix";
+  const renderGisDomainStatus = (criterion) => {
+    if (!criterion?.gisSource) return null;
+    const domainId = mode === "global"
+      ? expressionDomainConfig?.globalDomainId
+      : assignmentsByCriterion[criterion.name];
+    const selectedDomain = allDomains.find((domain) => normalizeDomainId(domain?._id || domain?.id) === normalizeDomainId(domainId));
+    const values = alternatives.flatMap((alternative) => {
+      const source = alternative?.gisSource;
+      if (source?.provider !== "cretevalley-gis" || source.publicationId !== criterion.gisSource.publicationId) return [];
+      return (source.criterionValues || [])
+        .filter((cell) => cell?.criterionId === criterion.gisSource.criterionId
+          && cell.status === "available"
+          && typeof cell.value === "number"
+          && Number.isFinite(cell.value))
+        .map((cell) => ({ value: cell.value, unit: cell.unit || "" }));
+    });
+    if (values.length === 0) {
+      return <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>No finite GIS values are available for this criterion; its cells can be evaluated manually.</Alert>;
+    }
+    if (!supportsGisAutomation) {
+      return <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>GIS values are retained as references. Automatic cells require TOPSIS with the alternative-criteria matrix.</Alert>;
+    }
+    const minValue = Math.min(...values.map((item) => item.value));
+    const maxValue = Math.max(...values.map((item) => item.value));
+    let compatibleCount = 0;
+    if (selectedDomain?.typeKey === "numericContinuous") {
+      for (const item of values) {
+        try {
+          validateExpressionDomainEvaluation({ value: item.value, expressionDomain: selectedDomain });
+          compatibleCount += 1;
+        } catch {
+          // Out-of-domain measurements stay visible as editable references.
+        }
+      }
+    }
+    const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+    const unit = values.find((item) => item.unit)?.unit || "";
+    const range = `${number.format(minValue)}–${number.format(maxValue)}${unit ? ` ${unit}` : ""}`;
+    const message = selectedDomain?.typeKey === "numericContinuous"
+      ? `${compatibleCount}/${values.length} available GIS values fit the selected numeric domain. The published range is ${range}. Values outside it remain editable references; choose a domain covering the physical values to automate those cells.`
+      : `${values.length} GIS values are available (${range}). Choose a numeric continuous domain covering these physical values to automate compatible cells; other values remain editable references.`;
+    return <Alert severity={compatibleCount === values.length ? "success" : "warning"} sx={{ mt: 0.6, py: 0 }}>{message}</Alert>;
+  };
 
   return (
     <>
@@ -429,12 +475,17 @@ export const ExpressionDomainStep = () => {
                   Common domain
                 </Typography>
 
-                <DomainSelect
-                  label="Domain"
-                  value={expressionDomainConfig?.globalDomainId}
-                  allDomains={allDomains}
-                  onChange={updateGlobalDomainId}
-                />
+                <Stack spacing={0.4}>
+                  <DomainSelect
+                    label="Domain"
+                    value={expressionDomainConfig?.globalDomainId}
+                    allDomains={allDomains}
+                    onChange={updateGlobalDomainId}
+                  />
+                  {leafCriteria.filter((criterion) => criterion?.gisSource).map((criterion) => (
+                    <Box key={criterion.id}>{renderGisDomainStatus(criterion)}</Box>
+                  ))}
+                </Stack>
               </Box>
             ) : (
               <Stack
@@ -466,12 +517,17 @@ export const ExpressionDomainStep = () => {
                       {criterionName}
                     </Typography>
 
-                    <DomainSelect
-                      label="Domain"
-                      value={assignmentsByCriterion[criterionName]}
-                      allDomains={allDomains}
-                      onChange={(domainId) => updateCriterionDomainId(criterionName, domainId)}
-                    />
+                    <Stack spacing={0.4}>
+                      <DomainSelect
+                        label="Domain"
+                        value={assignmentsByCriterion[criterionName]}
+                        allDomains={allDomains}
+                        onChange={(domainId) => updateCriterionDomainId(criterionName, domainId)}
+                      />
+                      {leafCriteria.find((criterion) => criterion.name === criterionName)?.gisSource
+                        ? renderGisDomainStatus(leafCriteria.find((criterion) => criterion.name === criterionName))
+                        : null}
+                    </Stack>
                   </Fragment>
                 ))}
               </Stack>

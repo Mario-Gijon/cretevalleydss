@@ -55,6 +55,17 @@ const AlternativeCriteriaMatrixView = ({
     }
   }, [alternatives, collectiveEvaluation, criteria]);
   const gisCriteria = criteria.filter((criterion) => criterion.gisObjective);
+  const gisCellCounts = gisCriteria.reduce((counts, criterion) => {
+    for (const alternative of alternatives) {
+      const source = criterion.gisObjective.values?.find((item) => item.alternativeId === alternative.id);
+      if (source?.status !== "available" || typeof source.value !== "number" || !Number.isFinite(source.value)) continue;
+      counts.available += 1;
+      if (typeof source.autoEvaluation === "boolean" ? source.autoEvaluation : criterion.gisObjective.autoEvaluation === true) {
+        counts.automatic += 1;
+      }
+    }
+    return counts;
+  }, { available: 0, automatic: 0 });
 
   if (!hasEvaluation) {
     return <Alert severity="error">Evaluation payload is invalid.</Alert>;
@@ -78,6 +89,20 @@ const AlternativeCriteriaMatrixView = ({
         value,
         expressionDomain: criterion.expressionDomain,
       });
+      const gisSourceCell = criterion.gisObjective?.values?.find((item) => item.alternativeId === rowId);
+      const hasVerifiedGisValue = gisSourceCell?.status === "available"
+        && typeof gisSourceCell.value === "number"
+        && Number.isFinite(gisSourceCell.value);
+      const cellAutoEvaluation = typeof gisSourceCell?.autoEvaluation === "boolean"
+        ? gisSourceCell.autoEvaluation
+        : criterion.gisObjective?.autoEvaluation === true;
+      const gisObjectiveCell = hasVerifiedGisValue ? {
+        sourceName: criterion.gisObjective.sourceName,
+        unit: gisSourceCell.unit || criterion.gisObjective.unit,
+        value: gisSourceCell.value,
+        autoEvaluation: cellAutoEvaluation,
+        reason: gisSourceCell.reason || null,
+      } : null;
 
       return (
         <Cell
@@ -86,8 +111,8 @@ const AlternativeCriteriaMatrixView = ({
           expressionDomain={criterion.expressionDomain}
           value={value}
           collectiveValue={collectiveResolution.payload?.[rowId]?.[criterion.id]}
-          permitEdit={permitEdit && criterion.gisObjective?.autoEvaluation !== true}
-          gisObjective={criterion.gisObjective || null}
+          permitEdit={permitEdit && gisObjectiveCell?.autoEvaluation !== true}
+          gisObjective={gisObjectiveCell}
           error={validationMessage}
           onChange={(nextValue) =>
             handleValueChange({
@@ -110,10 +135,7 @@ const AlternativeCriteriaMatrixView = ({
       ) : null}
       {gisCriteria.length > 0 ? (
         <Alert severity="info" sx={{ mb: 1.5 }}>
-          {gisCriteria.map((criterion) => criterion.name).join(", ")}: GIS objective data is retained with its publication reference.
-          {gisCriteria.some((criterion) => criterion.gisObjective.autoEvaluation)
-            ? " Verified values are filled automatically and cannot be edited."
-            : " This model or domain keeps the GIS values as reference data; enter evaluation values manually."}
+          {gisCriteria.map((criterion) => criterion.name).join(", ")}: {gisCellCounts.automatic} verified GIS {gisCellCounts.automatic === 1 ? "cell is" : "cells are"} filled and locked. {gisCellCounts.available - gisCellCounts.automatic} available {gisCellCounts.available - gisCellCounts.automatic === 1 ? "value remains" : "values remain"} reference data; missing cells are editable.
         </Alert>
       ) : null}
       <DataGrid

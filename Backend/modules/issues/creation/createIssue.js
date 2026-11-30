@@ -30,8 +30,8 @@ import {
   AppError,
 } from "../../../utils/common/errors.js";
 import axios from "axios";
-import { validateExpressionDomainEvaluationOrThrow } from "../../expressionDomains/validateExpressionDomainEvaluation.js";
 import { resolveGisIssueSourcesOrThrow } from "../../gisIntegration/resolveGisIssueSources.js";
+import { resolveGisObjectiveCellCompatibility } from "../../gisIntegration/resolveGisObjectiveCellCompatibility.js";
 import {
   buildIssueCreationDocument,
 } from "./buildIssueDocument.js";
@@ -177,29 +177,12 @@ export const prepareIssueCreation = async ({
         }).find((item) => item.id === source.draftId);
         const domainId = criterion ? domainIdByCriterionName.get(criterion.name) : null;
         const domain = domainDocs.find((item) => String(item._id) === String(domainId));
-        const fullCoverage = source.values.length === input.normalizedAlternatives.length
-          && source.values.every((item) => item.status === "available" && Number.isFinite(item.value));
-        const availableUnits = new Set(source.values.filter((item) => item.status === "available").map((item) => item.unit));
-        const unitsMatch = availableUnits.size <= 1 && (!source.unit || availableUnits.size === 0 || availableUnits.has(source.unit));
-        let reason = null;
-        let autoEvaluation = false;
-        if (!String(apiModelKey).toLowerCase().includes("topsis") || evaluationStructureKey !== "alternativeCriteriaMatrix") {
-          reason = "unsupported_model_or_structure";
-        } else if (!domain || domain.typeKey !== "numericContinuous") {
-          reason = "numeric_continuous_domain_required";
-        } else if (!fullCoverage) {
-          reason = "missing_values";
-        } else if (!unitsMatch) {
-          reason = "incompatible_units";
-        } else {
-          try {
-            source.values.forEach((item) => validateExpressionDomainEvaluationOrThrow({ value: item.value, expressionDomain: domain.toObject() }));
-            autoEvaluation = true;
-          } catch {
-            reason = "value_outside_domain";
-          }
-        }
-        return { ...source, autoEvaluation, reason };
+        return resolveGisObjectiveCellCompatibility({
+          source,
+          domain,
+          apiModelKey,
+          evaluationStructureKey,
+        });
       }),
     }
     : null;
@@ -369,6 +352,8 @@ export const persistPreparedIssueCreation = async ({
         status: value.status,
         unit: value.unit,
         geometryId: value.geometryId,
+        autoEvaluation: value.autoEvaluation,
+        reason: value.reason,
       })),
     }));
     if (mappedAlternatives.some((item) => !item.alternative) || mappedCriteria.some((item) => !item.criterion || item.values.some((value) => !value.alternative))) {

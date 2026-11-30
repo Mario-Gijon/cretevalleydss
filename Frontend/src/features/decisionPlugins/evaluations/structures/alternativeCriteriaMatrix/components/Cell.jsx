@@ -18,6 +18,9 @@ const Cell = ({
   error,
   onChange,
 }) => {
+  const gisReferenceValue = gisObjective && typeof gisObjective.value === "number" && Number.isFinite(gisObjective.value)
+    ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(gisObjective.value)
+    : null;
   const hasCollectiveValue = collectiveValue !== undefined;
   const collectivePresentation = hasCollectiveValue
     ? formatCollectiveValue({
@@ -79,8 +82,8 @@ const Cell = ({
       ) : null}
       {gisObjective ? (
         <Chip
-          label="GIS"
-          title={`${gisObjective.sourceName || criterionName} · ${gisObjective.unit || "sin unidad"}${gisObjective.autoEvaluation ? " · objetivo verificado, no editable" : " · referencia"}`}
+          label={gisObjective.autoEvaluation ? "GIS" : `GIS · ${gisReferenceValue}${gisObjective.unit ? ` ${gisObjective.unit}` : ""}`}
+          title={`${gisObjective.sourceName || criterionName} · ${gisObjective.unit || "sin unidad"} · ${gisObjective.autoEvaluation ? "objetivo verificado, no editable" : "valor GIS de referencia; evaluación editable"}`}
           variant="outlined"
           size="small"
           sx={cellSx.chip}

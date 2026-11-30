@@ -71,6 +71,48 @@ describe("alternativeCriteriaMatrix payload", () => {
     })).resolves.toEqual(buildPayload(8.2, 3.1));
   });
 
+  it("automates only verified compatible GIS cells in a mixed geographic/manual row set", async () => {
+    const objective = {
+      ...buildDecisionContext().leafCriteria[0],
+      gisObjective: {
+        autoEvaluation: false,
+        values: [
+          { alternativeId: "alternative1", value: 0, status: "available", autoEvaluation: true },
+          { alternativeId: "alternative2", value: null, status: "missing_source", autoEvaluation: false },
+        ],
+      },
+    };
+    const decisionContext = { ...buildDecisionContext(), leafCriteria: [objective] };
+
+    await expect(getAlternativeCriteriaMatrixPayload({ payload: null, decisionContext }))
+      .resolves.toEqual(buildPayload(0, ""));
+    await expect(saveAlternativeCriteriaMatrixPayload({
+      payload: buildPayload(9, 4.5),
+      decisionContext,
+      mode: "submit",
+    })).resolves.toEqual(buildPayload(0, 4.5));
+  });
+
+  it("keeps an out-of-domain GIS value as an editable reference", async () => {
+    const criterion = {
+      ...buildDecisionContext().leafCriteria[0],
+      gisObjective: {
+        autoEvaluation: false,
+        values: [
+          { alternativeId: "alternative1", value: 1852.99, status: "available", unit: "ha", autoEvaluation: false, reason: "value_outside_domain" },
+          { alternativeId: "alternative2", value: null, status: "missing_source", autoEvaluation: false },
+        ],
+      },
+    };
+    const decisionContext = { ...buildDecisionContext(), leafCriteria: [criterion] };
+
+    await expect(saveAlternativeCriteriaMatrixPayload({
+      payload: buildPayload(8, 6),
+      decisionContext,
+      mode: "submit",
+    })).resolves.toEqual(buildPayload(8, 6));
+  });
+
   it("normalizes synchronously from explicit alternatives and criteria", () => {
     const decisionContext = buildDecisionContext();
     const normalizedPayload = normalizeAlternativeCriteriaMatrix({

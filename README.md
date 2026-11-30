@@ -18,3 +18,5 @@ The [local development guide](docs/development.md) covers Docker Compose and the
 ## GIS integration
 
 The DSS can bring a published map comparison from [Crete Valley GIS](https://github.com/Mario-Gijon/cretevalleygis) into an issue. **View alternatives in GIS** opens the read-only map view without putting credentials in the URL. Its back action returns to the originating Active or Finished Issues page and reopens the issue when the signed-in user still has access. See the [local integration guide](docs/gis-integration-local.md).
+
+GIS objective values are archived as verified publication snapshots and applied per alternative–criterion cell only when their units and numeric domain are compatible. Missing or incompatible cells remain editable; the backend enforces automatic values independently of browser requests. See the GIS handoff guide for domain setup and a local demonstration checklist.

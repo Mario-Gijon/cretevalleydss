@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveGisIssueSourcesOrThrow } from "../modules/gisIntegration/resolveGisIssueSources.js";
+import { resolveGisObjectiveCellCompatibility } from "../modules/gisIntegration/resolveGisObjectiveCellCompatibility.js";
 import { normalizeCreateIssueInput } from "../modules/issues/creation/normalizeCreateIssueInput.js";
 import { Issue } from "../models/Issues.js";
 import mongoose from "mongoose";
@@ -33,6 +34,49 @@ afterEach(() => {
 });
 
 describe("verified GIS Issue sources", () => {
+  it("marks compatible GIS measurements per cell, preserving zero and leaving missing or incompatible values manual", () => {
+    const resolved = resolveGisObjectiveCellCompatibility({
+      source: {
+        unit: "ha",
+        values: [
+          { draftId: "zero", value: 0, status: "available", unit: "ha" },
+          { draftId: "manual", value: null, status: "missing_source", unit: "ha" },
+          { draftId: "outside", value: 1852.99, status: "available", unit: "ha" },
+          { draftId: "wrong-unit", value: 8, status: "available", unit: "km²" },
+        ],
+      },
+      domain: { typeKey: "numericContinuous", definition: { min: 0, max: 10 } },
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+    });
+
+    expect(resolved.values.map(({ autoEvaluation, reason }) => ({ autoEvaluation, reason }))).toEqual([
+      { autoEvaluation: true, reason: null },
+      { autoEvaluation: false, reason: "missing_values" },
+      { autoEvaluation: false, reason: "value_outside_domain" },
+      { autoEvaluation: false, reason: "incompatible_units" },
+    ]);
+    expect(resolved.values[0].value).toBe(0);
+    expect(resolved.values[1].value).toBeNull();
+    expect(resolved.autoEvaluation).toBe(false);
+  });
+
+  it("keeps all cells as references when the model or expression domain is incompatible", () => {
+    const source = { values: [{ value: 2, status: "available", unit: "m" }] };
+    expect(resolveGisObjectiveCellCompatibility({
+      source,
+      domain: { typeKey: "numericContinuous", definition: { min: 0, max: 10 } },
+      apiModelKey: "other-model",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+    }).values[0]).toMatchObject({ autoEvaluation: false, reason: "unsupported_model_or_structure" });
+    expect(resolveGisObjectiveCellCompatibility({
+      source,
+      domain: { typeKey: "linguisticOrdinal", definition: { labels: [] } },
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+    }).values[0]).toMatchObject({ autoEvaluation: false, reason: "numeric_continuous_domain_required" });
+  });
+
   it("stores compact Mongo references and leaves legacy Issues without GIS", () => {
     const id = () => new mongoose.Types.ObjectId();
     const ownerId = id();

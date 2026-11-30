@@ -137,6 +137,64 @@ describe("AlternativeCriteriaMatrixView", () => {
     });
   });
 
+  it("shows and locks GIS only for a verified automatic cell while keeping a manual cell editable", () => {
+    renderWithProviders(
+      <AlternativeCriteriaMatrixView
+        decisionContext={buildDecisionContext([{
+          id: "criterion-1",
+          name: "Area",
+          expressionDomain: numericDomain,
+          gisObjective: {
+            sourceName: "Surface",
+            unit: "ha",
+            autoEvaluation: false,
+            values: [
+              { alternativeId: "alt-a", value: 0, status: "available", unit: "ha", autoEvaluation: true },
+              { alternativeId: "alt-b", value: null, status: "missing_source", unit: "ha", autoEvaluation: false },
+            ],
+          },
+        }])}
+        evaluation={{ "alt-a": { "criterion-1": 0 }, "alt-b": { "criterion-1": "" } }}
+        setEvaluation={vi.fn()}
+        collectiveEvaluation={null}
+        readOnly={false}
+      />
+    );
+
+    expect(screen.getAllByText("GIS")).toHaveLength(1);
+    expect(screen.getByDisplayValue("0")).toBeDisabled();
+    expect(screen.getAllByRole("textbox")[1]).not.toBeDisabled();
+  });
+
+  it("shows incompatible GIS values as visible references without locking manual input", () => {
+    renderWithProviders(
+      <AlternativeCriteriaMatrixView
+        decisionContext={buildDecisionContext([{
+          id: "criterion-1",
+          name: "Area",
+          expressionDomain: numericDomain,
+          gisObjective: {
+            sourceName: "Surface",
+            unit: "ha",
+            autoEvaluation: false,
+            values: [
+              { alternativeId: "alt-a", value: 1852.99, status: "available", unit: "ha", autoEvaluation: false, reason: "value_outside_domain" },
+              { alternativeId: "alt-b", value: null, status: "missing_source", unit: "ha", autoEvaluation: false },
+            ],
+          },
+        }])}
+        evaluation={{ "alt-a": { "criterion-1": 8 }, "alt-b": { "criterion-1": 6 } }}
+        setEvaluation={vi.fn()}
+        collectiveEvaluation={null}
+        readOnly={false}
+      />
+    );
+
+    expect(screen.getByText("GIS · 1,852.99 ha")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("8")).not.toBeDisabled();
+    expect(screen.getByDisplayValue("6")).not.toBeDisabled();
+  });
+
   it("renders expression-domain inputs for numeric, ordinal, and fuzzy criteria", () => {
     renderWithProviders(
       <AlternativeCriteriaMatrixView

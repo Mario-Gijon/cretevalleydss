@@ -31,6 +31,8 @@ const gisIntegrationSchema = new Schema({
       status: { type: String, required: true },
       unit: { type: String, default: "" },
       geometryId: { type: String, default: null },
+      autoEvaluation: { type: Boolean, default: undefined },
+      reason: { type: String, default: undefined },
     }],
   }],
 }, { _id: false, minimize: false });

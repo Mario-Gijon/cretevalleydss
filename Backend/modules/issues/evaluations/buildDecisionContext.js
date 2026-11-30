@@ -338,6 +338,8 @@ const serializeLeafCriterionItemsOrThrow = async ({ issue, leafCriteria }) => {
             value: Number.isFinite(item.value) ? item.value : null,
             status: item.status,
             unit: item.unit,
+            ...(typeof item.autoEvaluation === "boolean" ? { autoEvaluation: item.autoEvaluation } : {}),
+            ...(item.reason ? { reason: item.reason } : {}),
           })),
         },
       } : {}),
