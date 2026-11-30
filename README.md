@@ -92,3 +92,8 @@ docs/
 ## Development
 
 For the additive local Docker development setup, see [docs/development.md](docs/development.md). For the local GIS publication handoff, see [docs/gis-integration-local.md](docs/gis-integration-local.md).
+
+
+## GIS integration return navigation
+
+The **View alternatives in GIS** action opens the read-only GIS Issue view without transferring credentials in the URL. Its back action returns to the originating Active or Finished Issues page and reopens that Issue when it remains available to the signed-in user.

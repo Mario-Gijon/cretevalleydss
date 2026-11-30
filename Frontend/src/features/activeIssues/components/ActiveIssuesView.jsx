@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { useIssuesDataContext } from "../../../context/issues/issues.context";
 import { useSnackbarAlertContext } from "../../../context/snackbarAlert/snackbarAlert.context";
@@ -30,6 +30,10 @@ import { IssueExpertsProvider } from "../../issueExperts/provider";
 const ActiveIssuesView = () => {
   const theme = useTheme();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const returnIssueId = searchParams.get("gis_return_issue");
+  const returnIssueTab = Number(searchParams.get("gis_return_tab"));
+  const openedReturnIssueRef = useRef(null);
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const isLgUp = useMediaQuery(theme.breakpoints.up("lg"));
 
@@ -100,6 +104,21 @@ const ActiveIssuesView = () => {
     activeIssues,
     loading,
   });
+
+  useEffect(() => {
+    if (loading || !returnIssueId || openedReturnIssueRef.current === returnIssueId) return;
+
+    const issueExists = activeIssues?.some((issue) => String(issue.id) === returnIssueId);
+    if (issueExists) {
+      openedReturnIssueRef.current = returnIssueId;
+      openDetailsById(returnIssueId, Number.isInteger(returnIssueTab) ? returnIssueTab : 0);
+    }
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("gis_return_issue");
+    nextParams.delete("gis_return_tab");
+    setSearchParams(nextParams, { replace: true });
+  }, [activeIssues, loading, openDetailsById, returnIssueId, returnIssueTab, searchParams, setSearchParams]);
 
   const {
     busy,

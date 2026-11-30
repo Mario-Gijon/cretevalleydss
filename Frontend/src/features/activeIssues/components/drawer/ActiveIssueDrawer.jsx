@@ -181,6 +181,7 @@ const ActiveIssueDrawer = ({
         <Stack sx={{ height: "100%" }}>
           <ActiveIssueDrawerHeader
             selectedIssue={selectedIssue}
+            returnTab={drawerTab}
             alternativesCount={alternatives.length}
             criteriaCount={criteriaCount}
             totalExperts={totalExperts}

@@ -56,7 +56,7 @@ const FinishedIssueDialogHeader = () => {
 
             <Stack direction="row" spacing={0.75} alignItems="center" sx={finishedIssueHeaderControlsSx}>
               {dialog?.payload?.issue?.hasGeographicAlternatives ? (
-                <GISIssueButton issueId={dialog.payload.issue.id} />
+                <GISIssueButton issueId={dialog.payload.issue.id} returnView="finished" />
               ) : null}
               {isCompactLayout ? (
                 <IconButton aria-label="Open issue actions" onClick={(event) => setMobileActionsMenuAnchor(event.currentTarget)}>

@@ -55,12 +55,12 @@ export const useActiveIssueDrawer = ({
    * @param {string} issueId Id del issue.
    * @returns {void}
    */
-  const openDetailsById = (issueId) => {
+  const openDetailsById = (issueId, tab = 0) => {
     if (!issueId) return;
 
     setSelectedIssueId(issueId);
     setDrawerOpen(true);
-    setDrawerTab(0);
+    setDrawerTab(Number.isInteger(tab) && tab >= 0 && tab <= 4 ? tab : 0);
   };
 
   /**

@@ -30,6 +30,7 @@ const ActiveIssueDrawerHeader = ({
   criteriaCount,
   totalExperts,
   deadlineLabel,
+  returnTab = 0,
   onClose,
 }) => {
   const theme = useTheme();
@@ -96,7 +97,7 @@ const ActiveIssueDrawerHeader = ({
 
         <Stack direction="row" spacing={0.75} alignItems="center">
           {selectedIssue?.hasGeographicAlternatives ? (
-            <GISIssueButton issueId={selectedIssue.id} />
+            <GISIssueButton issueId={selectedIssue.id} returnView="active" returnTab={returnTab} />
           ) : null}
           <IconButton
           aria-label="Close issue details"

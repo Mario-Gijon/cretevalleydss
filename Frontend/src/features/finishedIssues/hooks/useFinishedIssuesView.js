@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { useSearchParams } from "react-router-dom";
 
 import { useIssuesDataContext } from "../../../context/issues/issues.context";
 import { useSnackbarAlertContext } from "../../../context/snackbarAlert/snackbarAlert.context";
@@ -15,6 +17,9 @@ import { useFinishedIssuesListing } from "./useFinishedIssuesListing";
  */
 export const useFinishedIssuesView = () => {
   const { showSnackbarAlert } = useSnackbarAlertContext();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const returnIssueId = searchParams.get("gis_return_issue");
+  const openedReturnIssueRef = useRef(null);
   const {
     issueCreated,
     setIssueCreated,
@@ -91,6 +96,20 @@ export const useFinishedIssuesView = () => {
     setSelectedIssue(null);
     setOpenFinishedIssueDialog(false);
   };
+
+  useEffect(() => {
+    if (loading || !returnIssueId || openedReturnIssueRef.current === returnIssueId) return;
+
+    const issue = finishedIssues?.find((item) => String(item.id) === returnIssueId);
+    if (issue) {
+      openedReturnIssueRef.current = returnIssueId;
+      openDetails(issue);
+    }
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("gis_return_issue");
+    setSearchParams(nextParams, { replace: true });
+  }, [finishedIssues, loading, openDetails, returnIssueId, searchParams, setSearchParams]);
 
   /**
    * Ejecuta la eliminación del issue finalizado seleccionado.
