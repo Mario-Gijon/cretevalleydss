@@ -296,27 +296,53 @@ const serializeLeafCriterionItemsOrThrow = async ({ issue, leafCriteria }) => {
     });
   }
 
-  return resolvedLeafCriteria.map((criterion) => ({
-    id: toIdString(criterion?._id || criterion?.id) || null,
-    name:
-      typeof criterion === "string"
-        ? criterion.trim()
-        : typeof criterion?.name === "string"
-          ? criterion.name.trim()
-          : "",
-    type:
-      typeof criterion === "string"
-        ? null
-        : typeof criterion?.type === "string"
-          ? criterion.type
-          : null,
-    expressionDomain:
-      typeof criterion === "string"
-        ? null
-        : hasUsableSerializedExpressionDomain(criterion?.expressionDomain)
-          ? cloneSerializable(criterion.expressionDomain, null)
-          : null,
-  }));
+  const gisCriterionById = new Map((issue?.gisIntegration?.criteria || []).map((item) => [
+    toIdString(item?.criterion) || null,
+    item,
+  ]));
+  return resolvedLeafCriteria.map((criterion) => {
+    const id = toIdString(criterion?._id || criterion?.id) || null;
+    const gis = gisCriterionById.get(id);
+    return {
+      id,
+      name:
+        typeof criterion === "string"
+          ? criterion.trim()
+          : typeof criterion?.name === "string"
+            ? criterion.name.trim()
+            : "",
+      type:
+        typeof criterion === "string"
+          ? null
+          : typeof criterion?.type === "string"
+            ? criterion.type
+            : null,
+      expressionDomain:
+        typeof criterion === "string"
+          ? null
+          : hasUsableSerializedExpressionDomain(criterion?.expressionDomain)
+            ? cloneSerializable(criterion.expressionDomain, null)
+            : null,
+      ...(gis ? {
+        gisObjective: {
+          provider: "cretevalley-gis",
+          publicationId: gis.publicationId,
+          criterionId: gis.gisCriterionId,
+          sourceName: gis.sourceName,
+          sourceDescription: gis.sourceDescription,
+          unit: gis.unit,
+          autoEvaluation: gis.autoEvaluation === true,
+          reason: gis.reason || null,
+          values: (gis.values || []).map((item) => ({
+            alternativeId: toIdString(item.alternative) || null,
+            value: Number.isFinite(item.value) ? item.value : null,
+            status: item.status,
+            unit: item.unit,
+          })),
+        },
+      } : {}),
+    };
+  });
 };
 
 const serializeCriteriaTree = ({ criteriaDocs, leafItems }) => {

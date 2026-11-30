@@ -32,6 +32,9 @@ export const normalizeCreateIssueAlternatives = (alternatives) =>
         criterionValues: Array.isArray(alternative.gisSource.criterionValues)
           ? alternative.gisSource.criterionValues.filter((item) => item && typeof item === "object").map((item) => ({
             criterionId: String(item.criterionId || ""),
+            name: typeof item.name === "string" ? item.name : "",
+            description: typeof item.description === "string" ? item.description : "",
+            definitionAvailable: item.definitionAvailable !== false,
             value: typeof item.value === "number" && Number.isFinite(item.value) ? item.value : null,
             unit: typeof item.unit === "string" ? item.unit : "",
             status: typeof item.status === "string" ? item.status : "insufficient_data",

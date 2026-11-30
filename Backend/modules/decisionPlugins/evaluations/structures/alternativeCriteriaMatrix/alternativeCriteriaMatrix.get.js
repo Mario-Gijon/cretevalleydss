@@ -7,21 +7,16 @@ export const getAlternativeCriteriaMatrixPayload = async ({
 }) => {
   const alternatives = decisionContext.alternatives;
   const criteria = decisionContext.leafCriteria;
-  let resolvedPayload;
-
-  if (payload === null || payload === undefined) {
-    resolvedPayload = buildEmptyAlternativeCriteriaMatrix({
+  const resolvedPayload = payload === null || payload === undefined
+    ? buildEmptyAlternativeCriteriaMatrix({
       alternatives,
       criteria,
-    });
-  } else {
-    resolvedPayload = normalizeAlternativeCriteriaMatrix({
-      payload,
-      alternatives,
-      criteria,
-      requireValue: false,
-    });
-  }
-
-  return resolvedPayload;
+    })
+    : payload;
+  return normalizeAlternativeCriteriaMatrix({
+    payload: resolvedPayload,
+    alternatives,
+    criteria,
+    requireValue: false,
+  });
 };

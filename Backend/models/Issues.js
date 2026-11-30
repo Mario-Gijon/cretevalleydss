@@ -4,6 +4,37 @@ import {
   ISSUE_NAME_MAX_LENGTH,
 } from "../modules/issues/shared/entityLimits.js";
 
+const gisIntegrationSchema = new Schema({
+  provider: { type: String, enum: ["cretevalley-gis"], required: true },
+  publicationIds: { type: [String], required: true },
+  alternatives: [{
+    _id: false,
+    alternative: { type: Schema.Types.ObjectId, ref: "Alternative", required: true },
+    publicationId: { type: String, required: true },
+    geometryId: { type: String, required: true },
+    sourceName: { type: String, default: "" },
+  }],
+  criteria: [{
+    _id: false,
+    criterion: { type: Schema.Types.ObjectId, ref: "Criterion", required: true },
+    publicationId: { type: String, required: true },
+    gisCriterionId: { type: String, required: true },
+    sourceName: { type: String, default: "" },
+    sourceDescription: { type: String, default: "" },
+    unit: { type: String, default: "" },
+    autoEvaluation: { type: Boolean, default: false },
+    reason: { type: String, default: null },
+    values: [{
+      _id: false,
+      alternative: { type: Schema.Types.ObjectId, ref: "Alternative", required: true },
+      value: { type: Number, default: null },
+      status: { type: String, required: true },
+      unit: { type: String, default: "" },
+      geometryId: { type: String, default: null },
+    }],
+  }],
+}, { _id: false, minimize: false });
+
 const issueSchema = new Schema(
   {
     ownerId: {
@@ -148,6 +179,7 @@ const issueSchema = new Schema(
       min: 0,
       default: 0,
     },
+    gisIntegration: { type: gisIntegrationSchema, default: null },
   },
   {
     timestamps: true,

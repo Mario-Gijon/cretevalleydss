@@ -157,7 +157,15 @@ export function GisPublicationReturnDialog() {
             publicationId: confirmed.id,
             geometryId: authoritative.geometryId,
             originalName: authoritative.name,
-            criterionValues: authoritative.criteria,
+            criterionValues: authoritative.criteria.map((cell) => {
+              const definition = confirmed.criteria.find((item) => item.id === cell.criterionId);
+              return {
+                ...cell,
+                name: definition?.name || cell.criterionId,
+                description: definition?.description || "",
+                definitionAvailable: definition?.definitionAvailable !== false,
+              };
+            }),
           },
         };
       });

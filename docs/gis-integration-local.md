@@ -2,11 +2,13 @@
 
 The development handoff lets a draft in Create Issue open the GIS at `http://localhost:5177`, select an immutable objective-comparison publication, and return to `http://localhost:5173/dashboard/create` for review. Manual alternatives remain available. Returning without a publication does not change the draft.
 
-The DSS API issues a random, short-lived handoff state bound to the authenticated user and the saved browser draft context. On return, the authenticated DSS API fetches the publication from `GIS_SERVICE_URL`, displays alternatives and objective values for review, and imports selected alternatives only after confirmation. Geographic source IDs, publication IDs, and DSS alternative IDs are stored in the local draft. Criteria values are provenance/preview data only; this flow does not add them to model evaluation inputs or create an Issue record.
+The DSS API issues a random handoff state bound to the authenticated user and the saved browser draft context. It expires after eight hours. On return, the authenticated DSS API fetches the publication from `GIS_SERVICE_URL`, displays alternatives and objective values for review, and imports selected alternatives only after confirmation. The Create Issue criteria step can add published objective criteria alongside manual criteria. The browser sends only stable publication, geometry, and criterion IDs. At Issue creation, the DSS fetches each publication again and stores a compact verified snapshot linked to its Alternative and Criterion MongoDB IDs; it does not store geometry or raster data.
+
+Automatic values are enabled only for TOPSIS using `alternativeCriteriaMatrix` and a compatible `numericContinuous` domain, when every alternative has a verified value in the same unit and all values fit the configured range. The backend re-applies those values when an evaluation is read, saved, or submitted, so expert edits cannot change them. Missing or incompatible values remain visible as GIS references and do not become zero. Traditional Issues without GIS keep their existing behavior. Integration remains development-only until shared authentication and permissions are implemented.
 
 ## Configuration and start
 
-This feature is development-only. The API requires `NODE_ENV=development` and `GIS_INTEGRATION_ENABLED=true`; production Compose does not enable or route it. Keep the local URLs on loopback and configure the same `GIS_INTEGRATION_NETWORK` value in both repositories (default `cretevalleygis-dss-integration`). GIS exposes no new host port for this bridge. The Compose development networks use explicit `/24` subnets by default (`10.254.241.0/24` for the GIS bridge and `10.254.242.0/24` for DSS); override `GIS_INTEGRATION_SUBNET` or `DSS_DEV_NETWORK_SUBNET` if they overlap an existing LAN/VPN route.
+This feature is development-only. The API requires `NODE_ENV=development` and `GIS_INTEGRATION_ENABLED=true`; production Compose does not enable or route it. DSS development Compose defaults `DISABLE_OUTBOUND_EMAILS=true`, and invitation sends are also intercepted whenever the GIS development integration is enabled. Keep the local URLs on loopback and configure the same `GIS_INTEGRATION_NETWORK` value in both repositories (default `cretevalleygis-dss-integration`). GIS exposes no new host port for this bridge. The Compose development networks use explicit `/24` subnets by default (`10.254.241.0/24` for the GIS bridge and `10.254.242.0/24` for DSS); override `GIS_INTEGRATION_SUBNET` or `DSS_DEV_NETWORK_SUBNET` if they overlap an existing LAN/VPN route.
 
 1. Copy the normal ignored env files from their examples and fill the DSS backend's local database/auth settings.
 2. In GIS `.env`, keep `GIS_INTEGRATION_NETWORK=cretevalleygis-dss-integration` and set `DSS_RETURN_URL=http://localhost:5173/dashboard/create`.
@@ -20,9 +22,9 @@ For local backend-to-backend traffic, DSS uses `GIS_SERVICE_URL=http://gis-backe
 
 All routes require the existing DSS Bearer authentication:
 
-- `POST /api/gis-integration/start` — body `{ "draftContextId": "<uuid>" }`; issues a 15-minute state and configured local GIS URL.
+- `POST /api/gis-integration/start` — body `{ "draftContextId": "<uuid>" }`; issues an eight-hour state and configured local GIS URL.
 - `POST /api/gis-integration/preview` — body `{ "state": "<opaque-state>", "draftContextId": "<uuid>", "publicationId": "<uuid>" }`; retrieves a sanitized preview from GIS.
 - `POST /api/gis-integration/confirm` — same body; re-fetches the publication and consumes the state after confirmation.
 - `POST /api/gis-integration/cancel` — body `{ "state": "<opaque-state>", "draftContextId": "<uuid>" }`; consumes a cancelled handoff.
 
-The handoff state is held in memory and expires after 15 minutes, so a DSS backend restart invalidates in-progress returns. No shared authentication, public integration endpoint, background job, or permanent Issue is created by the handoff.
+The handoff state is held in memory, so a DSS backend restart invalidates in-progress returns. Each publication response is bounded to 6 MiB, matching the GIS API response limit; the total responses referenced by one Issue are bounded to 8 MiB, and the embedded verified snapshot is capped below MongoDB's 16 MiB document limit. No shared authentication or public integration endpoint is provided by this development bridge.

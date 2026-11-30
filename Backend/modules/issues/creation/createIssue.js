@@ -27,8 +27,11 @@ import {
 import {
   createBadRequestError,
   createConflictError,
+  AppError,
 } from "../../../utils/common/errors.js";
 import axios from "axios";
+import { validateExpressionDomainEvaluationOrThrow } from "../../expressionDomains/validateExpressionDomainEvaluation.js";
+import { resolveGisIssueSourcesOrThrow } from "../../gisIntegration/resolveGisIssueSources.js";
 import {
   buildIssueCreationDocument,
 } from "./buildIssueDocument.js";
@@ -72,6 +75,7 @@ export const prepareIssueCreation = async ({
   httpClient = axios,
 }) => {
   const input = normalizeCreateIssueInput(issueInfo);
+  const verifiedGisSources = await resolveGisIssueSourcesOrThrow({ input });
 
   await assertIssueNameAvailableOrThrow({
     issueName: input.issueName,
@@ -163,6 +167,43 @@ export const prepareIssueCreation = async ({
     modelSupportedExpressionDomains: model.supportedExpressionDomains,
   });
 
+  const preparedGisIntegration = verifiedGisSources
+    ? {
+      ...verifiedGisSources,
+      criteria: verifiedGisSources.criteria.map((source) => {
+        const criterion = input.criteria.flatMap((node) => {
+          const visit = (items) => items.flatMap((item) => item.children.length ? visit(item.children) : [item]);
+          return visit([node]);
+        }).find((item) => item.id === source.draftId);
+        const domainId = criterion ? domainIdByCriterionName.get(criterion.name) : null;
+        const domain = domainDocs.find((item) => String(item._id) === String(domainId));
+        const fullCoverage = source.values.length === input.normalizedAlternatives.length
+          && source.values.every((item) => item.status === "available" && Number.isFinite(item.value));
+        const availableUnits = new Set(source.values.filter((item) => item.status === "available").map((item) => item.unit));
+        const unitsMatch = availableUnits.size <= 1 && (!source.unit || availableUnits.size === 0 || availableUnits.has(source.unit));
+        let reason = null;
+        let autoEvaluation = false;
+        if (!String(apiModelKey).toLowerCase().includes("topsis") || evaluationStructureKey !== "alternativeCriteriaMatrix") {
+          reason = "unsupported_model_or_structure";
+        } else if (!domain || domain.typeKey !== "numericContinuous") {
+          reason = "numeric_continuous_domain_required";
+        } else if (!fullCoverage) {
+          reason = "missing_values";
+        } else if (!unitsMatch) {
+          reason = "incompatible_units";
+        } else {
+          try {
+            source.values.forEach((item) => validateExpressionDomainEvaluationOrThrow({ value: item.value, expressionDomain: domain.toObject() }));
+            autoEvaluation = true;
+          } catch {
+            reason = "value_outside_domain";
+          }
+        }
+        return { ...source, autoEvaluation, reason };
+      }),
+    }
+    : null;
+
   const fuzzyCriteriaWeightValueCount = resolveFuzzyCriteriaWeightValueCountOrThrow({
     model,
     domainDocs,
@@ -214,6 +255,7 @@ export const prepareIssueCreation = async ({
     normalizedExpertWeightsByEmail,
     decisionModelsServiceBaseUrl,
     httpClient,
+    preparedGisIntegration,
   };
 };
 
@@ -248,6 +290,7 @@ export const persistPreparedIssueCreation = async ({
     normalizedExpertWeightsByEmail,
     decisionModelsServiceBaseUrl,
     httpClient,
+    preparedGisIntegration,
   } = preparedIssueCreation;
   const eventMetadata =
     correlationId && occurredAt
@@ -280,7 +323,7 @@ export const persistPreparedIssueCreation = async ({
 
   await issue.save({ session });
 
-  await createIssueAlternatives({
+  const alternativeDocs = await createIssueAlternatives({
     issueId: issue._id,
     normalizedAlternatives: input.normalizedAlternatives,
     session,
@@ -293,6 +336,55 @@ export const persistPreparedIssueCreation = async ({
     leafCriteria,
     session,
   });
+
+  if (preparedGisIntegration) {
+    const alternativeIdByDraftId = new Map(input.normalizedAlternatives.map((item, index) => [item.draftId, alternativeDocs[index]?._id]));
+    const criterionIdByDraftId = new Map();
+    const collectLeafDraftIds = (nodes, result = []) => {
+      for (const node of nodes) {
+        if (node.children.length === 0) result.push(node.id);
+        else collectLeafDraftIds(node.children, result);
+      }
+      return result;
+    };
+    collectLeafDraftIds(input.criteria).forEach((draftId, index) => criterionIdByDraftId.set(draftId, leafCriteria[index]?._id));
+    const mappedAlternatives = preparedGisIntegration.alternatives.map((source) => ({
+      alternative: alternativeIdByDraftId.get(source.draftId),
+      publicationId: source.publicationId,
+      geometryId: source.geometryId,
+      sourceName: source.sourceName,
+    }));
+    const mappedCriteria = preparedGisIntegration.criteria.map((source) => ({
+      criterion: criterionIdByDraftId.get(source.draftId),
+      publicationId: source.publicationId,
+      gisCriterionId: source.criterionId,
+      sourceName: source.sourceName,
+      sourceDescription: source.sourceDescription,
+      unit: source.unit,
+      autoEvaluation: source.autoEvaluation,
+      reason: source.reason,
+      values: source.values.map((value, index) => ({
+        alternative: alternativeDocs[index]?._id,
+        value: value.value,
+        status: value.status,
+        unit: value.unit,
+        geometryId: value.geometryId,
+      })),
+    }));
+    if (mappedAlternatives.some((item) => !item.alternative) || mappedCriteria.some((item) => !item.criterion || item.values.some((value) => !value.alternative))) {
+      throw new AppError("GIS source references could not be linked to the created Issue documents.", { statusCode: 500, code: "GIS_REFERENCE_MAPPING_FAILED" });
+    }
+    const snapshot = {
+      provider: "cretevalley-gis",
+      publicationIds: preparedGisIntegration.publicationIds,
+      alternatives: mappedAlternatives,
+      criteria: mappedCriteria,
+    };
+    if (Buffer.byteLength(JSON.stringify(snapshot), "utf8") > 8 * 1024 * 1024) {
+      throw new AppError("The verified GIS snapshot exceeds MongoDB's safe embedded document size.", { statusCode: 413, code: "GIS_SNAPSHOT_TOO_LARGE" });
+    }
+    issue.gisIntegration = snapshot;
+  }
 
   await assignIssueExpressionDomainSnapshotsOrThrow({
     issueId: issue._id,

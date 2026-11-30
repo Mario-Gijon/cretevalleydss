@@ -14,6 +14,7 @@ const Cell = ({
   value,
   collectiveValue,
   permitEdit,
+  gisObjective,
   error,
   onChange,
 }) => {
@@ -75,6 +76,16 @@ const Cell = ({
             color="info"
           />
         </Box>
+      ) : null}
+      {gisObjective ? (
+        <Chip
+          label="GIS"
+          title={`${gisObjective.sourceName || criterionName} · ${gisObjective.unit || "sin unidad"}${gisObjective.autoEvaluation ? " · objetivo verificado, no editable" : " · referencia"}`}
+          variant="outlined"
+          size="small"
+          sx={cellSx.chip}
+          color={gisObjective.autoEvaluation ? "primary" : "default"}
+        />
       ) : null}
     </Stack>
   );

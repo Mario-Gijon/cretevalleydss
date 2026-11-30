@@ -48,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("authenticated GIS handoff", () => {
@@ -121,6 +122,34 @@ describe("authenticated GIS handoff", () => {
     const unavailable = await request(app).post("/api/gis-integration/preview")
       .set(authed()).send({ state: unavailableState, draftContextId, publicationId });
     expect(unavailable.status).toBe(502);
+  });
+
+  it("keeps a development return context alive for an eight-hour work session", async () => {
+    let now = 1_800_000_000_000;
+    const dateNow = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { state } = await start();
+    now += 16 * 60 * 1000;
+    const longSessionPreview = await request(app).post("/api/gis-integration/preview")
+      .set(authed()).send({ state, draftContextId, publicationId });
+    expect(longSessionPreview.status).toBe(200);
+
+    now += 8 * 60 * 60 * 1000;
+    const expired = await request(app).post("/api/gis-integration/preview")
+      .set(authed()).send({ state, draftContextId, publicationId });
+    expect(expired.status).toBe(410);
+    dateNow.mockRestore();
+  });
+
+  it("limits publication data by response bytes instead of arbitrary row counts", async () => {
+    const { state } = await start();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Content-Length": String(6 * 1024 * 1024 + 1) },
+    })));
+    const tooLarge = await request(app).post("/api/gis-integration/preview")
+      .set(authed()).send({ state, draftContextId, publicationId });
+    expect(tooLarge.status).toBe(502);
+    expect(tooLarge.body.error.code).toBe("PUBLICATION_TOO_LARGE");
   });
 
   it("rejects invalid IDs and is disabled outside the explicit development mode", async () => {

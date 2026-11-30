@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { Router } from "express";
 import { requireToken } from "../middlewares/requireToken.js";
+import { buildGisPublicationPreview, fetchGisPublication } from "../modules/gisIntegration/gisPublicationClient.js";
 
 const router = Router();
 const sessions = new Map();
-const SESSION_TTL_MS = 15 * 60 * 1000;
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
@@ -31,16 +32,6 @@ const localFrontendUrl = () => {
   }
 };
 
-const gisServiceUrl = () => {
-  try {
-    const url = new URL(process.env.GIS_SERVICE_URL || "");
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
-    return url.toString().replace(/\/+$/, "");
-  } catch {
-    return null;
-  }
-};
-
 const pruneSessions = () => {
   const now = Date.now();
   for (const [key, value] of sessions) {
@@ -60,70 +51,9 @@ const readSession = (req, body) => {
   return { state, session };
 };
 
-const getPublicationPreview = async (publicationId) => {
-  const baseUrl = gisServiceUrl();
-  if (!baseUrl) {
-    const error = new Error("GIS service is not configured.");
-    error.code = "GIS_NOT_CONFIGURED";
-    throw error;
-  }
-  const response = await fetch(`${baseUrl}/api/objective-comparison-publications/${publicationId}`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (response.status === 404) {
-    const error = new Error("GIS publication does not exist.");
-    error.code = "PUBLICATION_NOT_FOUND";
-    throw error;
-  }
-  if (!response.ok) {
-    const error = new Error("GIS service returned an error.");
-    error.code = "GIS_UPSTREAM_ERROR";
-    throw error;
-  }
-  const publication = await response.json();
-  if (publication?.id !== publicationId || !Array.isArray(publication?.criteria)
-    || !Array.isArray(publication?.comparison?.alternatives)) {
-    const error = new Error("GIS publication has an unsupported format.");
-    error.code = "PUBLICATION_INVALID";
-    throw error;
-  }
-  const criteria = publication.criteria.map((criterion) => ({
-    id: String(criterion.id || ""),
-    name: String(criterion.name || ""),
-    unit: String(criterion.unit || ""),
-  })).filter((criterion) => criterion.id && criterion.name);
-  const alternatives = publication.comparison.alternatives.map((alternative) => ({
-    geometryId: String(alternative.geometry_id || ""),
-    name: String(alternative.name || ""),
-    geometryType: String(alternative.geometry_type || ""),
-    geometryRevision: Number.isInteger(alternative.geometry_revision) ? alternative.geometry_revision : null,
-    criteria: criteria.map((criterion) => {
-      const cell = (Array.isArray(alternative.cells) ? alternative.cells : [])
-        .find((item) => item?.criterion_id === criterion.id);
-      return {
-        criterionId: criterion.id,
-        value: typeof cell?.value === "number" && Number.isFinite(cell.value) ? cell.value : null,
-        unit: String(cell?.unit || criterion.unit),
-        status: String(cell?.status || "insufficient_data"),
-      };
-    }),
-  })).filter((alternative) => UUID_RE.test(alternative.geometryId) && alternative.name);
-
-  if (criteria.length > 200 || alternatives.length < 1 || alternatives.length > 200) {
-    const error = new Error("GIS publication exceeds the supported preview size.");
-    error.code = "PUBLICATION_INVALID";
-    throw error;
-  }
-  return {
-    id: publication.id,
-    createdAt: publication.created_at,
-    projectId: publication.source?.project_id || publication.comparison?.project_id || null,
-    completeness: publication.completeness || null,
-    criteria,
-    alternatives,
-  };
-};
+const getPublicationPreview = async (publicationId) => buildGisPublicationPreview(
+  await fetchGisPublication(publicationId)
+);
 
 const replyWithPreview = async (req, res, { consume = false } = {}) => {
   if (!integrationEnabled()) return fail(res, 404, "GIS_INTEGRATION_DISABLED", "GIS integration is disabled.");
@@ -149,6 +79,7 @@ const replyWithPreview = async (req, res, { consume = false } = {}) => {
   } catch (error) {
     if (error?.code === "PUBLICATION_NOT_FOUND") return fail(res, 404, error.code, "That GIS publication could not be found.");
     if (error?.code === "PUBLICATION_INVALID") return fail(res, 422, error.code, error.message);
+    if (error?.code === "PUBLICATION_TOO_LARGE") return fail(res, 502, error.code, "The GIS publication response exceeds the configured 6 MiB limit.");
     return fail(res, 502, error?.code || "GIS_UNAVAILABLE", "The GIS service is unavailable. The draft has not been changed.");
   } finally {
     result.session.busy = false;

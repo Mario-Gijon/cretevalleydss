@@ -9,6 +9,8 @@ import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_NAME_MAX_LENGTH,
 } from "../shared/entityLimits.js";
+import { GIS_PUBLICATION_UUID_RE } from "../../gisIntegration/gisPublicationClient.js";
+const GIS_CRITERION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 const normalizeWhitespace = (value) => value.trim().replace(/\s+/g, " ");
 
@@ -59,6 +61,26 @@ const normalizeOptionalCriterionIdOrThrow = ({ value, field }) => {
 
   const normalizedValue = normalizeWhitespace(value);
   return normalizedValue === "" ? null : normalizedValue;
+};
+
+const normalizeGisSourceOrThrow = ({ value, field, kind }) => {
+  if (value === undefined || value === null) return null;
+  if (!isPlainObject(value) || value.provider !== "cretevalley-gis"
+    || !GIS_PUBLICATION_UUID_RE.test(String(value.publicationId || ""))) {
+    throw createBadRequestError("GIS source reference is invalid", { field });
+  }
+  const referenceId = kind === "alternative" ? value.geometryId : value.criterionId;
+  const validReferenceId = kind === "alternative"
+    ? GIS_PUBLICATION_UUID_RE.test(String(referenceId || ""))
+    : GIS_CRITERION_ID_RE.test(String(referenceId || ""));
+  if (!validReferenceId) {
+    throw createBadRequestError("GIS source reference is invalid", { field });
+  }
+  return {
+    provider: "cretevalley-gis",
+    publicationId: value.publicationId,
+    ...(kind === "alternative" ? { geometryId: value.geometryId } : { criterionId: value.criterionId }),
+  };
 };
 
 const normalizeExpertSelectionsOrThrow = (values) => {
@@ -155,6 +177,16 @@ const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria") => {
       rawChildren === undefined ? [] : rawChildren,
       `${nodeField}.children`
     );
+    const gisSource = normalizeGisSourceOrThrow({
+      value: node.gisSource,
+      field: `${nodeField}.gisSource`,
+      kind: "criterion",
+    });
+    if (gisSource && (children.length > 0 || !node.id || String(node.id).length > 128)) {
+      throw createBadRequestError("GIS criteria must be leaf criteria with a valid draft id", {
+        field: `${nodeField}.gisSource`,
+      });
+    }
 
     return {
       id: normalizeOptionalCriterionIdOrThrow({
@@ -168,6 +200,7 @@ const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria") => {
         maxLength: CRITERION_DESCRIPTION_MAX_LENGTH,
       }),
       type,
+      gisSource,
       children,
     };
   });
@@ -287,13 +320,26 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
     }
     if (alternativeNames.has(name)) return;
     alternativeNames.add(name);
+    const gisSource = normalizeGisSourceOrThrow({
+      value: alternative.gisSource,
+      field: `${field}.gisSource`,
+      kind: "alternative",
+    });
+    const rawDraftId = typeof alternative.id === "string" ? alternative.id.trim() : "";
+    if (gisSource && (!rawDraftId || rawDraftId.length > 128)) {
+      throw createBadRequestError("GIS alternatives require a valid draft id", {
+        field: `${field}.id`,
+      });
+    }
     normalizedAlternatives.push({
+      draftId: gisSource ? rawDraftId : null,
       name,
       description: normalizeDescriptionOrThrow({
         value: alternative.description,
         field: `${field}.description`,
         maxLength: ALTERNATIVE_DESCRIPTION_MAX_LENGTH,
       }),
+      gisSource,
     });
   });
   if (normalizedAlternatives.length <= 1) {
@@ -318,6 +364,16 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
   }
 
   const normalizedCriteria = normalizeCriteriaNodesOrThrow(criteria);
+  const gisAlternativeDraftIds = normalizedAlternatives.filter((item) => item.gisSource).map((item) => item.draftId);
+  const collectGisCriterionDraftIds = (nodes) => nodes.flatMap((node) => [
+    ...(node.gisSource ? [node.id] : []),
+    ...collectGisCriterionDraftIds(node.children),
+  ]);
+  const gisCriterionDraftIds = collectGisCriterionDraftIds(normalizedCriteria);
+  if (new Set(gisAlternativeDraftIds).size !== gisAlternativeDraftIds.length
+    || new Set(gisCriterionDraftIds).size !== gisCriterionDraftIds.length) {
+    throw createBadRequestError("GIS source draft identifiers must be unique", { field: "gisSource" });
+  }
 
   if (!isPlainObject(expressionDomainConfig)) {
     throw createBadRequestError("expressionDomainConfig is required", {

@@ -108,8 +108,17 @@ export const normalizeAlternativeCriteriaMatrix = ({
     normalizedPayload[alternative.id] = {};
 
     for (const criterion of criteria) {
+      const objectiveValue = criterion.gisObjective?.autoEvaluation === true
+        ? criterion.gisObjective.values?.find((item) => item.alternativeId === alternative.id)
+        : null;
+      if (criterion.gisObjective?.autoEvaluation === true
+        && (!objectiveValue || objectiveValue.status !== "available" || !Number.isFinite(objectiveValue.value))) {
+        throw createBadRequestError("Verified GIS objective data is incomplete.", {
+          field: `payload.${alternative.id}.${criterion.id}`,
+        });
+      }
       normalizedPayload[alternative.id][criterion.id] = normalizeEvaluationValueOrThrow({
-        value: alternativeRow[criterion.id],
+        value: objectiveValue ? objectiveValue.value : alternativeRow[criterion.id],
         field: `payload.${alternative.id}.${criterion.id}`,
         requireValue,
         expressionDomain: criterion.expressionDomain,

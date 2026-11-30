@@ -54,6 +54,7 @@ const AlternativeCriteriaMatrixView = ({
       };
     }
   }, [alternatives, collectiveEvaluation, criteria]);
+  const gisCriteria = criteria.filter((criterion) => criterion.gisObjective);
 
   if (!hasEvaluation) {
     return <Alert severity="error">Evaluation payload is invalid.</Alert>;
@@ -85,7 +86,8 @@ const AlternativeCriteriaMatrixView = ({
           expressionDomain={criterion.expressionDomain}
           value={value}
           collectiveValue={collectiveResolution.payload?.[rowId]?.[criterion.id]}
-          permitEdit={permitEdit}
+          permitEdit={permitEdit && criterion.gisObjective?.autoEvaluation !== true}
+          gisObjective={criterion.gisObjective || null}
           error={validationMessage}
           onChange={(nextValue) =>
             handleValueChange({
@@ -104,6 +106,14 @@ const AlternativeCriteriaMatrixView = ({
       {collectiveResolution.message ? (
         <Alert severity="error" sx={{ mb: 1.5 }}>
           {collectiveResolution.message}
+        </Alert>
+      ) : null}
+      {gisCriteria.length > 0 ? (
+        <Alert severity="info" sx={{ mb: 1.5 }}>
+          {gisCriteria.map((criterion) => criterion.name).join(", ")}: GIS objective data is retained with its publication reference.
+          {gisCriteria.some((criterion) => criterion.gisObjective.autoEvaluation)
+            ? " Verified values are filled automatically and cannot be edited."
+            : " This model or domain keeps the GIS values as reference data; enter evaluation values manually."}
         </Alert>
       ) : null}
       <DataGrid

@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveGisIssueSourcesOrThrow } from "../modules/gisIntegration/resolveGisIssueSources.js";
+import { normalizeCreateIssueInput } from "../modules/issues/creation/normalizeCreateIssueInput.js";
+import { Issue } from "../models/Issues.js";
+import mongoose from "mongoose";
+
+const publicationId = "c7a39d4d-0f09-4e87-aac2-a67a1fd84625";
+const geometryA = "a27e810d-4fe5-4ad9-9348-9067f680f4f3";
+const geometryB = "f78e099f-8bef-45e6-a48c-0b6a171ea048";
+const criterionId = "mean-elevation";
+
+const publication = {
+  id: publicationId,
+  criteria: [{ id: criterionId, name: "Mean elevation", description: "Mean terrain elevation", unit: "m" }],
+  comparison: { alternatives: [
+    { geometry_id: geometryA, name: "Jaén north", cells: [{ criterion_id: criterionId, value: 823.5, unit: "m", status: "available" }] },
+    { geometry_id: geometryB, name: "Jaén south", cells: [{ criterion_id: criterionId, value: null, unit: "m", status: "insufficient_data" }] },
+  ] },
+};
+
+const input = {
+  normalizedAlternatives: [
+    { draftId: "draft-a", gisSource: { provider: "cretevalley-gis", publicationId, geometryId: geometryA } },
+    { draftId: "draft-b", gisSource: { provider: "cretevalley-gis", publicationId, geometryId: geometryB } },
+  ],
+  criteria: [{ id: "criterion-draft", name: "Mean elevation", children: [], gisSource: { provider: "cretevalley-gis", publicationId, criterionId } }],
+};
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("verified GIS Issue sources", () => {
+  it("stores compact Mongo references and leaves legacy Issues without GIS", () => {
+    const id = () => new mongoose.Types.ObjectId();
+    const ownerId = id();
+    const baseIssue = {
+      ownerId,
+      createdBy: ownerId,
+      model: id(),
+      apiModelKey: "topsis",
+      apiEndpoint: { method: "POST", path: "/solve" },
+      name: "GIS snapshot test",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+      description: "Development only.",
+    };
+    const alternativeId = id();
+    const criterionId = id();
+    const issue = new Issue({
+      ...baseIssue,
+      gisIntegration: {
+        provider: "cretevalley-gis",
+        publicationIds: [publicationId],
+        alternatives: [{ alternative: alternativeId, publicationId, geometryId: geometryA, sourceName: "Jaén north" }],
+        criteria: [{
+          criterion: criterionId,
+          publicationId,
+          gisCriterionId: "mean-elevation",
+          sourceName: "Mean elevation",
+          unit: "m",
+          autoEvaluation: true,
+          values: [{ alternative: alternativeId, value: 823.5, status: "available", unit: "m", geometryId: geometryA }],
+        }],
+      },
+    });
+    expect(issue.validateSync()).toBeUndefined();
+    expect(issue.gisIntegration.criteria[0].values[0].value).toBe(823.5);
+    expect(new Issue(baseIssue).gisIntegration).toBeNull();
+  });
+
+  it("keeps stable GIS references but drops browser-supplied numerical cells", () => {
+    const normalized = normalizeCreateIssueInput({
+      issueName: "GIS test issue",
+      issueDescription: "Synthetic local development issue.",
+      selectedModelId: "0123456789abcdef01234567",
+      alternatives: [
+        { id: "draft-a", name: "Jaén north", gisSource: { provider: "cretevalley-gis", publicationId, geometryId: geometryA, criterionValues: [{ criterionId, value: 999999 }] } },
+        { id: "draft-b", name: "Jaén south", gisSource: { provider: "cretevalley-gis", publicationId, geometryId: geometryB } },
+      ],
+      criteria: [{ id: "criterion-draft", name: "Mean elevation", type: "benefit", children: [], gisSource: { provider: "cretevalley-gis", publicationId, criterionId } }],
+      addedExperts: ["expert@example.test"],
+      expressionDomainConfig: { mode: "global", globalDomainId: "0123456789abcdef01234567" },
+    });
+    expect(normalized.normalizedAlternatives[0]).toMatchObject({
+      draftId: "draft-a",
+      gisSource: { publicationId, geometryId: geometryA },
+    });
+    expect(normalized.normalizedAlternatives[0].gisSource).not.toHaveProperty("criterionValues");
+    expect(normalized.criteria[0].gisSource).toEqual({ provider: "cretevalley-gis", publicationId, criterionId });
+  });
+
+  it("re-fetches values from GIS and preserves missing cells as null", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
+    vi.stubEnv("GIS_SERVICE_URL", "http://gis-backend:7200");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(publication), { status: 200 })));
+    const resolved = await resolveGisIssueSourcesOrThrow({ input });
+    expect(resolved.criteria[0].values).toMatchObject([
+      { value: 823.5, status: "available", unit: "m", geometryId: geometryA },
+      { value: null, status: "insufficient_data", unit: "m", geometryId: geometryB },
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not use the integration outside local development", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
+    await expect(resolveGisIssueSourcesOrThrow({ input }))
+      .rejects.toMatchObject({ statusCode: 403, code: "GIS_INTEGRATION_DISABLED" });
+  });
+});

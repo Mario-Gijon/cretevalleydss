@@ -42,6 +42,7 @@ services:
       - GIS_INTEGRATION_ENABLED=${GIS_INTEGRATION_ENABLED:-true}
       - GIS_FRONTEND_URL=${GIS_FRONTEND_URL:-http://localhost:5177}
       - GIS_SERVICE_URL=${GIS_SERVICE_URL:-http://gis-backend:7200}
+      - DISABLE_OUTBOUND_EMAILS=${DISABLE_OUTBOUND_EMAILS:-true}
     networks:
       - default
       - gis-integration

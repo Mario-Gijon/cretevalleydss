@@ -12,6 +12,9 @@ import {
   Select,
   MenuItem,
   Typography,
+  Alert,
+  Checkbox,
+  FormControlLabel,
 } from "@mui/material";
 import { TransitionGroup } from "react-transition-group";
 import AddIcon from "@mui/icons-material/Add";
@@ -118,6 +121,7 @@ export const CriteriaStep = () => {
     setCriteriaWeightingConfig,
     setDefaultModelParams,
     expressionDomainConfig,
+    alternatives,
   } = useCreateIssueContext();
 
   const isMultiCriteria = selectedModel?.isMultiCriteria;
@@ -153,6 +157,37 @@ export const CriteriaStep = () => {
   const reversed = useMemo(() => criteria.slice().reverse(), [criteria]);
   const leafCount = useMemo(() => countLeafCriteria(criteria), [criteria]);
   const leafCriteria = useMemo(() => getLeafCriteria(criteria), [criteria]);
+  const gisCriterionCandidates = useMemo(() => {
+    const candidates = new Map();
+    for (const alternative of alternatives || []) {
+      const source = alternative?.gisSource;
+      if (source?.provider !== "cretevalley-gis") continue;
+      for (const value of source.criterionValues || []) {
+        if (!value?.criterionId) continue;
+        const key = `${source.publicationId}:${value.criterionId}`;
+        const candidate = candidates.get(key) || {
+          key,
+          publicationId: source.publicationId,
+          criterionId: value.criterionId,
+          name: value.name || value.criterionId,
+          description: value.description || "",
+          unit: value.unit || "",
+          definitionAvailable: value.definitionAvailable !== false,
+          available: 0,
+          alternativeCount: alternatives.length,
+        };
+        if (value.status === "available" && typeof value.value === "number" && Number.isFinite(value.value)) {
+          candidate.available += 1;
+        }
+        candidates.set(key, candidate);
+      }
+    }
+    return [...candidates.values()];
+  }, [alternatives]);
+  const selectedGisCriterionKeys = useMemo(() => new Set(
+    leafCriteria.filter((criterion) => criterion?.gisSource)
+      .map((criterion) => `${criterion.gisSource.publicationId}:${criterion.gisSource.criterionId}`)
+  ), [leafCriteria]);
   const leafCriterionItems = useMemo(
     () =>
       leafCriteria
@@ -353,6 +388,43 @@ export const CriteriaStep = () => {
     setInputError(false);
   };
 
+  const handleToggleGisCriterion = (candidate, checked) => {
+    if (!checked) {
+      setCriteria((previous) => previous.flatMap((node) => {
+        if (node.gisSource?.publicationId === candidate.publicationId
+          && node.gisSource?.criterionId === candidate.criterionId) return [];
+        const removeFromChildren = (children) => children.flatMap((child) => {
+          if (child.gisSource?.publicationId === candidate.publicationId
+            && child.gisSource?.criterionId === candidate.criterionId) return [];
+          return [{ ...child, children: removeFromChildren(child.children || []) }];
+        });
+        return [{ ...node, children: removeFromChildren(node.children || []) }];
+      }));
+      return;
+    }
+    if (!isMultiCriteria && countLeafCriteria(criteria) >= 1) {
+      showSnackbarAlert("This model only allows one leaf criterion", "warning");
+      return;
+    }
+    const error = validateCriterion(candidate.name, criteria);
+    if (error) {
+      showSnackbarAlert(error, "warning");
+      return;
+    }
+    setCriteria((previous) => [...previous, {
+      id: buildCreateIssueCriterionId(),
+      name: candidate.name,
+      description: candidate.description,
+      type: selectedType || "benefit",
+      children: [],
+      gisSource: {
+        provider: "cretevalley-gis",
+        publicationId: candidate.publicationId,
+        criterionId: candidate.criterionId,
+      },
+    }]);
+  };
+
   const handleAskRemoveCriteria = (item) => {
     setCriterionToRemove(item);
     setOpenRemoveCriterionDialog(true);
@@ -461,6 +533,39 @@ export const CriteriaStep = () => {
           {leafCount} leaf criteria • You can nest with child criteria
         </Typography>
       </Stack>
+
+      {gisCriterionCandidates.length > 0 ? (
+        <Stack spacing={0.5}>
+          <Typography variant="subtitle2">GIS objective criteria</Typography>
+          <Typography variant="caption" color="text.secondary">
+            Select published measurements to include them in the existing criterion tree. You can still add manual criteria.
+          </Typography>
+          {gisCriterionCandidates.map((candidate) => {
+            const checked = selectedGisCriterionKeys.has(candidate.key);
+            const missingCount = Math.max(0, candidate.alternativeCount - candidate.available);
+            return (
+              <FormControlLabel
+                key={candidate.key}
+                control={<Checkbox size="small" checked={checked} onChange={(event) => handleToggleGisCriterion(candidate, event.target.checked)} />}
+                label={(
+                  <Stack spacing={0}>
+                    <Typography variant="body2">{candidate.name}{candidate.unit ? ` (${candidate.unit})` : ""}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {candidate.available}/{candidate.alternativeCount} alternatives have values
+                      {missingCount ? ` · ${missingCount} missing; retained values are reference only` : " · complete coverage"}
+                      {!candidate.definitionAvailable ? " · definition unavailable in publication" : ""}
+                    </Typography>
+                  </Stack>
+                )}
+                sx={{ alignItems: "flex-start", mx: 0, py: 0.25 }}
+              />
+            );
+          })}
+          <Alert severity="info" sx={{ py: 0 }}>
+            GIS values are verified by the DSS. Automatic entry is currently limited to TOPSIS with a compatible numeric continuous domain.
+          </Alert>
+        </Stack>
+      ) : null}
 
       {showCriteriaWeighting ? (
         <CriteriaWeightingPanel

@@ -50,6 +50,27 @@ describe("alternativeCriteriaMatrix payload", () => {
     ).resolves.toEqual(buildPayload());
   });
 
+  it("fills verified GIS objective values on read and overrides submitted edits", async () => {
+    const objective = {
+      ...buildDecisionContext().leafCriteria[0],
+      gisObjective: {
+        autoEvaluation: true,
+        values: [
+          { alternativeId: "alternative1", value: 8.2, status: "available" },
+          { alternativeId: "alternative2", value: 3.1, status: "available" },
+        ],
+      },
+    };
+    const decisionContext = { ...buildDecisionContext(), leafCriteria: [objective] };
+    await expect(getAlternativeCriteriaMatrixPayload({ payload: null, decisionContext }))
+      .resolves.toEqual(buildPayload(8.2, 3.1));
+    await expect(saveAlternativeCriteriaMatrixPayload({
+      payload: buildPayload(0, 0),
+      decisionContext,
+      mode: "draft",
+    })).resolves.toEqual(buildPayload(8.2, 3.1));
+  });
+
   it("normalizes synchronously from explicit alternatives and criteria", () => {
     const decisionContext = buildDecisionContext();
     const normalizedPayload = normalizeAlternativeCriteriaMatrix({
