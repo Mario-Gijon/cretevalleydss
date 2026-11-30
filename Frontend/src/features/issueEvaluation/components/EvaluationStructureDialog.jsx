@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button } from "@mui/material";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import PublishOutlinedIcon from "@mui/icons-material/PublishOutlined";
+import GISIssueButton from "../../gisIntegration/GISIssueButton.jsx";
 
 import { useSnackbarAlertContext } from "../../../context/snackbarAlert/snackbarAlert.context";
 import { useIssuesDataContext } from "../../../context/issues/issues.context";
@@ -260,6 +261,7 @@ const EvaluationStructureDialog = ({
           <>
             <Box sx={{ flex: 1 }} />
 
+            {issue?.hasGeographicAlternatives ? <GISIssueButton issueId={issueId} /> : null}
             <Button
               variant="outlined"
               color="success"

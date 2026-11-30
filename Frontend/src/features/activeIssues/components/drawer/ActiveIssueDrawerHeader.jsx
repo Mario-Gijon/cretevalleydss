@@ -10,6 +10,7 @@ import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import ActiveIssuesPill from "../ActiveIssuesPill";
 import ActiveIssuesTinyStat from "../ActiveIssuesTinyStat";
 import { getIssueDetailsDrawerCrystalBorder } from "../../styles/ActiveIssueDrawer.styles";
+import GISIssueButton from "../../../gisIntegration/GISIssueButton.jsx";
 
 /**
  * Cabecera principal del drawer de detalles del issue.
@@ -93,13 +94,18 @@ const ActiveIssueDrawerHeader = ({
           </Stack>
         </Stack>
 
-        <IconButton
+        <Stack direction="row" spacing={0.75} alignItems="center">
+          {selectedIssue?.hasGeographicAlternatives ? (
+            <GISIssueButton issueId={selectedIssue.id} />
+          ) : null}
+          <IconButton
           aria-label="Close issue details"
           onClick={onClose}
           sx={{ bgcolor: alpha(theme.palette.text.primary, 0.06) }}
         >
           <CloseIcon />
-        </IconButton>
+          </IconButton>
+        </Stack>
       </Stack>
 
       <Box

@@ -28,3 +28,14 @@ All routes require the existing DSS Bearer authentication:
 - `POST /api/gis-integration/cancel` — body `{ "state": "<opaque-state>", "draftContextId": "<uuid>" }`; consumes a cancelled handoff.
 
 The handoff state is held in memory, so a DSS backend restart invalidates in-progress returns. Each publication response is bounded to 6 MiB, matching the GIS API response limit; the total responses referenced by one Issue are bounded to 8 MiB, and the embedded verified snapshot is capped below MongoDB's 16 MiB document limit. The GIS cookie session is renewed through DSS `/api/auth/refresh`; direct GIS access sends unauthenticated users to the DSS login and returns to GIS without tokens in the URL. `GET /api/objective-comparison-publications/{id}` is available to its owner, administrators, or an explicitly granted DSS account. The owner can create/revoke a reader grant; GIS verifies that target user against the DSS backend first. This development bridge does not authorize public deployment.
+
+
+## Consulta conjunta de Issues en GIS
+
+Los Issues con alternativas geográficas muestran un único botón **View alternatives in GIS** en Active Issue, evaluación y Finished Issue. El enlace solo contiene el ID del Issue y abre la ventana GIS nombrada; no transporta JWT, contraseñas ni el token interno. Las alternativas manuales y los Issues tradicionales conservan el flujo existente.
+
+Al cargar la vista, GIS presenta sus geometrías publicadas inmutables y los valores de criterios objetivos guardados al crear el Issue. El DSS comprueba assertUserCanAccessIssue en cada solicitud interna; GIS resuelve cada alternativa mediante el ID de alternativa DSS, UUID de publicación y UUID de geometría. No se consulta el permiso general del propietario sobre un proyecto ni el conjunto completo de una publicación. Esto permite importaciones parciales y varias publicaciones en un Issue, y conserva la forma original aunque cambie el proyecto de trabajo GIS.
+
+La vista GIS es de solo lectura: no ofrece herramientas para editar, borrar o volver a publicar las alternativas. Las alternativas sin geometría se etiquetan como manuales. Se puede cambiar la cartografía actual y alternar el visor general 3D; las geometrías/valores son históricos, pero no se archiva un modelo de elevación histórico. **Volver al DSS** conserva la ventana de evaluación y sus cambios pendientes.
+
+Mantén el backend GIS unido a la red privada cretevalleygis-dss-integration y DSS_GIS_ISSUE_CONTEXT_URL apuntando al endpoint interno del DSS. La cookie HttpOnly permite renovar la sesión con el endpoint DSS existente. No expongas este puente en una instancia pública.

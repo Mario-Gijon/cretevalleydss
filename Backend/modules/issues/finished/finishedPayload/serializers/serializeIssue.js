@@ -9,6 +9,7 @@ const serializeUser = (user, field) => ({
 export const serializeIssue = ({ issue }) => ({
   id: toRequiredId(issue, "issue"),
   name: issue.name,
+  hasGeographicAlternatives: (issue.gisIntegration?.alternatives || []).length > 0,
   description: issue.description,
   owner: serializeUser(issue.ownerId, "owner"),
   creator: serializeUser(issue.createdBy, "creator"),

@@ -130,6 +130,7 @@ export const buildActiveIssueView = ({
     issueView: {
       id: issueId,
       name: issue.name,
+      hasGeographicAlternatives: (issue.gisIntegration?.alternatives || []).length > 0,
       createdBy: issue.createdBy.email,
       owner: issue.ownerId.email,
       description: issue.description,
