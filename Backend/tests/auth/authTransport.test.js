@@ -76,9 +76,12 @@ describe("auth transport contracts", () => {
       message: "Logged out successfully",
       data: null,
     });
-    expect(response.headers["set-cookie"]).toEqual([
-      "refreshToken=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
-    ]);
+    const cookies = response.headers["set-cookie"];
+    expect(cookies).toHaveLength(2);
+    expect(cookies.find((cookie) => cookie.startsWith("refreshToken="))).toContain("Path=/");
+    expect(cookies.find((cookie) => cookie.startsWith("refreshToken="))).toContain("SameSite=Strict");
+    expect(cookies.find((cookie) => cookie.startsWith("dssAccessToken="))).toContain("HttpOnly");
+    expect(cookies.find((cookie) => cookie.startsWith("dssAccessToken="))).toContain("SameSite=Lax");
   });
 
   it("GET /api/auth/admin/check preserves the non-admin forbidden envelope", async () => {

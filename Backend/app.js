@@ -22,6 +22,7 @@ const getAllowedOrigins = () => {
     process.env.ORIGIN_BACK,
     process.env.ORIGIN_CRETEVALLEY,
     process.env.ORIGIN_SULEIMAN,
+    process.env.GIS_FRONTEND_URL,
   ].filter(Boolean);
 };
 

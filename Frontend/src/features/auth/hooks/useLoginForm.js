@@ -73,6 +73,21 @@ export const useLoginForm = () => {
       setErrors(loginFormInitialErrors);
       showSnackbarAlert("Logged in successfully!", "success");
       setIsLoggedIn(true);
+      const returnTo = new URLSearchParams(window.location.search).get("returnTo");
+      const configuredGisUrl = import.meta.env.VITE_GIS_INTEGRATION_URL;
+      if (returnTo && configuredGisUrl) {
+        try {
+          const destination = new URL(returnTo);
+          const configured = new URL(configuredGisUrl);
+          if (destination.origin === configured.origin && destination.pathname === "/"
+            && !destination.username && !destination.password && !destination.search && !destination.hash) {
+            window.location.replace(destination.toString());
+            return;
+          }
+        } catch {
+          // Invalid return targets fall back to the usual DSS dashboard.
+        }
+      }
       window.location.reload();
     } catch (error) {
       console.error("Error submitting login form:", error);

@@ -41,14 +41,22 @@ const readJsonWithinLimit = async (response) => {
   return JSON.parse(Buffer.concat(chunks, totalBytes).toString("utf8"));
 };
 
-export const fetchGisPublication = async (publicationId) => {
+export const fetchGisPublication = async (publicationId, actorUserId) => {
   if (!GIS_PUBLICATION_UUID_RE.test(String(publicationId || ""))) {
     throw publicationError("PUBLICATION_INVALID", "GIS publication id is invalid.");
   }
   const baseUrl = gisServiceUrl();
   if (!baseUrl) throw publicationError("GIS_NOT_CONFIGURED", "GIS service is not configured.");
+  const serviceToken = process.env.GIS_SERVICE_TOKEN;
+  if (!serviceToken || !/^[a-f0-9]{24,128}$/i.test(String(actorUserId || ""))) {
+    throw publicationError("GIS_NOT_CONFIGURED", "GIS server authentication is not configured.");
+  }
   const response = await fetch(`${baseUrl}/api/objective-comparison-publications/${publicationId}`, {
-    headers: { Accept: "application/json" },
+    headers: {
+      Accept: "application/json",
+      "X-GIS-Service-Token": serviceToken,
+      "X-GIS-Actor-User": String(actorUserId),
+    },
     signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 404) throw publicationError("PUBLICATION_NOT_FOUND", "GIS publication does not exist.");

@@ -4,6 +4,25 @@ import { createInternalError } from "../utils/common/errors.js";
 const ACCESS_TOKEN_EXPIRES_IN_SECONDS = 60 * 15;
 const REFRESH_TOKEN_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
 const REFRESH_TOKEN_COOKIE_NAME = "refreshToken";
+export const GIS_ACCESS_COOKIE_NAME = "dssAccessToken";
+
+const GIS_ACCESS_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+};
+
+export const setGisAccessCookie = (res, token, expiresIn) => {
+  res.cookie(GIS_ACCESS_COOKIE_NAME, token, {
+    ...GIS_ACCESS_COOKIE_OPTIONS,
+    maxAge: expiresIn * 1000,
+  });
+};
+
+export const clearGisAccessCookie = (res) => {
+  res.clearCookie(GIS_ACCESS_COOKIE_NAME, GIS_ACCESS_COOKIE_OPTIONS);
+};
 
 export const generateToken = (uid, role = "user") => {
   try {
@@ -35,6 +54,7 @@ export const generateRefreshToken = (uid, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "strict",
+      path: "/",
       expires: new Date(Date.now() + REFRESH_TOKEN_EXPIRES_IN_SECONDS * 1000),
     });
 

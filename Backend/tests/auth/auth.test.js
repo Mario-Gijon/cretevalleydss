@@ -21,11 +21,12 @@ vi.mock("../../services/token.service.js", () => ({
       httpOnly: true,
       sameSite: "strict",
     });
-
-    return {
-      expiresIn: 60 * 60 * 24 * 30,
-    };
+    return { expiresIn: 60 * 60 * 24 * 30 };
   },
+  setGisAccessCookie: (res, token, expiresIn) => res.cookie("dssAccessToken", token, {
+    httpOnly: true, secure: false, sameSite: "lax", path: "/", maxAge: expiresIn * 1000,
+  }),
+  clearGisAccessCookie: vi.fn(),
 }));
 
 import app from "../../app.js";
@@ -170,8 +171,13 @@ describe("auth account and session", () => {
         expiresIn: expect.any(Number),
       },
     });
-    expect(response.headers["set-cookie"]).toEqual(
-      expect.arrayContaining([expect.stringContaining("refreshToken=")])
-    );
+    expect(response.headers["set-cookie"]).toEqual(expect.arrayContaining([
+      expect.stringContaining("refreshToken="),
+      expect.stringContaining("dssAccessToken="),
+    ]));
+    const sharedCookie = response.headers["set-cookie"].find((cookie) => cookie.startsWith("dssAccessToken="));
+    expect(sharedCookie).toContain("HttpOnly");
+    expect(sharedCookie).toContain("SameSite=Lax");
+    expect(sharedCookie).toContain("Path=/");
   });
 });

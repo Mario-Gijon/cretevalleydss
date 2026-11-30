@@ -75,7 +75,7 @@ export const prepareIssueCreation = async ({
   httpClient = axios,
 }) => {
   const input = normalizeCreateIssueInput(issueInfo);
-  const verifiedGisSources = await resolveGisIssueSourcesOrThrow({ input });
+  const verifiedGisSources = await resolveGisIssueSourcesOrThrow({ input, ownerUserId });
 
   await assertIssueNameAvailableOrThrow({
     issueName: input.issueName,

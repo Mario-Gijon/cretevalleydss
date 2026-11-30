@@ -28,6 +28,9 @@ import {
 } from "../middlewares/authValidations.js";
 import { requireRefreshToken } from "../middlewares/requireRefreshToken.js";
 import { requireAdmin } from "../middlewares/requireAdmin.js";
+import { requireGisAccessCookie } from "../middlewares/requireGisAccessCookie.js";
+import { requireGisServiceToken } from "../middlewares/requireGisServiceToken.js";
+import { verifyGisReader } from "../controllers/gisSession.controller.js";
 import { sendSuccess } from "../utils/common/responses.js";
 
 const router = Router();
@@ -39,6 +42,8 @@ router.post("/login", loginValidationRules, asyncHandler(loginUser));
 router.post("/logout", asyncHandler(logout));
 
 router.get("/me", requireToken, asyncHandler(infoUser));
+router.get("/gis/me", requireGisAccessCookie, asyncHandler(infoUser));
+router.get("/gis/users/:userId", requireGisServiceToken, asyncHandler(verifyGisReader));
 router.delete("/me", requireToken, asyncHandler(deleteAccount));
 
 router.put(

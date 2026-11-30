@@ -19,7 +19,7 @@ const throwIntegrationError = (statusCode, code, message) => {
   throw new AppError(message, { statusCode, code, field: "gisSource" });
 };
 
-export const resolveGisIssueSourcesOrThrow = async ({ input }) => {
+export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
   const alternativeSources = input.normalizedAlternatives.filter((alternative) => alternative.gisSource);
   const criterionSources = flattenCriterionLeaves(input.criteria).filter((criterion) => criterion.gisSource);
   if (alternativeSources.length === 0 && criterionSources.length === 0) return null;
@@ -39,7 +39,7 @@ export const resolveGisIssueSourcesOrThrow = async ({ input }) => {
   try {
     let combinedBytes = 0;
     for (const id of publicationIds) {
-      const publication = await fetchGisPublication(id);
+      const publication = await fetchGisPublication(id, ownerUserId);
       combinedBytes += Buffer.byteLength(JSON.stringify(publication), "utf8");
       if (combinedBytes > MAX_COMBINED_PUBLICATION_BYTES) {
         throw Object.assign(new Error("Combined GIS publication data exceeds the supported request size."), { code: "PUBLICATIONS_TOO_LARGE" });

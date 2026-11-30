@@ -20,6 +20,8 @@ vi.mock("../../modules/auth/index.js", () => ({
 }));
 
 vi.mock("../../services/token.service.js", () => ({
+  setGisAccessCookie: vi.fn(),
+  clearGisAccessCookie: vi.fn(),
   generateRefreshToken: vi.fn(),
 }));
 

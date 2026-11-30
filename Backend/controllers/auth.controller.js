@@ -11,7 +11,7 @@ import {
   updateAuthenticatedUniversity,
 } from "../modules/auth/index.js";
 import { sendSuccess } from "../utils/common/responses.js";
-import { generateRefreshToken } from "../services/token.service.js";
+import { clearGisAccessCookie, generateRefreshToken, setGisAccessCookie } from "../services/token.service.js";
 
 const STATUS_COOKIE_OPTIONS = {
   secure: false,
@@ -34,6 +34,7 @@ export const loginUser = async (req, res) => {
   });
 
   generateRefreshToken(result.userId, res);
+  setGisAccessCookie(res, result.token, result.expiresIn);
 
   return sendSuccess(
     res,
@@ -50,7 +51,8 @@ export const loginUser = async (req, res) => {
 };
 
 export const logout = (req, res) => {
-  res.clearCookie("refreshToken");
+  res.clearCookie("refreshToken", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/" });
+  clearGisAccessCookie(res);
 
   return sendSuccess(res, "Logged out successfully", null, 200);
 };

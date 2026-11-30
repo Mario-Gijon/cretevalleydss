@@ -6,6 +6,12 @@ For production-style local testing and server deployment, see [deployment.md](./
 
 ## Workflow
 
+The routine local frontends are DSS at `http://localhost:5173` and GIS at `http://localhost:5177`: keep one instance/tab for each and avoid extra Vite servers. Existing backends and internal services remain on their current local ports. E2E runs may use isolated ports, but stop their containers after the run and keep their data volumes unless deletion is explicitly authorized.
+
+Use the existing development accounts for manual checks; do not create accounts for convenience. Keep `DISABLE_OUTBOUND_EMAILS=true` so testing never sends real invitations. Do not put passwords or signing secrets in source, docs, browser URLs, or commits.
+
+DSS remains the only identity authority. Its `HttpOnly` access cookie is verified by GIS against the same local `JWT_SECRET`; configure `DSS_JWT_SECRET` in the ignored GIS `.env` with the DSS value. A separate random `GIS_SERVICE_TOKEN` is shared only by the two backend `.env` files for private backend-to-backend publication and account verification. Use random local signing keys, not the template values in `.env.example`.
+
 Run the full local stack with Docker:
 
 ```bash

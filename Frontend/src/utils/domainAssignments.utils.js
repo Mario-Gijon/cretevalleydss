@@ -1,7 +1,7 @@
 import {
   expressionDomainMatchesSupportedEntry,
   getExpressionDomainNumericRange,
-  getRequiredExpressionDomainFamily,
+  getExpressionDomainFamily,
   isNumericContinuousExpressionDomain,
   isNumericDiscreteExpressionDomain,
   normalizeSupportedExpressionDomains,
@@ -46,11 +46,11 @@ export const getSupportedDomainPools = (
   );
 
   const numericDomains = compatibleDomains.filter(
-    (domain) => getRequiredExpressionDomainFamily(domain) === "numeric"
+    (domain) => getExpressionDomainFamily(domain) === "numeric"
   );
 
   const linguisticDomains = compatibleDomains.filter(
-    (domain) => getRequiredExpressionDomainFamily(domain) === "linguistic"
+    (domain) => getExpressionDomainFamily(domain) === "linguistic"
   );
 
   return {

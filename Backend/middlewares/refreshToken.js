@@ -1,5 +1,5 @@
 import { User } from "../models/Users.js";
-import { generateToken } from "../services/token.service.js";
+import { generateToken, setGisAccessCookie } from "../services/token.service.js";
 import {
   createInternalError,
   createUnauthorizedError,
@@ -21,6 +21,7 @@ export const refreshToken = async (req, res, next) => {
 
     const role = user.role ?? "user";
     const { token, expiresIn } = generateToken(req.uid, role);
+    setGisAccessCookie(res, token, expiresIn);
 
     return sendSuccess(
       res,

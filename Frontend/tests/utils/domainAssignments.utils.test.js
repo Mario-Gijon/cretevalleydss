@@ -80,3 +80,29 @@ describe("getSupportedDomainPools", () => {
     ]);
   });
 });
+
+
+
+describe("getSupportedDomainPools", () => {
+  it("ignores stored expression-domain types the frontend does not support", () => {
+    const legacyDomain = {
+      _id: "legacy-domain",
+      typeKey: "numericSaaty",
+      definition: {},
+    };
+
+    expect(() =>
+      getSupportedDomainPools(
+        { supportedExpressionDomains: [{ typeKey: "numericSaaty" }] },
+        [legacyDomain],
+      )
+    ).not.toThrow();
+
+    expect(
+      getSupportedDomainPools(
+        { supportedExpressionDomains: [{ typeKey: "numericSaaty" }] },
+        [legacyDomain],
+      )
+    ).toMatchObject({ numericDomains: [], linguisticDomains: [] });
+  });
+});

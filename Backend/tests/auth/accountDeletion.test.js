@@ -22,6 +22,8 @@ vi.mock("../../services/email.service.js", () => ({
 }));
 
 vi.mock("../../services/token.service.js", () => ({
+  setGisAccessCookie: vi.fn(),
+  clearGisAccessCookie: vi.fn(),
   generateToken: (uid, role = "user") => ({
     token: `token-${String(uid)}-${role}`,
     expiresIn: 900,

@@ -95,13 +95,18 @@ describe("verified GIS Issue sources", () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
     vi.stubEnv("GIS_SERVICE_URL", "http://gis-backend:7200");
+    vi.stubEnv("GIS_SERVICE_TOKEN", "a".repeat(64));
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(publication), { status: 200 })));
-    const resolved = await resolveGisIssueSourcesOrThrow({ input });
+    const resolved = await resolveGisIssueSourcesOrThrow({ input, ownerUserId: "a".repeat(24) });
     expect(resolved.criteria[0].values).toMatchObject([
       { value: 823.5, status: "available", unit: "m", geometryId: geometryA },
       { value: null, status: "insufficient_data", unit: "m", geometryId: geometryB },
     ]);
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].headers).toMatchObject({
+      "X-GIS-Service-Token": "a".repeat(64),
+      "X-GIS-Actor-User": "a".repeat(24),
+    });
   });
 
   it("does not use the integration outside local development", async () => {

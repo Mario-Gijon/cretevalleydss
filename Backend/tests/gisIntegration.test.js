@@ -25,9 +25,9 @@ const publishedDocument = () => ({
   },
 });
 
-const tokenFor = (userId = "user-1") => jwt.sign({ uid: userId, role: "user" }, jwtSecret);
+const tokenFor = (userId = "aaaaaaaaaaaaaaaaaaaaaaaa") => jwt.sign({ uid: userId, role: "user" }, jwtSecret);
 const authed = (userId) => ({ Authorization: `Bearer ${tokenFor(userId)}` });
-const start = async (userId = "user-1") => {
+const start = async (userId = "aaaaaaaaaaaaaaaaaaaaaaaa") => {
   const response = await request(app).post("/api/gis-integration/start")
     .set(authed(userId)).send({ draftContextId });
   return { response, state: new URL(response.body.data.url).searchParams.get("dss_state") };
@@ -39,6 +39,7 @@ beforeEach(() => {
   vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
   vi.stubEnv("GIS_FRONTEND_URL", "http://localhost:5177");
   vi.stubEnv("GIS_SERVICE_URL", "http://gis-backend:7200");
+  vi.stubEnv("GIS_SERVICE_TOKEN", "b".repeat(64));
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(publishedDocument()), {
     status: 200,
     headers: { "Content-Type": "application/json" },
@@ -67,7 +68,11 @@ describe("authenticated GIS handoff", () => {
     });
     expect(fetch).toHaveBeenLastCalledWith(
       `http://gis-backend:7200/api/objective-comparison-publications/${publicationId}`,
-      expect.objectContaining({ headers: { Accept: "application/json" } }),
+      expect.objectContaining({ headers: {
+        Accept: "application/json",
+        "X-GIS-Service-Token": "b".repeat(64),
+        "X-GIS-Actor-User": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      } }),
     );
 
     const confirm = await request(app).post("/api/gis-integration/confirm")

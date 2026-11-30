@@ -44,8 +44,10 @@ services:
       - GIS_SERVICE_URL=${GIS_SERVICE_URL:-http://gis-backend:7200}
       - DISABLE_OUTBOUND_EMAILS=${DISABLE_OUTBOUND_EMAILS:-true}
     networks:
-      - default
-      - gis-integration
+      default: {}
+      gis-integration:
+        aliases:
+          - dss-backend
     command:
       - sh
       - -lc

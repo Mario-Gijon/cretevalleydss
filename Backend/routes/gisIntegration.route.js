@@ -51,8 +51,8 @@ const readSession = (req, body) => {
   return { state, session };
 };
 
-const getPublicationPreview = async (publicationId) => buildGisPublicationPreview(
-  await fetchGisPublication(publicationId)
+const getPublicationPreview = async (publicationId, actorUserId) => buildGisPublicationPreview(
+  await fetchGisPublication(publicationId, actorUserId)
 );
 
 const replyWithPreview = async (req, res, { consume = false } = {}) => {
@@ -72,7 +72,7 @@ const replyWithPreview = async (req, res, { consume = false } = {}) => {
   }
   result.session.busy = true;
   try {
-    const preview = await getPublicationPreview(publicationId);
+    const preview = await getPublicationPreview(publicationId, req.uid);
     result.session.publicationId = publicationId;
     if (consume) sessions.delete(result.state);
     return res.status(200).json({ success: true, message: null, data: preview, error: null });
