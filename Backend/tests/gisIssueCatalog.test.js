@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { Types } from "mongoose";
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../app.js";
 import { ExitUserIssue } from "../models/ExitUserIssue.js";
 import { Issue } from "../models/Issues.js";
@@ -14,10 +14,12 @@ setupMongoDbTestHooks();
 const actor = new Types.ObjectId();
 const other = new Types.ObjectId();
 const ids = Object.fromEntries(["owned", "accepted", "pending", "declined", "foreign", "manual", "hidden"].map((key) => [key, new Types.ObjectId()]));
+const gisServiceToken = "c".repeat(64);
 const cookie = () => `dssAccessToken=${jwt.sign({ uid: String(actor), role: "user" }, process.env.JWT_SECRET)}`;
 
 beforeEach(async () => {
-  await User.collection.insertOne({ _id: actor, email: "fixture@example.invalid", accountConfirm: true });
+  vi.stubEnv("GIS_SERVICE_TOKEN", gisServiceToken);
+  await User.collection.insertOne({ _id: actor, email: "fixture@example.invalid", accountConfirm: true, role: "user" });
   await Issue.collection.insertMany(Object.entries(ids).map(([key, id]) => ({
     _id: id,
     name: `Synthetic ${key}`,
@@ -32,7 +34,23 @@ beforeEach(async () => {
   await ExitUserIssue.collection.insertOne({ issue: ids.hidden, user: actor, hidden: true });
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("DSS geographic Issue catalog", () => {
+  it("returns the live account role and rejects unconfirmed or deleted synthetic accounts", async () => {
+    const route = () => request(app).get(`/api/auth/gis/users/${actor}`)
+      .set("X-GIS-Service-Token", gisServiceToken);
+    expect((await route()).body.data).toEqual({ userId: String(actor), role: "user" });
+    await User.updateOne({ _id: actor }, { $set: { role: "admin" } });
+    expect((await route()).body.data.role).toBe("admin");
+    await User.updateOne({ _id: actor }, { $set: { isDeleted: true } });
+    expect((await route()).status).toBe(404);
+    await User.updateOne({ _id: actor }, { $set: { isDeleted: false, accountConfirm: false } });
+    expect((await route()).status).toBe(404);
+  });
+
   it("lists only owned or accepted current geographic Issues and provides compact public metadata", async () => {
     const response = await request(app).get("/api/auth/gis/issues").set("Cookie", cookie());
     expect(response.status).toBe(200);
@@ -52,5 +70,14 @@ describe("DSS geographic Issue catalog", () => {
     await Participation.deleteOne({ issue: ids.accepted, expert: actor });
     response = await route().query({ q: "accepted" });
     expect(response.body.data.items).toEqual([]);
+  });
+
+  it("rechecks an expert's Issue permission on direct GIS context requests", async () => {
+    const route = () => request(app).get(`/api/auth/gis/issues/${ids.accepted}/alternatives`)
+      .set("X-GIS-Service-Token", gisServiceToken)
+      .set("X-GIS-Actor-User", String(actor));
+    expect((await route()).status).toBe(200);
+    await Participation.deleteOne({ issue: ids.accepted, expert: actor });
+    expect((await route()).status).toBe(403);
   });
 });
