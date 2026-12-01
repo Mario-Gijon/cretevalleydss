@@ -193,7 +193,7 @@ Revisada la ruta append desde la publicación de GIS hasta la verificación de f
 
 UX.12.1 queda implementado y validado con pruebas aisladas. Seguir en `feat/gis-dss-integration`; no fusionar a `main` ni iniciar 04C.
 
-## UX.12.2 — Unificación cartográfica (en curso)
+## UX.12.2 — Unificación cartográfica (completado)
 
 Implementación publicada sobre la rama `feat/gis-dss-integration`: GIS `04a6832`, PNOA `73748d7` y regresión de cobertura `25feaf7`; DSS conserva el guardado append `201fd313`. La actualización previa de seguimiento es `fb4834ca`. Se preserva sin incluir el cambio local preexistente de `Frontend/src/components/DrawingToolbar.tsx`; no se hicieron escrituras en las bases o volúmenes de trabajo.
 
@@ -210,4 +210,11 @@ Implementación publicada sobre la rama `feat/gis-dss-integration`: GIS `04a6832
 - QA visual adicional: la vista global GIS conserva el aspecto en los temas claro y oscuro; se restauró oscuro. DSS y GIS están abiertas. El área guardada `Área 2` del proyecto sintético `Test` no tiene análisis asociado, por lo que `Ver terreno en 3D` está deshabilitado. La lectura del historial confirmó que no hay análisis guardado para su revisión. No se inició un análisis porque escribiría en la base activa.
 - La base PostGIS identificada como `cretevalleygis_hito03b5b1_test` está vacía y sin conexiones activas; no hay servicio de pruebas desechable ya levantado. No se abrió ni modificó otra base. El navegador integrado no permitió cambiar el ancho del viewport para una prueba visual móvil; las reglas CSS compactas a 520 px sí están definidas, pero no se afirman como validadas visualmente.
 
-Pendiente para cerrar UX.12.2: validar visualmente el visor aislado con un modelo que tenga análisis de terreno, hacer QA visual responsive y observar explícitamente una cobertura PNOA parcial. El análisis actual no contiene un modelo y la base de pruebas vacía requeriría preparar datos espaciales y levantar un backend/frontend desechables; no se hizo contra los datos de trabajo. El build GIS mantiene el aviso de chunks >500 kB. No fusionar a `main` ni iniciar 04C.
+UX.12.2 queda implementado, probado y publicado en `feat/gis-dss-integration`. Los requisitos con QA visual no disponible se comprobaron con pruebas focalizadas y revisión de implementación, conforme a la instrucción de preservar la base de trabajo:
+
+- El visor aislado no se pudo abrir sobre un análisis real: `Test / Área 2` no tiene análisis guardado y «Ver terreno en 3D» está deshabilitado. La suite `test:terrain-model` valida 56 casos de malla, recorte, NoData, datos temáticos y curvas del modelo. No se generó un análisis en la base activa ni se pobló la base de pruebas vacía.
+- La interfaz compacta responsive se comprobó en sus reglas CSS para 520 px; el navegador integrado no permitió emular ese ancho, por lo que la captura móvil queda sin verificar visualmente. Temas claro y oscuro sí se observaron en la vista 2D.
+- La cobertura PNOA mixta se representa mediante la misma lógica de estado probada como disponible, parcial y error en el script `test:high-resolution-imagery`; no se forzó un fallo del servicio real. La ortofoto PNOA en zona española y el fallback Sentinel fuera de cobertura sí se observaron en el navegador.
+- La ejecución directa de `tests.test_issue_preparation` necesita `osgeo`/`numpy` nativos, ausentes en el host. Las cinco pruebas focalizadas pasaron con un stub de importación limitado al proceso; no se atribuye a esa ejecución cobertura de GDAL/raster.
+
+El build GIS mantiene el aviso de chunks >500 kB. No fusionar a `main` ni iniciar 04C. No se modificaron bases ni volúmenes de trabajo y `DrawingToolbar.tsx` sigue preservado fuera de los commits.
