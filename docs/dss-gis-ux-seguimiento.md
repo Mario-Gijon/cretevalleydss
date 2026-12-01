@@ -11,8 +11,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | UX.6 | Publicado, validación visual pendiente | Compatibilidad y cobertura |
 | UX.7 | Publicado, validación integral pendiente | Transferencia bidireccional |
 | UX.8 | Publicado | Espacio GIS del Issue |
-| UX.9 | En curso | Autorización de creador y expertos |
-| UX.10 | Pendiente | Gestor de proyectos e Issues |
+| UX.9 | Publicado | Autorización de creador y expertos |
+| UX.10 | En curso | Gestor de proyectos e Issues |
 | UX.11 | Pendiente | Herramientas y navegación por contexto |
 | UX.12 | Pendiente | Validación integral |
 
@@ -112,3 +112,12 @@ GIS `8fcc2bc` verificado en remoto. Al finalizar, DSS conserva por alternativa e
 - La modificación o eliminación real de un proyecto de origen debe probarse con PostGIS desechable. El origen QA existente se conservó.
 
 Continuar por UX.9, autorización vigente y revocación en las operaciones de consulta.
+
+## UX.9
+
+GIS `21ddee2` verificado en remoto. Cada lectura geográfica protegida consulta el permiso vigente del DSS para el propietario o experto aceptado, incluidos detalles, estadísticas y modelo 3D. Las respuestas privadas evitan caché y el visor revalida al recuperar el foco. Si se rechaza el acceso, se retiran geometrías, valores, detalles y modelo de la interfaz. Las publicaciones completas se consultan por autor (o administración legacy sin propietario). Se retiró el acceso directo por concesiones estáticas, sin borrar concesiones históricas almacenadas. El acceso de expertos pasa por las alternativas definitivas del Issue.
+
+- DSS: 18 pruebas aprobadas de propietario, experto aceptado, invitación pendiente o rechazada, usuario ajeno, revocación y ocultación. GIS: 73 aprobadas y 21 omitidas. Compilación GIS aprobada.
+- Navegador: la cuenta creadora conserva el Issue geográfico QA y un Issue inexistente muestra error sin alternativas ni detalles. Faltó una segunda cuenta real autorizada para observar una revocación en dos pestañas. Las pruebas usaron fixtures.
+
+Continuar por UX.10 con el catálogo DSS de Issues geográficos autorizados.

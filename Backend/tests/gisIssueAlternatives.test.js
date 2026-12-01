@@ -51,7 +51,7 @@ function queryResult(value) {
   };
 }
 function createResponse() {
-  const res = { status: vi.fn(), json: vi.fn() };
+  const res = { status: vi.fn(), json: vi.fn(), set: vi.fn() };
   res.status.mockReturnValue(res);
   return res;
 }

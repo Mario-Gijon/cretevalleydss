@@ -29,13 +29,14 @@ const ISSUE_ID_PATTERN = /^[a-f0-9]{24}$/i;
 
 /** Return only the GIS sources frozen into an Issue the actor may access. */
 export const getGisIssueAlternatives = async (req, res) => {
+  res.set("Cache-Control", "no-store");
   const actorId = String(req.get?.("X-GIS-Actor-User") || "").toLowerCase();
   const issueId = String(req.params?.issueId || "").toLowerCase();
   if (!USER_ID_PATTERN.test(actorId) || !ISSUE_ID_PATTERN.test(issueId)) {
     return res.status(404).json({ success: false, message: "Issue not found." });
   }
 
-  const actorExists = await User.exists({ _id: actorId, isDeleted: { $ne: true } });
+  const actorExists = await User.exists({ _id: actorId, accountConfirm: true, isDeleted: { $ne: true } });
   if (!actorExists) {
     return res.status(404).json({ success: false, message: "Issue not found." });
   }

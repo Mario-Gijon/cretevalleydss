@@ -61,4 +61,20 @@ describe("DSS Issue access for GIS snapshots", () => {
       invitationStatus: "accepted",
     });
   });
+
+  it.each(["pending", "declined", "revoked"])("denies invitations that are %s", async (invitationStatus) => {
+    stores.participationFindOne.mockImplementation((query) => queryResult(query.invitationStatus === invitationStatus
+      ? { _id: "not-currently-accepted" } : null));
+    await expect(assertUserCanAccessIssue({ issue, userId: expertId })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("rechecks acceptance each time and denies a finished Issue hidden by the expert", async () => {
+    const finishedIssue = { ...issue, active: false };
+    stores.participationFindOne.mockReturnValue(queryResult({ _id: "participation" }));
+    stores.exitFindOne.mockReturnValueOnce(queryResult(null)).mockReturnValueOnce(queryResult({ _id: "hidden" }));
+    await expect(assertUserCanAccessIssue({ issue: finishedIssue, userId: expertId })).resolves.toBe(finishedIssue);
+    await expect(assertUserCanAccessIssue({ issue: finishedIssue, userId: expertId })).rejects.toMatchObject({ statusCode: 403 });
+    stores.participationFindOne.mockReturnValue(queryResult(null));
+    await expect(assertUserCanAccessIssue({ issue: finishedIssue, userId: expertId })).rejects.toMatchObject({ statusCode: 403 });
+  });
 });
