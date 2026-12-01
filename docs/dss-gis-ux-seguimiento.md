@@ -10,8 +10,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | UX.5 | Publicado | Selector multiproyecto |
 | UX.6 | Publicado, validación visual pendiente | Compatibilidad y cobertura |
 | UX.7 | Publicado, validación integral pendiente | Transferencia bidireccional |
-| UX.8 | En curso | Espacio GIS del Issue |
-| UX.9 | Pendiente | Autorización de creador y expertos |
+| UX.8 | Publicado | Espacio GIS del Issue |
+| UX.9 | En curso | Autorización de creador y expertos |
 | UX.10 | Pendiente | Gestor de proyectos e Issues |
 | UX.11 | Pendiente | Herramientas y navegación por contexto |
 | UX.12 | Pendiente | Validación integral |
@@ -102,3 +102,13 @@ Las publicaciones por proyecto se escriben juntas en PostGIS con IDs determinist
 - Navegador: un borrador inexistente llega a la salida segura con acceso a GIS general. La transferencia autenticada completa y la creación final no se ejecutaron contra los datos de trabajo. Se conservan para UX.12.
 
 Continuar por UX.8 con la vista virtual estrictamente geográfica y la procedencia verificada al finalizar.
+
+## UX.8
+
+GIS `8fcc2bc` verificado en remoto. Al finalizar, DSS conserva por alternativa el ID definitivo, la publicación, el proyecto, el tipo, la revisión y la huella de la geometría cuando están disponibles. Los valores conservan origen, estado, unidad y procedencia del análisis. La vista GIS resuelve solo las geometrías seleccionadas desde publicaciones append-only, verifica las referencias y omite alternativas manuales y descartadas. Las referencias históricas sin metadatos nuevos siguen accesibles. Se restauró el contrato de normalización de alternativas manuales en DSS.
+
+- Navegador integrado: un Issue QA histórico pasó de 4 alternativas en DSS a 2 geográficas en la consulta GIS. Se verificaron la tabla con valores y unidades, los detalles publicados y la ausencia de herramientas de edición.
+- DSS: 16 pruebas aprobadas de normalización, contexto y fuentes. GIS: 73 aprobadas y 21 omitidas. Las pruebas confirman que el visor no consulta geometrías editables, detecta referencias incongruentes, filtra manuales y no impone un límite fijo de 100 alternativas. Compilación GIS aprobada.
+- La modificación o eliminación real de un proyecto de origen debe probarse con PostGIS desechable. El origen QA existente se conservó.
+
+Continuar por UX.9, autorización vigente y revocación en las operaciones de consulta.

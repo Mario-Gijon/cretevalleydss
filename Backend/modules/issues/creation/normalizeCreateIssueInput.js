@@ -340,14 +340,13 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
       });
     }
     normalizedAlternatives.push({
-      draftId: gisSource ? rawDraftId : null,
       name,
       description: normalizeDescriptionOrThrow({
         value: alternative.description,
         field: `${field}.description`,
         maxLength: ALTERNATIVE_DESCRIPTION_MAX_LENGTH,
       }),
-      gisSource,
+      ...(gisSource && { gisSource, draftId: rawDraftId }),
     });
   });
   if (normalizedAlternatives.length <= 1) {

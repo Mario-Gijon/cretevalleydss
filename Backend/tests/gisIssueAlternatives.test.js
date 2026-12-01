@@ -117,12 +117,10 @@ describe("DSS Issue GIS view context", () => {
     expect(result.alternatives).toEqual([
       expect.objectContaining({ id: alternativeA, source: { publicationId: publicationA, geometryId: geometryA } }),
       expect.objectContaining({ id: alternativeB, source: { publicationId: publicationB, geometryId: geometryB } }),
-      expect.objectContaining({ id: alternativeManual, source: null }),
     ]);
     expect(result.criteria[0].values).toEqual([
       { alternativeId: alternativeA, value: 823.5, status: "available", unit: "m", geometryId: geometryA },
       { alternativeId: alternativeB, value: null, status: "insufficient_data", unit: "m", geometryId: geometryB },
-      { alternativeId: alternativeManual, value: null, status: "missing_source", unit: "m", geometryId: null },
     ]);
     expect(result).not.toHaveProperty("ownerId");
   });

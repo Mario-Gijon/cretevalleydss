@@ -64,11 +64,22 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
     const publication = publications.get(alternative.gisSource.publicationId);
     const geometry = publication.comparison.alternatives.find((item) => item?.geometry_id === alternative.gisSource.geometryId);
     if (!geometry) throwIntegrationError(422, "GIS_GEOMETRY_NOT_FOUND", "A selected GIS geometry is missing from its publication.");
+    if (publication.source?.kind === "issue_preparation" && (
+      !geometry.geometry_snapshot || geometry.geometry_snapshot.type !== geometry.geometry_type
+      || !Array.isArray(geometry.geometry_snapshot.coordinates)
+      || !Number.isInteger(geometry.geometry_revision) || geometry.geometry_revision < 1
+      || !/^[a-f0-9]{64}$/.test(geometry.geometry_fingerprint || "")
+      || !GIS_PUBLICATION_UUID_RE.test(publication.source?.project_id || "")
+    )) throwIntegrationError(422, "GIS_SNAPSHOT_INVALID", "A geographic snapshot is incomplete or could not be verified.");
     return {
       draftId: alternative.draftId,
       publicationId: publication.id,
       geometryId: geometry.geometry_id,
       sourceName: String(geometry.name || alternative.name),
+      projectId: publication.source?.project_id ?? null,
+      geometryType: geometry.geometry_type ?? null,
+      geometryRevision: geometry.geometry_revision ?? null,
+      geometryFingerprint: geometry.geometry_fingerprint ?? null,
     };
   });
 
@@ -98,12 +109,25 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
         status: isAvailable ? "available" : (cell?.status || "missing_source"),
         unit: String(cell?.unit || sourceCriterion.unit || ""),
         geometryId: sourceAlternative?.geometry_id || null,
+        publicationId: sourceAlternative ? alternativePublication.id : null,
+        ...(cell?.provenance && { provenance: {
+          method: cell.provenance.method,
+          definitionVersion: cell.definition_version,
+          analysisId: cell.provenance.analysis_uuid,
+          analysisResultFingerprint: cell.provenance.analysis_result_fingerprint,
+          geometryRevision: cell.provenance.geometry_revision,
+          geometryFingerprint: cell.provenance.geometry_fingerprint,
+          source: cell.provenance.source,
+          resolutionM: cell.provenance.resolution_m,
+          crs: cell.provenance.crs,
+        } }),
       };
     });
     return {
       draftId: criterion.id,
       publicationId: publication.id,
       criterionId: sourceCriterion.id,
+      publicationIds: scope,
       sourceName: String(sourceCriterion.name || criterion.name),
       sourceDescription: String(sourceCriterion.description || ""),
       unit: String(sourceCriterion.unit || ""),

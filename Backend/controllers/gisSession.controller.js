@@ -63,19 +63,24 @@ export const getGisIssueAlternatives = async (req, res) => {
     .select("_id name description position")
     .sort({ position: 1, _id: 1 })
     .lean();
-  const alternatives = alternativeDocs.map((alternative) => {
+  const alternatives = alternativeDocs.flatMap((alternative) => {
     const id = toIdString(alternative._id);
     const source = sourceByAlternative.get(id);
-    return {
+    if (!source) return [];
+    return [{
       id,
       name: alternative.name,
       description: alternative.description || null,
       position: alternative.position,
-      source: source ? {
+      source: {
         publicationId: source.publicationId,
         geometryId: source.geometryId,
-      } : null,
-    };
+        ...(source.projectId && { projectId: source.projectId }),
+        ...(source.geometryType && { geometryType: source.geometryType }),
+        ...(source.geometryRevision && { geometryRevision: source.geometryRevision }),
+        ...(source.geometryFingerprint && { geometryFingerprint: source.geometryFingerprint }),
+      },
+    }];
   });
 
   const criteria = (issue.gisIntegration?.criteria || []).map((criterion) => {
@@ -98,6 +103,8 @@ export const getGisIssueAlternatives = async (req, res) => {
           status: value?.status || "missing_source",
           unit: value?.unit || criterion.unit || "",
           geometryId: value?.geometryId || null,
+          ...(value?.publicationId && { publicationId: value.publicationId }),
+          ...(value?.provenance && { provenance: value.provenance }),
         };
       }),
     };
