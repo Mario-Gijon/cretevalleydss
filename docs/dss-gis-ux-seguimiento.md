@@ -390,7 +390,7 @@ GIS `d86756a63790e62eefc87acd7b753eaad150a861` está publicado en `feat/gis-dss-
 
 | Comprobación | Resultado |
 | --- | --- |
-| GIS backend unitario, contenedor desechable sin red ni volúmenes | 121 pruebas aprobadas; 21 pruebas de PostGIS omitidas porque requieren una base temporal dedicada. Incluye nuevos GeoTIFF sintéticos: cero, máscara GDAL interna, NoData parcial/total, píxel único, borde de ráster, hueco, MultiPolygon, CRS/resolución, procedencia y celda/publicación parcial. |
+| GIS backend unitario, contenedor desechable sin red ni volúmenes | 121 casos ejecutados: 100 aprobados y 21 pruebas de PostGIS omitidas porque requieren una base temporal dedicada. Incluye nuevos GeoTIFF sintéticos: cero, máscara GDAL interna, NoData parcial/total, píxel único, borde de ráster, hueco, MultiPolygon, CRS/resolución, procedencia y celda/publicación parcial. |
 | GIS frontend | `npm run typecheck`, `test:objective-criteria`, `test:terrain-model` (56 comprobaciones) y build de producción en `/tmp/cretevalley-gis-aud2-build`: aprobados. Persiste el aviso conocido de chunks cartográficos mayores de 500 kB. |
 | DSS backend | `npm test`: 112 archivos aprobados, 1 omitido; 1.118 pruebas aprobadas y 1 omitida. Incluye publicación sintética parcial, valor cero, procedencia, compatibilidad automática y preservación en snapshots. |
 | DSS frontend | `npm test`: 151 archivos y 1.064 pruebas aprobados. Build de producción en `/tmp/cretevalley-dss-aud2-build` aprobado; persiste el aviso conocido de chunks mayores de 500 kB. |
