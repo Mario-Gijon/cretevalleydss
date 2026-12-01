@@ -225,7 +225,7 @@ GIS `bc64634` publicado en `feat/gis-dss-integration`. El visor aislado comparte
 
 `removeTextureLayer` solicita un fotograma de Three.js en el mismo ciclo de eliminación. Se cubren fuentes sin cobertura, solicitudes pendientes duplicadas y carreras al ocultar y volver a mostrar una capa; si la opacidad cambia durante una solicitud, el material nuevo usa el valor más reciente. La comprobación visual apagó Satélite sin mover la cámara y observó la retirada inmediata de la textura; los cambios rápidos terminaron con la capa oculta sin que una respuesta tardía la reactivara.
 
-Las curvas globales incluyen celdas compartidas con las teselas este y sur cuando ambas teselas están visibles. Las pruebas verifican las coordenadas coincidentes en los bordes. Un presupuesto común de 120.000 cruces estimados adapta la equidistancia para la vista completa y comunica el intervalo efectivo. Con 36 DEM sintéticos montañosos, la equidistancia común se ajustó a 1.000 m; se generaron 103.608 segmentos en aproximadamente 0,66 s. La caché LRU queda limitada a 32 entradas y 360.000 segmentos.
+Las curvas globales incluyen celdas compartidas con las teselas este y sur cuando ambas teselas están visibles. Las pruebas verifican las coordenadas coincidentes en los bordes. Un presupuesto común de 120.000 cruces estimados adapta la equidistancia para la vista completa y comunica el intervalo efectivo. **Corrección de medición (UX.12.2.2):** el script anterior solo generaba una geometría y luego estimaba el trabajo de 36 referencias al mismo DEM; por ello, la cifra de 103.608 cruces estimados no respaldaba la afirmación de 103.608 segmentos generados en 0,66 s. La medición reproducible completa y sus cifras sustitutas figuran abajo. La caché LRU queda limitada a 32 entradas y 360.000 segmentos.
 
 - Regresiones: `npm run test:global-terrain-contours` aprobada; cubre teselas contiguas al este y al sur, ajuste de intervalo en montaña y presupuesto para 36 teselas. `npm run test:terrain-model` aprobó 56 comprobaciones. `npm run test:high-resolution-imagery` aprobada.
 - GIS: `npm run typecheck` y `npm run build` aprobados. Persiste el aviso de bundles mayores de 500 kB.
@@ -233,3 +233,39 @@ Las curvas globales incluyen celdas compartidas con las teselas este y sur cuand
 - DSS y GIS quedan abiertos en el navegador integrado. El cambio local ajeno de `Frontend/src/components/DrawingToolbar.tsx` no se incluyó en el commit. No hubo escrituras en datos de trabajo, publicaciones, bases de datos ni volúmenes.
 
 UX.12.2.1 queda implementado, probado y publicado. Continuar en `feat/gis-dss-integration`; no fusionar a `main` ni iniciar 04C.
+
+## UX.12.2.2 — Benchmark y caché de curvas (completado)
+
+Corrección GIS sobre `feat/gis-dss-integration`. El benchmark de `Frontend/scripts/test-global-terrain-contours.mjs` construye 36 arrays DEM independientes en una cuadrícula 6×6. Una función determinista de elevación usa coordenadas globales de píxel para mantener muestras continuas entre teselas. Se elige una sola equidistancia a partir del trabajo de las 36 teselas y sus celdas compartidas; luego se genera y mide cada colección GeoJSON real con vecinos este, sur y sureste. La prueba cuenta los segmentos desde las líneas generadas, de forma separada del estimador de presupuesto.
+
+Resultado de la ejecución final de regresión:
+
+| Métrica | Resultado |
+| --- | ---: |
+| Intervalo solicitado / efectivo común | 5 m / 500 m |
+| Cruces de nivel estimados para control del presupuesto | 111.332 / 120.000 |
+| Segmentos de geometría generados realmente (36 teselas) | 111.331 |
+| Tiempo de generación de las 36 geometrías | 331 ms |
+| Tiempo de firma determinista de los 36 DEM | 13 ms |
+
+Los tiempos son una medición local, no un umbral de rendimiento. La lectura anterior de 103.608 cruces del script no correspondía a 103.608 segmentos ni a una generación de 36 geometrías; queda sustituida por estas mediciones.
+
+La caché anterior solo distinguía si había arrays vecinos. Ahora la clave incorpora una firma determinista de validez y elevación de todas las muestras propias y de las muestras de borde realmente usadas: columna oeste de la tesela este, fila norte de la tesela sur y esquina noroeste de la tesela sureste. Una muestra inválida se firma como tal, sin depender de un array no vacío. `stats.failedRequests` en la tesela propia o cualquiera de sus vecinos impide leer o escribir la geometría en caché mientras los datos estén incompletos; al recuperarse una solicitud, cambian la clave y la geometría se recalcula. El cálculo de firmas recorre cada DEM una vez por lote y reutiliza su resultado para las teselas vecinas. La LRU sigue limitada a 32 entradas y 360.000 segmentos, y omite una colección individual que por sí sola excedería el límite.
+
+Las regresiones reproducen vecino este y sur fallido y recuperado, continuidad en ambos bordes, cambios de elevación con validez conservada, cambios de validez y de elevaciones propias, rechazo de resultados asociados a solicitudes fallidas, orden LRU y límites de entradas y segmentos. El benchmark también verifica continuidad de los datos sintéticos en 6×6, una equidistancia común, el presupuesto que incluye celdas compartidas y que se generaron las 36 colecciones.
+
+| Comprobación GIS | Resultado |
+| --- | --- |
+| `npm run test:global-terrain-contours` | Aprobada. 36 DEM: 111.332 cruces estimados, 111.331 segmentos, intervalo común 500 m, 331 ms de generación y 13 ms para firmas. |
+| `npm run test:terrain-model` | Aprobada: 56 comprobaciones; la prueba de curvas del modelo generó 3.364 segmentos en 120 ms. |
+| `npm run test:high-resolution-imagery` | Aprobada. |
+| `npm run typecheck` | Aprobada. |
+| `npm run build` | Aprobada; continúa el aviso ya conocido de chunks JavaScript mayores de 500 kB. |
+
+### Docker Compose
+
+Ambos proyectos permanecen activos. DSS `http://localhost:5173` respondió 200; `/api/health`, DecisionModelsService y ModelForge también respondieron 200. DecisionModelsService y ModelForge muestran estado `healthy`. GIS `http://localhost:5177` respondió 200; `/health` y `/health/database` respondieron 200 y confirmaron PostgreSQL y PostGIS disponibles. El frontend, backend, PostGIS, QGIS Server y QWC2 están levantados; el servicio de preparación `qgis-world-data` terminó correctamente con código 0. GIS publica QWC2 en 5176, QGIS Server en 8085 y la API en 7200; DSS publica la API en 5000, DecisionModelsService en 7000 y ModelForge en 7100.
+
+El inicializador `qgis-world-data` reutilizó los datos Natural Earth, Copernicus, NOAA ETOPO y derivados ya presentes y reportó 0 bytes descargados. Como parte normal de esa inicialización, regeneró la configuración `world.qgs` y sus manifiestos en el volumen QGIS; no se ejecutaron limpiezas o eliminación de volúmenes, ni escrituras de trabajo en PostGIS, publicaciones DSS o datos de usuario. Los volúmenes permanecen conectados y ambos Compose siguen activos.
+
+El árbol GIS mantiene intacto y sin incluir el cambio local ajeno de `Frontend/src/components/DrawingToolbar.tsx`. DSS solo incorpora este seguimiento. Los commits correctivos se publican separados en `feat/gis-dss-integration`; no fusionar a `main` ni iniciar 04C.
