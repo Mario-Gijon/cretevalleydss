@@ -13,8 +13,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | UX.8 | Publicado | Espacio GIS del Issue |
 | UX.9 | Publicado | Autorización de creador y expertos |
 | UX.10 | Publicado | Gestor de proyectos e Issues |
-| UX.11 | En curso | Herramientas y navegación por contexto |
-| UX.12 | Pendiente | Validación integral |
+| UX.11 | Publicado | Herramientas y navegación por contexto |
+| UX.12 | En curso | Validación integral |
 
 Punto de partida remoto y local confirmado: DSS `5209d6d9ce09a52ecc1f204bc1007bc95b5fdb39`, GIS `d659fec7fe8ff4d33726b44df24392d1233de4f4`. La modificación ajena de DrawingToolbar.tsx se preserva fuera de los commits. Usar ambos checkouts originales. Mantener servicios, datos y correo según el entorno existente. No fusionar a main ni iniciar 04C.
 
@@ -130,3 +130,12 @@ GIS `72937a9` verificado en remoto. El gestor unifica Mis proyectos y Mis Issues
 - DSS: 12 pruebas aprobadas de catálogo y autorización, con fixtures en MongoDB desechable. Se comprobó que la revocación retira el Issue del catálogo. Compilación GIS aprobada.
 
 Continuar por UX.11 con herramientas de consulta, navegación contextual y simplificación de los detalles.
+
+## UX.11
+
+GIS `c6a2a6a` verificado en remoto. En consulta de Issue se reutilizan las interacciones de medición temporal sin conectar dibujo, selección editable o modificación. En proyecto siguen disponibles las herramientas completas. El contexto activo aparece en cabecera, el menú permite salir al gestor o DSS y los datos del Issue se comparan en una tabla plegable. Los detalles ordinarios esconden IDs y revisiones. La procedencia y la ayuda breve se consultan mediante iconos con foco, puntero y tacto.
+
+- Navegador integrado: un Issue finalizado mostró exploración, distancia y superficie, sin controles de dibujo o edición. Medición de 3,02 km completada y borrada de la capa temporal. Se abrió la ayuda y se comprobó la carga del visor 3D y el retorno a 2D.
+- Build GIS aprobado. `DrawingToolbar.tsx` ajeno continúa fuera de los commits. Verificar responsive, temas y pruebas integrales en UX.12.
+
+Siguiente paso: UX.12 con servicios de prueba aislados cuando hagan falta escrituras.
