@@ -7,8 +7,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | UX.2 | Publicado, acceso autenticado verificado visualmente | Login, identidad compartida, renovación, retorno y borrador por cuenta |
 | UX.3 | Publicado | Propiedad y proyecto obligatorio |
 | UX.4 | Publicado, validación integral pendiente | Borrador privado, compartido y versionado |
-| UX.5 | En curso | Selector multiproyecto |
-| UX.6 | Pendiente | Compatibilidad y cobertura |
+| UX.5 | Publicado | Selector multiproyecto |
+| UX.6 | En curso | Compatibilidad y cobertura |
 | UX.7 | Pendiente | Transferencia bidireccional |
 | UX.8 | Pendiente | Espacio GIS del Issue |
 | UX.9 | Pendiente | Autorización de creador y expertos |
@@ -71,3 +71,13 @@ Cada guardado exige versión y un identificador de operación reutilizable ante 
 - Navegador integrado: DSS abre el asistente desde Create con la sesión existente. La edición visual de geometrías en el mismo borrador depende del selector de UX.5. Probar ida y vuelta y una creación final con fixtures aislados en UX.12.
 
 Siguiente hito: UX.5, explorar proyectos y mantener selección, revisiones y paso en el borrador compartido.
+
+## UX.5
+
+GIS `441d500` verificado en remoto. El selector se abre desde el gestor obligatorio o la cuenta GIS, sin requerir mapa activo. Usa carpetas con carga bajo demanda, búsqueda, identificación por proyecto y geometría, y selección ordenada con versión. «Ver proyecto» usa el visor normal y sus protecciones de cambio. Reabrir carga la selección confirmada de MongoDB. Un elemento cambiado exige aceptar la versión actual y uno inaccesible o eliminado debe retirarse antes de continuar.
+
+- Navegador integrado: apertura desde el selector obligatorio, listado de proyectos, expansión y carga de dos geometrías QA, y «Ver proyecto» abre su visor con herramientas. Se evitó editar borradores o geometrías de la cuenta en el entorno de trabajo.
+- Build GIS y prueba de identidades homónimas, orden y versiones aprobados. UX.4 cubre persistencia y conflicto con una réplica desechable. La selección multiproyecto escrita y reabierta en navegador queda para UX.12.
+- El resumen de UX.5 permite reabrir el borrador en DSS. UX.6 añade el paso de criterios y UX.7 obtiene publicaciones y transfiere fuentes verificadas.
+
+Continuar por UX.6 desde el catálogo de criterios implementados y los análisis persistentes.
