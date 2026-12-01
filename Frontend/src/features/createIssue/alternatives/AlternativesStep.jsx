@@ -16,7 +16,7 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import InboxOutlinedIcon from "@mui/icons-material/InboxOutlined";
 import { TransitionGroup } from "react-transition-group";
 import PublicIcon from "@mui/icons-material/Public";
-import { isGisHandoffAvailable, startGisHandoff } from "../../../services/gisIntegration.service";
+import { getIndependentGisUrl, openGisDraftUrl } from "../../../services/gisIntegration.service";
 
 import {
   addAlternative,
@@ -36,7 +36,7 @@ import {
 
 export const AlternativesStep = () => {
   const theme = useTheme();
-  const { alternatives, setAlternatives, gisDraftContextId, persistDraftNow } = useCreateIssueContext();
+  const { alternatives, setAlternatives, persistDraftNow } = useCreateIssueContext();
   const [gisHandoffBusy, setGisHandoffBusy] = useState(false);
   const [gisHandoffError, setGisHandoffError] = useState("");
 
@@ -57,7 +57,8 @@ export const AlternativesStep = () => {
     setGisHandoffBusy(true);
     try {
       const saved = await persistDraftNow();
-      const destination = await startGisHandoff(saved?.id || gisDraftContextId);
+      const destination = openGisDraftUrl(saved?.id);
+      if (!destination) throw new Error("The shared GIS draft could not be opened.");
       window.location.assign(destination);
     } catch (error) {
       setGisHandoffError(error?.message || "Could not open the local GIS.");
@@ -132,12 +133,9 @@ export const AlternativesStep = () => {
         </Typography>
       </Stack>
 
-      {isGisHandoffAvailable() && <Stack spacing={0.75} sx={{ p: 1.25, border: `1px solid ${theme.palette.divider}`, borderRadius: 2, bgcolor: theme.palette.action.hover }}>
+      {Boolean(getIndependentGisUrl()) && <Stack spacing={0.75} sx={{ p: 1.25, border: `1px solid ${theme.palette.divider}`, borderRadius: 2, bgcolor: theme.palette.action.hover }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} justifyContent="space-between">
-          <Stack spacing={0.2}>
-            <Typography variant="subtitle2">Create geographical alternatives</Typography>
-            <Typography variant="caption" color="text.secondary">Use a GIS project and return a confirmed comparison publication.</Typography>
-          </Stack>
+          <Typography variant="subtitle2">Geographical alternatives</Typography>
           <Button
             variant="outlined"
             color="info"

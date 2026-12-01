@@ -13,19 +13,19 @@ export function draftFilter(id, owner) {
 export function publicDraft(draft) {
   if (!draft) return null;
   const { _id, state, version, wizard, gis, createdAt, updatedAt } = draft;
-  return { id: _id, state, version, wizard, gis, createdAt, updatedAt };
+  return { id: _id, state, version, wizard, gis, createdAt, updatedAt, hasGeneratedSelection: Boolean(draft.lastGeneration) };
 }
 
 export async function activeDraft(owner) {
   return IssueDraft.findOne({ owner, state: "active" }).lean();
 }
 
-export async function startDraft(owner) {
+export async function startDraft(owner, makeWizard = async () => ({})) {
   await IssueDraft.init();
   const existing = await activeDraft(owner);
   if (existing) return existing;
   try {
-    return await IssueDraft.create({ owner });
+    return await IssueDraft.create({ owner, wizard: await makeWizard() });
   } catch (error) {
     if (error?.code !== 11000) throw error;
     const concurrent = await activeDraft(owner);

@@ -1,0 +1,181 @@
+import { IssueDraft } from "../../models/IssueDrafts.js";
+import {
+  ALTERNATIVE_NAME_MAX_LENGTH, CRITERION_DESCRIPTION_MAX_LENGTH, CRITERION_NAME_MAX_LENGTH,
+} from "../issues/shared/entityLimits.js";
+import { getAvailableIssueModelsPayload } from "../issues/catalog/index.js";
+import { GIS_PUBLICATION_UUID_RE, publishPreparedGisSelection } from "../gisIntegration/gisPublicationClient.js";
+import { AppError, createBadRequestError } from "../../utils/common/errors.js";
+import { draftConflict, draftFilter, getDraft } from "./store.js";
+
+const provider = "cretevalley-gis";
+const managed = (item) => item?.gisSource?.provider === provider && item.gisSource.draftManaged === true;
+
+export async function findDefaultGisModel() {
+  const { models } = await getAvailableIssueModelsPayload();
+  return models.find((model) => model.apiModelKey === "topsis" && model.implementationStatus === "ready" && model.publicUsable === true) ?? null;
+}
+
+function uniqueName(raw, hint, used, limit) {
+  const base = (String(raw).trim().replace(/\s+/g, " ") || hint).slice(0, limit);
+  let name = base;
+  let index = 0;
+  while (used.has(name.toLocaleLowerCase())) {
+    index += 1;
+    const suffix = index === 1 && hint ? ` (${hint.slice(0, 25)})` : ` (${index})`;
+    name = base.slice(0, limit - suffix.length).trimEnd() + suffix;
+  }
+  used.add(name.toLocaleLowerCase());
+  return name;
+}
+
+function criterionLeaves(criteria) {
+  return criteria.flatMap((item) => item.children?.length ? criterionLeaves(item.children) : [item]);
+}
+
+function prunePriorGenerated(nodes) {
+  return nodes.flatMap((item) => {
+    const children = prunePriorGenerated(item.children ?? []);
+    if (!managed(item)) return [{ ...item, children }];
+    if (!children.length) return [];
+    const { gisSource: _removed, ...manualParent } = item;
+    return [{ ...manualParent, children }];
+  });
+}
+
+function publicationMap(publications, selection) {
+  const items = new Map();
+  const definitions = new Map();
+  const projects = new Set();
+  for (const publication of publications) {
+    if (!GIS_PUBLICATION_UUID_RE.test(publication.id) || !GIS_PUBLICATION_UUID_RE.test(publication.projectId)
+      || projects.has(publication.projectId) || !Array.isArray(publication.alternatives)
+      || !Array.isArray(publication.criteria)) throw new Error("GIS returned an invalid publication.");
+    projects.add(publication.projectId);
+    for (const geometry of publication.alternatives) {
+      const key = `${publication.projectId}:${geometry.geometryId}`;
+      if (items.has(key) || !GIS_PUBLICATION_UUID_RE.test(geometry.geometryId)) throw new Error("GIS returned duplicate geometry references.");
+      items.set(key, { publication, geometry });
+    }
+    const ids = new Set(publication.criteria.map(({ id }) => id));
+    if (ids.size !== selection.criteria.length || selection.criteria.some((id) => !ids.has(id))) {
+      throw new Error("GIS returned a different criterion selection.");
+    }
+    for (const criterion of publication.criteria) {
+      const previous = definitions.get(criterion.id);
+      if (previous && (previous.definition.unit !== criterion.unit || previous.definition.definition_version !== criterion.definition_version
+        || previous.definition.method !== criterion.method)) throw new Error("The published criterion definitions disagree across projects.");
+      if (previous) previous.publicationIds.push(publication.id);
+      else definitions.set(criterion.id, { definition: criterion, publicationIds: [publication.id] });
+    }
+  }
+  if (items.size !== selection.alternatives.length) throw new Error("GIS returned a different alternative selection.");
+  return { items, definitions };
+}
+
+export function mergePreparedGisSelection(wizard, selection, publications, mode) {
+  const { items, definitions } = publicationMap(publications, selection);
+  const oldAlternatives = wizard.alternatives ?? [];
+  const oldCriteria = wizard.criteria ?? [];
+  const oldGeneratedAlternatives = new Map(oldAlternatives.filter(managed).map((item) => [item.gisSource.geometryId, item]));
+  const oldGeneratedCriteria = new Map(criterionLeaves(oldCriteria).filter(managed).map((item) => [item.gisSource.criterionId, item]));
+  const keptAlternatives = mode === "replace" ? oldAlternatives.filter((item) => !managed(item)) : [...oldAlternatives];
+  const keptGeometryIds = new Set(keptAlternatives.map((item) => item.gisSource?.geometryId).filter(Boolean));
+  const alternativeNames = new Set(keptAlternatives.map((item) => String(item.name || "").toLocaleLowerCase()));
+  const alternatives = [...keptAlternatives];
+  const assignedAlternatives = selection.alternatives.map((reference) => {
+    const matched = items.get(`${reference.projectId}:${reference.geometryId}`);
+    if (!matched) throw new Error("A selected geometry is missing from the GIS publications.");
+    const { publication, geometry } = matched;
+    if (!keptGeometryIds.has(reference.geometryId)) {
+      const previous = oldGeneratedAlternatives.get(reference.geometryId);
+      alternatives.push({
+        ...previous,
+        id: previous?.id ?? `gis-alt:${geometry.geometryId}`,
+        name: uniqueName(previous?.name ?? geometry.name, publication.projectName ?? "GIS", alternativeNames, ALTERNATIVE_NAME_MAX_LENGTH),
+        description: previous?.description ?? "",
+        gisSource: {
+          provider, draftManaged: true, publicationId: publication.id,
+          geometryId: geometry.geometryId, projectId: publication.projectId, originalName: geometry.name,
+        },
+      });
+    }
+    return { ...reference, publicationId: publication.id };
+  });
+
+  const baseCriteria = mode === "replace" ? prunePriorGenerated(oldCriteria) : [...oldCriteria];
+  const criterionNames = new Set();
+  const criterionIds = new Set();
+  const collect = (nodes) => nodes.forEach((node) => {
+    criterionNames.add(String(node.name || "").toLocaleLowerCase());
+    criterionIds.add(node.id);
+    collect(node.children ?? []);
+  });
+  collect(baseCriteria);
+  const pending = new Set(selection.criteria);
+  const updateCriteria = (nodes) => nodes.map((item) => {
+    if (!managed(item) || !pending.has(item.gisSource.criterionId) || item.children?.length) {
+      return Array.isArray(item.children) && item.children.length ? { ...item, children: updateCriteria(item.children) } : item;
+    }
+    const id = item.gisSource.criterionId;
+    pending.delete(id);
+    const retainedPublications = item.gisSource.publicationIds ?? [item.gisSource.publicationId];
+    return { ...item, gisSource: { ...item.gisSource, publicationIds: [...new Set([...retainedPublications, ...definitions.get(id).publicationIds])] } };
+  });
+  const criteria = updateCriteria(baseCriteria);
+  for (const id of pending) {
+    const { definition, publicationIds } = definitions.get(id);
+    const previous = oldGeneratedCriteria.get(id);
+    let nextId = previous?.id ?? `gis-criterion:${id}`;
+    while (criterionIds.has(nextId)) nextId += ":gis";
+    criterionIds.add(nextId);
+    criteria.push({
+      ...previous,
+      id: nextId,
+      name: uniqueName(previous?.name ?? definition.name, "GIS", criterionNames, CRITERION_NAME_MAX_LENGTH),
+      description: previous?.description ?? String(definition.description || "").slice(0, CRITERION_DESCRIPTION_MAX_LENGTH),
+      type: previous?.type ?? "benefit",
+      children: [],
+      gisSource: { provider, draftManaged: true, publicationId: publicationIds[0], publicationIds, criterionId: id },
+    });
+  }
+  if (wizard.selectedModel?.isMultiCriteria === false && criterionLeaves(criteria).length > 1) {
+    throw createBadRequestError("The selected model supports one criterion. Reduce the criteria or change the model in DSS.");
+  }
+  const activeStep = wizard.selectedModel && (!wizard.activeStep || wizard.activeStep <= 1) ? 1 : (wizard.activeStep ?? 0);
+  return {
+    wizard: { draftVersion: 1, ...wizard, activeStep, alternatives, criteria },
+    gis: { ...selection, alternatives: assignedAlternatives },
+  };
+}
+
+export async function generateIssueDraft({ id, owner, version, mode, publish = publishPreparedGisSelection }) {
+  const draft = await getDraft(id, owner);
+  if (draft.state !== "active") throw draftConflict();
+  if (draft.version === version + 1 && draft.lastGeneration?.version === version && draft.lastGeneration?.mode === mode) return draft;
+  if (draft.version !== version) throw draftConflict();
+  const selection = { ...draft.gis, criteria: draft.gis?.criteria ?? [] };
+  if (selection.step !== 2 || !selection.alternatives?.length) throw createBadRequestError("Review at least one GIS alternative before generating.");
+  if (!["append", "replace"].includes(mode)) throw createBadRequestError("Choose how to apply the GIS selection.");
+  let published;
+  try {
+    published = await publish(draft, owner);
+  } catch (error) {
+    const statusCode = [404, 409, 412, 413, 422].includes(error.status) ? error.status : 502;
+    throw new AppError(statusCode === 502 ? "The GIS service could not publish the selection. Retry the same draft." : error.message,
+      { statusCode, code: error.code || "GIS_UNAVAILABLE" });
+  }
+  const { wizard, gis } = mergePreparedGisSelection(draft.wizard, selection, published, mode);
+  if (Buffer.byteLength(JSON.stringify(wizard), "utf8") > 70_000) {
+    throw new AppError("The resulting wizard exceeds its supported size.", { statusCode: 413, code: "DRAFT_RESULT_TOO_LARGE" });
+  }
+  const updated = await IssueDraft.findOneAndUpdate(
+    { ...draftFilter(id, owner), state: "active", version },
+    { $set: { wizard, gis, submission: null, lastGeneration: { version, mode } }, $inc: { version: 1 } },
+    { new: true },
+  ).lean();
+  if (updated) return updated;
+  const latest = await getDraft(id, owner);
+  if (latest.state === "active" && latest.version === version + 1
+    && latest.lastGeneration?.version === version && latest.lastGeneration?.mode === mode) return latest;
+  throw draftConflict();
+}

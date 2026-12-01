@@ -11,6 +11,7 @@ const issueDraftSchema = new Schema({
   submission: { type: Schema.Types.Mixed, default: null },
   issue: { type: Schema.Types.ObjectId, ref: "Issue", default: null },
   issueName: { type: String, default: null },
+  lastGeneration: { type: Schema.Types.Mixed, default: null },
   lastOperation: { type: String, default: null },
 }, { timestamps: true, versionKey: false, minimize: false });
 

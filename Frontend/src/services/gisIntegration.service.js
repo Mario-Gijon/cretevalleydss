@@ -7,6 +7,13 @@ const STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
 export const isGisHandoffAvailable = () => import.meta.env.DEV && Boolean(configuredGisUrl());
 
+export function openGisDraftUrl(id) {
+  const destination = configuredGisUrl();
+  if (!destination || !UUID_RE.test(id || "")) return null;
+  destination.searchParams.set("dss_draft_id", id);
+  return validateGisLoginReturn(destination.toString(), configuredGisUrl());
+}
+
 export const getIndependentGisUrl = () => configuredGisUrl()?.toString() ?? null;
 
 async function request(path, body) {

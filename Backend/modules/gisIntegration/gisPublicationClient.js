@@ -58,6 +58,7 @@ export const fetchGisPublication = async (publicationId, actorUserId) => {
       "X-GIS-Actor-User": String(actorUserId),
     },
     signal: AbortSignal.timeout(10_000),
+    redirect: "error",
   });
   if (response.status === 404) throw publicationError("PUBLICATION_NOT_FOUND", "GIS publication does not exist.");
   if (!response.ok) throw publicationError("GIS_UPSTREAM_ERROR", "GIS service returned an error.");
@@ -109,3 +110,35 @@ export const buildGisPublicationPreview = (publication) => {
     alternatives,
   };
 };
+
+export async function publishPreparedGisSelection(draft, actorUserId) {
+  const baseUrl = gisServiceUrl();
+  const token = process.env.GIS_SERVICE_TOKEN;
+  if (!baseUrl || !token || !/^[a-f0-9]{24}$/i.test(String(actorUserId || ""))) {
+    throw publicationError("GIS_NOT_CONFIGURED", "GIS server authentication is not configured.");
+  }
+  const response = await fetch(`${baseUrl}/api/issue-preparation/publications`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-GIS-Service-Token": token,
+      "X-GIS-Actor-User": String(actorUserId),
+    },
+    body: JSON.stringify({
+      draftId: draft._id,
+      draftVersion: draft.version,
+      alternatives: draft.gis.alternatives.map(({ projectId, geometryId, version }) => ({ projectId, geometryId, version })),
+      criteria: draft.gis.criteria ?? [],
+    }),
+    signal: AbortSignal.timeout(30_000),
+    redirect: "error",
+  });
+  const result = await readJsonWithinLimit(response);
+  if (!response.ok) {
+    const message = typeof result?.detail === "string" ? result.detail : "GIS could not verify the selection.";
+    throw Object.assign(publicationError("GIS_PREPARATION_FAILED", message), { status: response.status });
+  }
+  if (!Array.isArray(result?.publications)) throw publicationError("PUBLICATION_INVALID", "GIS returned an invalid selection.");
+  return result.publications;
+}

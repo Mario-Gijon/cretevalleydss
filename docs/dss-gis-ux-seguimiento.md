@@ -9,8 +9,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | UX.4 | Publicado, validación integral pendiente | Borrador privado, compartido y versionado |
 | UX.5 | Publicado | Selector multiproyecto |
 | UX.6 | Publicado, validación visual pendiente | Compatibilidad y cobertura |
-| UX.7 | En curso | Transferencia bidireccional |
-| UX.8 | Pendiente | Espacio GIS del Issue |
+| UX.7 | Publicado, validación integral pendiente | Transferencia bidireccional |
+| UX.8 | En curso | Espacio GIS del Issue |
 | UX.9 | Pendiente | Autorización de creador y expertos |
 | UX.10 | Pendiente | Gestor de proyectos e Issues |
 | UX.11 | Pendiente | Herramientas y navegación por contexto |
@@ -91,3 +91,14 @@ GIS `55836a4` verificado en remoto. El catálogo del backend publica el tipo de 
 - Para llegar a criterios en el navegador es necesario persistir una selección. La matriz sobre una cuenta de prueba aislada queda para UX.12. La validación no hizo escrituras de prueba contra el borrador de trabajo.
 
 Continuar por UX.7 con publicación inmutable, transferencia segura y conservación de manuales.
+
+## UX.7
+
+GIS `a31dc15` verificado en remoto. Desde DSS se confirma el guardado y se abre GIS con el ID del borrador validado por sesión. La entrada GIS usa el borrador activo si existe y aplica TOPSIS solo al iniciar uno nuevo si está disponible. El resumen genera desde datos verificados por backend y retorna al mismo asistente. Añadir y reemplazar solo afectan a las fuentes GIS generadas, preservando el modelo y los elementos manuales. Las hojas generadas son planas y editables en DSS, con tipo inicial Beneficio, igual que el control existente.
+
+Las publicaciones por proyecto se escriben juntas en PostGIS con IDs deterministas para el mismo borrador, versión y contenido. Permanecen fuera del gestor de Comparaciones. El borrador aplica los resultados con una única actualización versionada en MongoDB. Un conflicto posterior a publicar puede dejar publicaciones inmutables de esa versión sin referencia, sin alterar el borrador. El mismo reintento reutiliza las publicaciones. No se crea un Issue ni se envían invitaciones al transferir. Los valores finales se verifican contra las publicaciones autorizadas, con equivalencia semántica entre proyectos.
+
+- DSS: 20 pruebas de borradores, fusión, referencias GIS y traspaso aprobadas. GIS: 72 aprobadas y 21 omitidas por requerir PostGIS desechable. Ambos frontends compilaron. Se verificaron idempotencia, restricciones de servicio, orden multiproyecto, nombres homónimos, modelo de criterio único y preservación de manuales.
+- Navegador: un borrador inexistente llega a la salida segura con acceso a GIS general. La transferencia autenticada completa y la creación final no se ejecutaron contra los datos de trabajo. Se conservan para UX.12.
+
+Continuar por UX.8 con la vista virtual estrictamente geográfica y la procedencia verificada al finalizar.

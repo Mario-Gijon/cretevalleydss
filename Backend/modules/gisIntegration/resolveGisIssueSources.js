@@ -23,13 +23,15 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
   const alternativeSources = input.normalizedAlternatives.filter((alternative) => alternative.gisSource);
   const criterionSources = flattenCriterionLeaves(input.criteria).filter((criterion) => criterion.gisSource);
   if (alternativeSources.length === 0 && criterionSources.length === 0) return null;
-  if (process.env.NODE_ENV !== "development" || process.env.GIS_INTEGRATION_ENABLED !== "true") {
-    throwIntegrationError(403, "GIS_INTEGRATION_DISABLED", "GIS sourced criteria are available only in local development.");
+  const productionSources = process.env.NODE_ENV !== "development";
+  if (process.env.GIS_INTEGRATION_ENABLED !== "true" || (productionSources
+    && (!process.env.GIS_SERVICE_URL || !process.env.GIS_SERVICE_TOKEN))) {
+    throwIntegrationError(403, "GIS_INTEGRATION_DISABLED", "GIS source verification is disabled.");
   }
 
   const publicationIds = [...new Set([
     ...alternativeSources.map((item) => item.gisSource.publicationId),
-    ...criterionSources.map((item) => item.gisSource.publicationId),
+    ...criterionSources.flatMap((item) => item.gisSource.publicationIds ?? [item.gisSource.publicationId]),
   ])];
   if (publicationIds.some((id) => !GIS_PUBLICATION_UUID_RE.test(id))) {
     throw createBadRequestError("GIS publication reference is invalid", { field: "gisSource" });
@@ -54,6 +56,10 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
     throwIntegrationError(502, error?.code || "GIS_UNAVAILABLE", "The GIS service could not verify the selected publication.");
   }
 
+  if (productionSources && [...publications.values()].some((publication) => publication.source?.kind !== "issue_preparation")) {
+    throwIntegrationError(403, "GIS_INTEGRATION_DISABLED", "Legacy GIS imports are available only in local development.");
+  }
+
   const alternatives = alternativeSources.map((alternative) => {
     const publication = publications.get(alternative.gisSource.publicationId);
     const geometry = publication.comparison.alternatives.find((item) => item?.geometry_id === alternative.gisSource.geometryId);
@@ -70,10 +76,20 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
     const publication = publications.get(criterion.gisSource.publicationId);
     const sourceCriterion = publication.criteria.find((item) => item?.id === criterion.gisSource.criterionId);
     if (!sourceCriterion) throwIntegrationError(422, "GIS_CRITERION_NOT_FOUND", "A selected GIS criterion is missing from its publication.");
+    const scope = criterion.gisSource.publicationIds ?? [publication.id];
+    const compatible = new Set(scope.map((id) => {
+      const candidate = publications.get(id)?.criteria.find((item) => item?.id === sourceCriterion.id);
+      if (!candidate || candidate.unit !== sourceCriterion.unit || candidate.definition_version !== sourceCriterion.definition_version
+        || candidate.method !== sourceCriterion.method) {
+        throwIntegrationError(422, "GIS_CRITERION_SCOPE_MISMATCH", "GIS criterion definitions disagree across the selected publications.");
+      }
+      return id;
+    }));
     const values = input.normalizedAlternatives.map((alternative) => {
-      const sourceAlternative = alternative.gisSource?.publicationId === publication.id
-        ? publication.comparison.alternatives.find((item) => item?.geometry_id === alternative.gisSource.geometryId)
-        : null;
+      const alternativePublication = compatible.has(alternative.gisSource?.publicationId)
+        ? publications.get(alternative.gisSource.publicationId) : null;
+      const sourceAlternative = alternativePublication?.comparison.alternatives
+        .find((item) => item?.geometry_id === alternative.gisSource.geometryId) ?? null;
       const cell = sourceAlternative ? getCriterionCell(sourceAlternative, sourceCriterion.id) : null;
       const isAvailable = cell?.status === "available" && typeof cell.value === "number" && Number.isFinite(cell.value);
       return {
