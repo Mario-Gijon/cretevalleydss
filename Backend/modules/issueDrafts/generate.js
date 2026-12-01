@@ -3,12 +3,53 @@ import {
   ALTERNATIVE_NAME_MAX_LENGTH, CRITERION_DESCRIPTION_MAX_LENGTH, CRITERION_NAME_MAX_LENGTH,
 } from "../issues/shared/entityLimits.js";
 import { getAvailableIssueModelsPayload } from "../issues/catalog/index.js";
-import { GIS_PUBLICATION_UUID_RE, publishPreparedGisSelection } from "../gisIntegration/gisPublicationClient.js";
+import {
+  fetchGisPublication, GIS_PUBLICATION_UUID_RE, publishPreparedGisSelection,
+} from "../gisIntegration/gisPublicationClient.js";
 import { AppError, createBadRequestError } from "../../utils/common/errors.js";
 import { draftConflict, draftFilter, getDraft } from "./store.js";
 
 const provider = "cretevalley-gis";
 const managed = (item) => item?.gisSource?.provider === provider && item.gisSource.draftManaged === true;
+const GEOMETRY_FINGERPRINT_RE = /^[a-f0-9]{64}$/;
+
+function verifiedGeometrySnapshot(alternative) {
+  return Number.isInteger(alternative?.geometry_revision) && alternative.geometry_revision > 0
+    && GEOMETRY_FINGERPRINT_RE.test(alternative?.geometry_fingerprint || "")
+    ? { geometryRevision: alternative.geometry_revision, geometryFingerprint: alternative.geometry_fingerprint }
+    : null;
+}
+
+async function hydratePreviousGeometrySnapshots(wizard, selection, ownerUserId) {
+  const selectedIds = new Set((selection.alternatives ?? []).map((item) => item.geometryId));
+  const publications = new Map();
+  let changed = false;
+  const alternatives = await Promise.all((wizard.alternatives ?? []).map(async (alternative) => {
+    const source = alternative.gisSource;
+    if (source?.provider !== provider || !selectedIds.has(source.geometryId)) return alternative;
+    const publicationId = source.publicationId;
+    if (!GIS_PUBLICATION_UUID_RE.test(String(publicationId || ""))) {
+      throw new AppError("The existing GIS geometry snapshot cannot be verified. Replace the GIS selection before continuing.", {
+        statusCode: 412, code: "GIS_GEOMETRY_SNAPSHOT_UNVERIFIED",
+      });
+    }
+    let publication = publications.get(publicationId);
+    if (!publication) {
+      publication = await fetchGisPublication(publicationId, ownerUserId);
+      publications.set(publicationId, publication);
+    }
+    const geometry = publication.comparison.alternatives.find((item) => item?.geometry_id === source.geometryId);
+    const snapshot = verifiedGeometrySnapshot(geometry);
+    if (!snapshot) {
+      throw new AppError("The existing GIS publication has no verifiable geometry fingerprint. Replace the GIS selection before continuing.", {
+        statusCode: 412, code: "GIS_GEOMETRY_SNAPSHOT_UNVERIFIED",
+      });
+    }
+    changed = true;
+    return { ...alternative, gisSource: { ...source, ...snapshot } };
+  }));
+  return changed ? { ...wizard, alternatives } : wizard;
+}
 
 export async function findDefaultGisModel() {
   const { models } = await getAvailableIssueModelsPayload();
@@ -150,6 +191,12 @@ function publicationMap(publications, selection) {
     for (const geometry of publication.alternatives) {
       const key = `${publication.projectId}:${geometry.geometryId}`;
       if (items.has(key) || !GIS_PUBLICATION_UUID_RE.test(geometry.geometryId)) throw new Error("GIS returned duplicate geometry references.");
+      if (!Number.isInteger(geometry.geometryRevision) || geometry.geometryRevision < 1
+        || !GEOMETRY_FINGERPRINT_RE.test(geometry.geometryFingerprint || "")) {
+        throw new AppError("GIS returned a geometry without a verifiable revision and fingerprint.", {
+          statusCode: 422, code: "GIS_SNAPSHOT_INVALID",
+        });
+      }
       items.set(key, { publication, geometry });
     }
     const ids = new Set(publication.criteria.map(({ id }) => id));
@@ -196,6 +243,20 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
       && item.gisSource.geometryId === reference.geometryId);
     if (retainedIndex >= 0) {
       const previous = alternatives[retainedIndex];
+      const previousRevision = previous.gisSource.geometryRevision;
+      const previousFingerprint = previous.gisSource.geometryFingerprint;
+      if (mode === "append" && (!Number.isInteger(previousRevision) || previousRevision < 1
+        || !GEOMETRY_FINGERPRINT_RE.test(previousFingerprint || ""))) {
+        throw new AppError("The existing GIS geometry snapshot cannot be verified. Replace the GIS selection before continuing.", {
+          statusCode: 412, code: "GIS_GEOMETRY_SNAPSHOT_UNVERIFIED",
+        });
+      }
+      if (mode === "append" && (previousRevision !== geometry.geometryRevision
+        || previousFingerprint !== geometry.geometryFingerprint)) {
+        throw new AppError("A selected GIS geometry changed since it was imported. Replace the GIS selection explicitly before adding criteria.", {
+          statusCode: 412, code: "GIS_GEOMETRY_CHANGED",
+        });
+      }
       const publicationIds = previous.gisSource.publicationIds ?? [previous.gisSource.publicationId];
       alternatives[retainedIndex] = hasNewCriteria ? {
         ...previous,
@@ -215,6 +276,7 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
           provider, draftManaged: true, publicationId: publication.id,
           publicationIds: [publication.id],
           geometryId: geometry.geometryId, projectId: publication.projectId, originalName: geometry.name,
+          geometryRevision: geometry.geometryRevision, geometryFingerprint: geometry.geometryFingerprint,
         },
       });
     }
@@ -310,7 +372,21 @@ export async function generateIssueDraft({ id, owner, version, mode, publish = p
     throw new AppError(statusCode === 502 ? "The GIS service could not publish the selection. Retry the same draft." : error.message,
       { statusCode, code: error.code || "GIS_UNAVAILABLE" });
   }
-  const { wizard, gis } = mergePreparedGisSelection(draft.wizard, selection, published, mode);
+  let preparedWizard;
+  try {
+    preparedWizard = mode === "append"
+      ? await hydratePreviousGeometrySnapshots(draft.wizard, selection, owner)
+      : draft.wizard;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    const code = error?.code || "GIS_UNAVAILABLE";
+    const statusCode = code === "PUBLICATION_NOT_FOUND" ? 412 : 502;
+    throw new AppError(statusCode === 412
+      ? "The existing GIS publication could not be verified. Replace the GIS selection before continuing."
+      : "The GIS service could not verify the existing geometry snapshot. Retry the same draft.",
+    { statusCode, code: statusCode === 412 ? "GIS_GEOMETRY_SNAPSHOT_UNVERIFIED" : code });
+  }
+  const { wizard, gis } = mergePreparedGisSelection(preparedWizard, selection, published, mode);
   if (Buffer.byteLength(JSON.stringify(wizard), "utf8") > 70_000) {
     throw new AppError("The resulting wizard exceeds its supported size.", { statusCode: 413, code: "DRAFT_RESULT_TOO_LARGE" });
   }

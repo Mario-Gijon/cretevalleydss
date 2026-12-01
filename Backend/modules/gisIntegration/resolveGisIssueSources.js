@@ -82,6 +82,7 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
       geometryFingerprint: geometry.geometry_fingerprint ?? null,
     };
   });
+  const alternativeSnapshotByDraftId = new Map(alternatives.map((alternative) => [alternative.draftId, alternative]));
 
   const criteria = criterionSources.map((criterion) => {
     const publication = publications.get(criterion.gisSource.publicationId);
@@ -99,20 +100,44 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
     const values = input.normalizedAlternatives.map((alternative) => {
       const alternativePublicationIds = alternative.gisSource?.publicationIds
         ?? [alternative.gisSource?.publicationId].filter(Boolean);
-      let alternativePublication = null;
-      let sourceAlternative = null;
+      const expectedSnapshot = alternativeSnapshotByDraftId.get(alternative.draftId);
+      let selectedCell = null;
+      let selectedPublication = null;
+      let selectedAlternative = null;
+      let fallbackCell = null;
+      let fallbackPublication = null;
+      let fallbackAlternative = null;
       for (const publicationId of alternativePublicationIds) {
         if (!compatible.has(publicationId)) continue;
         const candidatePublication = publications.get(publicationId);
         const candidateAlternative = candidatePublication?.comparison.alternatives
           .find((item) => item?.geometry_id === alternative.gisSource.geometryId) ?? null;
-        if (candidateAlternative) {
-          alternativePublication = candidatePublication;
-          sourceAlternative = candidateAlternative;
+        if (!candidateAlternative || !expectedSnapshot
+          || candidateAlternative.geometry_revision !== expectedSnapshot.geometryRevision
+          || candidateAlternative.geometry_fingerprint !== expectedSnapshot.geometryFingerprint) continue;
+        const candidateCell = getCriterionCell(candidateAlternative, sourceCriterion.id);
+        const provenance = candidateCell?.provenance;
+        if (provenance && ((provenance.geometry_revision != null
+          && provenance.geometry_revision !== expectedSnapshot.geometryRevision)
+          || (provenance.geometry_fingerprint != null
+            && provenance.geometry_fingerprint !== expectedSnapshot.geometryFingerprint))) continue;
+        if (!fallbackAlternative) {
+          fallbackCell = candidateCell;
+          fallbackPublication = candidatePublication;
+          fallbackAlternative = candidateAlternative;
+        }
+        const available = candidateCell?.status === "available"
+          && typeof candidateCell.value === "number" && Number.isFinite(candidateCell.value);
+        if (available) {
+          selectedCell = candidateCell;
+          selectedPublication = candidatePublication;
+          selectedAlternative = candidateAlternative;
           break;
         }
       }
-      const cell = sourceAlternative ? getCriterionCell(sourceAlternative, sourceCriterion.id) : null;
+      const cell = selectedCell ?? fallbackCell;
+      const alternativePublication = selectedPublication ?? fallbackPublication;
+      const sourceAlternative = selectedAlternative ?? fallbackAlternative;
       const isAvailable = cell?.status === "available" && typeof cell.value === "number" && Number.isFinite(cell.value);
       return {
         draftId: alternative.draftId || null,

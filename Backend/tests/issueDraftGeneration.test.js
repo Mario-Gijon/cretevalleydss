@@ -16,8 +16,8 @@ const geometryB2 = "b1000000-0000-0000-0000-000000000003";
 const areaCriterion = { id: "geometry-area-ha", name: "Surface", category: "geometry", unit: "ha", definition_version: "1.0", method: "calculated" };
 const elevationCriterion = { id: "elevation-mean-m", name: "Mean elevation", category: "elevation", unit: "m", definition_version: "1.0", method: "analysis" };
 const publications = [
-  { id: publicationA, projectId: projectA, projectName: "Project A", alternatives: [{ geometryId: geometryA, name: "Parcel" }], criteria: [areaCriterion] },
-  { id: publicationB, projectId: projectB, projectName: "Project B", alternatives: [{ geometryId: geometryB, name: "Parcel" }], criteria: [areaCriterion] },
+  { id: publicationA, projectId: projectA, projectName: "Project A", alternatives: [{ geometryId: geometryA, name: "Parcel", geometryRevision: 1, geometryFingerprint: "a".repeat(64) }], criteria: [areaCriterion] },
+  { id: publicationB, projectId: projectB, projectName: "Project B", alternatives: [{ geometryId: geometryB, name: "Parcel", geometryRevision: 1, geometryFingerprint: "b".repeat(64) }], criteria: [areaCriterion] },
 ];
 const selection = {
   step: 2,
@@ -38,7 +38,7 @@ const multiProjectCriteriaSelection = {
 const multiProjectCriteriaPublications = publications.map((publication) => ({
   ...publication,
   alternatives: publication.projectId === projectA
-    ? [...publication.alternatives, { geometryId: geometryA2, name: "Parcel" }]
+    ? [...publication.alternatives, { geometryId: geometryA2, name: "Parcel", geometryRevision: 1, geometryFingerprint: "a".repeat(64) }]
     : publication.alternatives,
   criteria: [areaCriterion, elevationCriterion],
 }));
@@ -121,6 +121,71 @@ describe("apply published GIS sources to an Issue draft", () => {
       .toMatchObject({ gisSource: { publicationId: publicationA2, publicationIds: [publicationA2] } });
   });
 
+  it.each([geometryA, geometryB])("rejects appending criteria when geometry %s changed revision or fingerprint", (changedGeometryId) => {
+    const first = [
+      makePublication(publicationA, projectA, "Project A", [geometryA, geometryA2], [areaCriterion], {
+        [geometryA]: { [areaCriterion.id]: 1 }, [geometryA2]: { [areaCriterion.id]: 2 },
+      }),
+      makePublication(publicationB, projectB, "Project B", [geometryB], [areaCriterion], { [geometryB]: { [areaCriterion.id]: 4 } }),
+    ];
+    const initialSelection = {
+      step: 2,
+      criteria: [areaCriterion.id],
+      alternatives: [ref(projectA, geometryA), ref(projectA, geometryA2), ref(projectB, geometryB)],
+    };
+    const initial = mergePreparedGisSelection(wizard, initialSelection, first, "append");
+    const changed = [
+      makePublication(publicationA2, projectA, "Project A", [geometryA, geometryA2], [areaCriterion, elevationCriterion], {
+        [geometryA]: { [areaCriterion.id]: 101, [elevationCriterion.id]: 1001 },
+        [geometryA2]: { [areaCriterion.id]: 102, [elevationCriterion.id]: 1002 },
+      }, { [changedGeometryId]: { revision: 2, fingerprint: "d".repeat(64) } }),
+      makePublication(publicationB2, projectB, "Project B", [geometryB], [areaCriterion, elevationCriterion], {
+        [geometryB]: { [areaCriterion.id]: 104, [elevationCriterion.id]: 2001 },
+      }, { [changedGeometryId]: { revision: 2, fingerprint: "d".repeat(64) } }),
+    ];
+    const changedSelection = { ...initialSelection, criteria: [areaCriterion.id, elevationCriterion.id] };
+
+    expect(() => mergePreparedGisSelection(initial.wizard, changedSelection, changed, "append"))
+      .toThrow("Replace the GIS selection explicitly");
+    const replaced = mergePreparedGisSelection(initial.wizard, changedSelection, changed, "replace");
+    expect(replaced.wizard.alternatives.find((item) => item.gisSource?.geometryId === changedGeometryId)
+      .gisSource).toMatchObject({ geometryRevision: 2 });
+  });
+
+  it("never resolves a criterion from a publication with a different geometry snapshot", async () => {
+    const oldPublication = makePublication(publicationA, projectA, "Project A", [geometryA], [areaCriterion], {
+      [geometryA]: { [areaCriterion.id]: 1 },
+    });
+    const changedPublication = makePublication(publicationA2, projectA, "Project A", [geometryA], [elevationCriterion], {
+      [geometryA]: { [elevationCriterion.id]: 99 },
+    }, { [geometryA]: { revision: 2, fingerprint: "d".repeat(64) } });
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
+    vi.stubEnv("GIS_SERVICE_URL", "http://gis.test");
+    vi.stubEnv("GIS_SERVICE_TOKEN", "a".repeat(64));
+    vi.stubGlobal("fetch", vi.fn(async (url) => {
+      const id = String(url).split("/").at(-1);
+      const publication = new Map([[publicationA, oldPublication], [publicationA2, changedPublication]]).get(id);
+      return new Response(JSON.stringify(publication), { status: 200 });
+    }));
+
+    const resolved = await resolveGisIssueSourcesOrThrow({
+      ownerUserId: "a".repeat(24),
+      input: {
+        normalizedAlternatives: [{ draftId: "gis-alt", gisSource: {
+          provider: "cretevalley-gis", publicationId: publicationA,
+          publicationIds: [publicationA, publicationA2], geometryId: geometryA,
+        } }],
+        criteria: [{ id: "criterion-elevation", children: [], gisSource: {
+          provider: "cretevalley-gis", publicationId: publicationA2,
+          publicationIds: [publicationA2], criterionId: elevationCriterion.id,
+        } }],
+      },
+    });
+
+    expect(resolved.criteria[0].values[0]).toMatchObject({ value: null, status: "missing_source" });
+  });
+
   it("reuses a manually imported GIS criterion and only adds the source needed for a new project geometry", () => {
     const manualCriterion = {
       id: "manual-gis-surface",
@@ -134,7 +199,10 @@ describe("apply published GIS sources to an Issue draft", () => {
       id: "manual-gis-parcel",
       name: "My parcel label",
       description: "Kept as entered",
-      gisSource: { provider: "cretevalley-gis", publicationId: publicationA, geometryId: geometryA },
+      gisSource: {
+        provider: "cretevalley-gis", publicationId: publicationA, geometryId: geometryA,
+        geometryRevision: 1, geometryFingerprint: "a".repeat(64),
+      },
     };
     const result = mergePreparedGisSelection({
       ...wizard,
@@ -254,10 +322,12 @@ function ref(projectId, geometryId) {
   return { projectId, geometryId, version: "f".repeat(64) };
 }
 
-function makePublication(id, projectId, projectName, geometryIds, criteria, valuesByGeometry) {
+function makePublication(id, projectId, projectName, geometryIds, criteria, valuesByGeometry, snapshots = {}) {
   const alternatives = geometryIds.map((geometryId, index) => ({
     geometryId,
     name: `Parcel ${index + 1}`,
+    geometryRevision: snapshots[geometryId]?.revision ?? 1,
+    geometryFingerprint: snapshots[geometryId]?.fingerprint ?? "c".repeat(64),
   }));
   return {
     id,
@@ -271,8 +341,8 @@ function makePublication(id, projectId, projectName, geometryIds, criteria, valu
         geometry_id: item.geometryId,
         name: item.name,
         geometry_type: "Polygon",
-        geometry_revision: 1,
-        geometry_fingerprint: "c".repeat(64),
+        geometry_revision: item.geometryRevision,
+        geometry_fingerprint: item.geometryFingerprint,
         geometry_snapshot: { type: "Polygon", coordinates: [] },
         cells: criteria.map((criterion) => ({
           criterion_id: criterion.id,
