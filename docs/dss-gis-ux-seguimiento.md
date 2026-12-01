@@ -403,4 +403,4 @@ GIS `d86756a63790e62eefc87acd7b753eaad150a861` está publicado en `feat/gis-dss-
 - Una sola celda válida no caracteriza variabilidad espacial y queda como parcial. No se fija un mínimo general para dos o más muestras; sus recuentos y resolución quedan visibles para que el experto valore la representatividad.
 - El método zonal continúa seleccionando centros de píxel. Su cobertura de superficie es una aproximación y no una integración de la fracción exacta de cada celda que interseca el polígono.
 
-GIS está publicado en `feat/gis-dss-integration` con el commit `72d5705`; este commit DSS publica el traspaso de calidad/procedencia y este seguimiento. No se fusiona con `main`, no se modifica `DrawingToolbar.tsx` ni se inicia AUD.3A, AUD.3B, AUD.4 o 04C.
+GIS está publicado en `feat/gis-dss-integration` con el commit `72d570567fbaf74de537f8a8902c1e0ce84af63d`; DSS publicó el traspaso de calidad/procedencia con `b35c7a1c8b493f083b62c753af9f7b839309dcbf`. Este commit de seguimiento registra ambos puntos de recuperación. No se fusiona con `main`, no se modifica `DrawingToolbar.tsx` ni se inicia AUD.3A, AUD.3B, AUD.4 o 04C.
