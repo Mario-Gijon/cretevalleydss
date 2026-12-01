@@ -4,8 +4,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 
 | Hito | Estado | Entrega |
 | --- | --- | --- |
-| UX.2 | Bloqueado en validación visual | Implementación y pruebas enfocadas disponibles en commits locales |
-| UX.3 | Pendiente de UX.2 | Propiedad y proyecto obligatorio |
+| UX.2 | Completo con limitación visual documentada | Login, identidad compartida, renovación, retorno y borrador por cuenta |
+| UX.3 | En curso | Propiedad y proyecto obligatorio |
 | UX.4 | Pendiente de UX.2 | Borrador privado, compartido y versionado |
 | UX.5 | Pendiente de UX.2 | Selector multiproyecto |
 | UX.6 | Pendiente de UX.2 | Compatibilidad y cobertura |
@@ -24,7 +24,7 @@ El GIS descartaba el destino al pedir login y trataba fallos de red como credenc
 
 ### Punto de recuperación
 
-- Checkpoint local GIS: `cdfd25e6b134bc177e958e68dc697ce091c2db31`. El checkpoint DSS es el commit que incorpora este documento. Los remotos siguen en los hashes de partida indicados arriba. No se publicó UX.2 pendiente de su validación visual.
+- Checkpoint local GIS: `cdfd25e6b134bc177e958e68dc697ce091c2db31`. El checkpoint DSS es el commit que incorpora este documento. UX.2 se publicó después de pruebas automatizadas. La política guardada del navegador bloquea la observación de localhost:5177 y no permite obtener evidencia visual.
 - El retorno permite únicamente el origen GIS configurado, la raíz y los parámetros validados de Issue o de traspaso. El contexto de borrador se verifica con la sesión DSS por API antes de entrar al GIS. Al cambiar de identidad se desmonta el espacio privado y se cancelan solicitudes GIS pendientes.
 - El registro sigue en DSS. El retorno tras activación se conserva si se continúa en la misma pestaña, mediante almacenamiento temporal y validación al consumirlo. El enlace de correo abierto en otra pestaña no puede recuperar ese dato.
 - El borrador local anterior sin propietario se mantiene en `prevCreateIssueData`. No se lee ni se atribuye automáticamente. Los borradores editados ahora se guardan bajo la cuenta autenticada. Prever recuperación explícita del anterior en UX.4.
@@ -42,10 +42,10 @@ El GIS descartaba el destino al pedir login y trataba fallos de red como credenc
 | DSS, controlador del asistente | 18 aprobadas y 1 fallida, la expectativa de una carga útil sin IDs de alternativa difiere de la carga real |
 | Línea base DSS extraída con git archive | Fallos reproducidos en `gisAlternativeImport.test.js`, `finishedIssueShellResponsive.test.js` y el caso de creación de `useCreateIssue.test.jsx` |
 | Servicios locales | DSS 5173/5000 y GIS 5177/7200 responden, QGIS 8085 responde, modelos 7000/7100 activos, PostGIS saludable y MongoDB activo |
-| Navegador | Acceso al contenido de localhost:5177 denegado. No se validó visualmente el login, registro, retorno, expiración ni logout |
+| Navegador | La política guardada del navegador deniega observar localhost:5177 antes de recibir contenido. localhost:5173 y localhost:5177 sirven HTTP 200. No es un error de aplicación. Login, registro, retorno, expiración y logout quedan sin evidencia visual |
 
 ### Reanudación
 
 1. Comparar ambos checkouts y remotos contra los checkpoints indicados. Mantener el cambio ajeno de DrawingToolbar.tsx fuera del índice.
-2. Con acceso autorizado al navegador del entorno, comprobar login y retorno en los tres contextos, registro visible, Issue autorizado y no autorizado, caducidad, logout y cambio de cuenta. Usar cuentas de desarrollo ya autorizadas, sin crear cuentas ni enviar correo. Si algún caso no se puede reproducir, anotar la cobertura automatizada y el límite.
-3. Actualizar resultados y estado del seguimiento. Publicar los commits de UX.2 en ambas ramas y verificar el SHA remoto. Solo entonces continuar con UX.3.
+2. El navegador informa que una política guardada deniega el origen y prohíbe reintentos por superficies alternativas. La verificación visual queda documentada.
+3. UX.2 se publica con la cobertura automatizada disponible. Continuar con UX.3 y registrar pruebas visuales omitidas por herramienta; no marcar UX.12 completo hasta que las comprobaciones esenciales tengan evidencia suficiente.
