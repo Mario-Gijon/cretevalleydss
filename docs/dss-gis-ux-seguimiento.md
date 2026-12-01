@@ -269,3 +269,13 @@ Ambos proyectos permanecen activos. DSS `http://localhost:5173` respondió 200; 
 El inicializador `qgis-world-data` reutilizó los datos Natural Earth, Copernicus, NOAA ETOPO y derivados ya presentes y reportó 0 bytes descargados. Como parte normal de esa inicialización, regeneró la configuración `world.qgs` y sus manifiestos en el volumen QGIS; no se ejecutaron limpiezas o eliminación de volúmenes, ni escrituras de trabajo en PostGIS, publicaciones DSS o datos de usuario. Los volúmenes permanecen conectados y ambos Compose siguen activos.
 
 El árbol GIS mantiene intacto y sin incluir el cambio local ajeno de `Frontend/src/components/DrawingToolbar.tsx`. DSS solo incorpora este seguimiento. Los commits correctivos se publican separados en `feat/gis-dss-integration`; no fusionar a `main` ni iniciar 04C.
+
+## Corrección de retorno GIS desde sesión DSS (1 dic 2026)
+
+Se reprodujo la causa del regreso a DSS en `PublicOnlyRoute`: al llegar a `/login?returnTo=<GIS>` con una sesión DSS ya reconocida, la guardia mandaba siempre a `/dashboard` y descartaba el destino GIS. La ruta ahora conserva el retorno únicamente cuando coincide con la URL GIS configurada y pasa la validación existente de host, protocolo y parámetros; los cambios de backend pendientes siguen enviando al usuario al flujo de aplicación de cambios.
+
+La lectura de logs también mostró un error DNS temporal `ENOTFOUND dss-backend` durante el arranque por separado de GIS y DSS. Tras iniciar ambos Compose, el nombre se resuelve en la red compartida y la API responde 200. No se modificaron datos ni volúmenes para esta corrección.
+
+- DSS `tests/routing/appRouteDecisions.test.js` y `tests/features/auth/gisLoginReturn.test.js`: 27 pruebas aprobadas, incluida la precedencia de cambios de backend y el rechazo de retornos externos o duplicados.
+- `bun run build` en el frontend DSS: aprobado; persiste el aviso conocido de chunks mayores de 500 kB.
+- La verificación visual con el navegador integrado no estuvo disponible en esta ejecución; el proxy GIS→DSS resolvió el backend y respondió 401 sin cookie, comportamiento esperado para una solicitud anónima. No se afirma una navegación visual completa con la sesión del usuario.

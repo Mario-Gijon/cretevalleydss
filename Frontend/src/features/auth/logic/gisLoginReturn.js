@@ -39,19 +39,19 @@ export function validateGisLoginReturn(raw, configured = configuredGisUrl()) {
   return url.toString();
 }
 
-function directReturn(search) {
+export function getGisLoginReturn(search) {
   const values = new URLSearchParams(search).getAll("returnTo");
   return values.length === 1 ? validateGisLoginReturn(values[0]) : null;
 }
 
 export function authPathWithGisReturn(path, search) {
-  const target = directReturn(search);
+  const target = getGisLoginReturn(search);
   return target ? path + "?" + new URLSearchParams({ returnTo: target }) : path;
 }
 
 export function rememberGisReturnForSignup(search) {
   try {
-    const target = directReturn(search);
+    const target = getGisLoginReturn(search);
     if (target) sessionStorage.setItem(SIGNUP_RETURN_KEY, target);
     else sessionStorage.removeItem(SIGNUP_RETURN_KEY);
   } catch {
@@ -60,7 +60,7 @@ export function rememberGisReturnForSignup(search) {
 }
 
 export function takeGisLoginReturn(search) {
-  const direct = directReturn(search);
+  const direct = getGisLoginReturn(search);
   try {
     const pending = sessionStorage.getItem(SIGNUP_RETURN_KEY);
     sessionStorage.removeItem(SIGNUP_RETURN_KEY);

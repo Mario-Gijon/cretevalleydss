@@ -29,12 +29,13 @@ export const shouldShowAppLoading = ({
 export const getPublicOnlyRedirect = ({
   isLoggedIn,
   hasPendingBackendChange,
+  gisReturn,
 }) => {
   if (hasPendingBackendChange) {
     return APP_PATHS.APPLYING_BACKEND_CHANGES;
   }
 
-  return isLoggedIn ? APP_PATHS.DASHBOARD : null;
+  return isLoggedIn ? gisReturn || APP_PATHS.DASHBOARD : null;
 };
 
 export const getPrivateRedirect = ({

@@ -66,6 +66,20 @@ describe("app route decisions", () => {
     ).toBe(APP_PATHS.DASHBOARD);
     expect(
       getPublicOnlyRedirect({
+        isLoggedIn: true,
+        hasPendingBackendChange: false,
+        gisReturn: "http://localhost:5177/",
+      })
+    ).toBe("http://localhost:5177/");
+    expect(
+      getPublicOnlyRedirect({
+        isLoggedIn: true,
+        hasPendingBackendChange: true,
+        gisReturn: "http://localhost:5177/",
+      })
+    ).toBe(APP_PATHS.APPLYING_BACKEND_CHANGES);
+    expect(
+      getPublicOnlyRedirect({
         isLoggedIn: false,
         hasPendingBackendChange: false,
       })

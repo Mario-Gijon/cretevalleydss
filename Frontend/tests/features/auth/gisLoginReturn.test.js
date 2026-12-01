@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   authPathWithGisReturn,
   configuredGisUrl,
+  getGisLoginReturn,
   rememberGisReturnForSignup,
   takeGisLoginReturn,
   validateGisLoginReturn,
@@ -33,6 +34,17 @@ describe("GIS authentication return", () => {
   it("allows explicit HTTPS and development loopback only", () => {
     expect(configuredGisUrl(root, false)).toBeNull();
     expect(configuredGisUrl("https://gis.example.test/", false)?.origin).toBe("https://gis.example.test");
+  });
+
+  it("returns only one configured GIS destination from the DSS login query", () => {
+    vi.stubEnv("VITE_GIS_INTEGRATION_URL", root);
+    try {
+      expect(getGisLoginReturn(search(draft))).toBe(draft);
+      expect(getGisLoginReturn(search("https://example.invalid/"))).toBeNull();
+      expect(getGisLoginReturn(search(draft) + "&returnTo=" + encodeURIComponent(root))).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("preserves the verified destination through signup in the same tab, once", () => {
