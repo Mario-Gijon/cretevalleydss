@@ -1,25 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { Router } from "express";
+import { fail, integrationEnabled, pruneSessions, readSession, sessions } from "../modules/gisIntegration/handoffSession.js";
 import { requireToken } from "../middlewares/requireToken.js";
 import { buildGisPublicationPreview, fetchGisPublication } from "../modules/gisIntegration/gisPublicationClient.js";
 
 const router = Router();
-const sessions = new Map();
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
 router.use(requireToken);
-
-const integrationEnabled = () =>
-  process.env.NODE_ENV === "development" && process.env.GIS_INTEGRATION_ENABLED === "true";
-
-const fail = (res, status, code, message) => res.status(status).json({
-  success: false,
-  message,
-  data: null,
-  error: { code, field: null, details: null },
-});
 
 const localFrontendUrl = () => {
   try {
@@ -30,25 +19,6 @@ const localFrontendUrl = () => {
   } catch {
     return null;
   }
-};
-
-const pruneSessions = () => {
-  const now = Date.now();
-  for (const [key, value] of sessions) {
-    if (value.expiresAt <= now) sessions.delete(key);
-  }
-  while (sessions.size > 100) sessions.delete(sessions.keys().next().value);
-};
-
-const readSession = (req, body) => {
-  const state = typeof body?.state === "string" ? body.state : "";
-  const draftContextId = typeof body?.draftContextId === "string" ? body.draftContextId : "";
-  if (!STATE_RE.test(state) || !UUID_RE.test(draftContextId)) return { error: "invalid" };
-  pruneSessions();
-  const session = sessions.get(state);
-  if (!session) return { error: "expired" };
-  if (session.userId !== String(req.uid) || session.draftContextId !== draftContextId) return { error: "context" };
-  return { state, session };
 };
 
 const getPublicationPreview = async (publicationId, actorUserId) => buildGisPublicationPreview(

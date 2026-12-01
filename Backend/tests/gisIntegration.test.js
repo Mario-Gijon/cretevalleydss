@@ -85,6 +85,21 @@ describe("authenticated GIS handoff", () => {
     expect(replay.status).toBe(410);
   });
 
+  it("confirms the handoff only to the same cookie account without revealing the draft", async () => {
+    const { state } = await start();
+    const check = (uid, body = { state }) => {
+      const probe = request(app).post("/api/auth/gis/handoff").send(body);
+      return uid ? probe.set("Cookie", `dssAccessToken=${tokenFor(uid)}`) : probe;
+    };
+    expect((await check()).status).toBe(401);
+    expect((await check("bbbbbbbbbbbbbbbbbbbbbbbb")).status).toBe(404);
+    expect((await check("aaaaaaaaaaaaaaaaaaaaaaaa", { state: "unknown" })).status).toBe(404);
+    const valid = await check("aaaaaaaaaaaaaaaaaaaaaaaa");
+    expect(valid.status).toBe(204);
+    expect(valid.headers["cache-control"]).toBe("no-store");
+    expect(valid.text).toBe("");
+  });
+
   it("binds the return to the authenticated user and the same browser draft", async () => {
     const { state } = await start();
     const wrongUser = await request(app).post("/api/gis-integration/preview")

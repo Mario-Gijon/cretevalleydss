@@ -1,24 +1,11 @@
+import { configuredGisUrl, validateGisLoginReturn } from "../features/auth/logic/gisLoginReturn";
 import { authFetch } from "../utils/authFetch";
 
 const API = import.meta.env.VITE_API_BACK;
-const LOCAL_GIS_URL = import.meta.env.VITE_GIS_INTEGRATION_URL;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
-const configuredGisUrl = () => {
-  if (!import.meta.env.DEV || !LOCAL_GIS_URL) return null;
-  try {
-    const url = new URL(LOCAL_GIS_URL);
-    if (url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname)
-      || url.pathname !== "/" || url.username || url.password
-      || url.search || url.hash) return null;
-    return url;
-  } catch {
-    return null;
-  }
-};
-
-export const isGisHandoffAvailable = () => Boolean(configuredGisUrl());
+export const isGisHandoffAvailable = () => import.meta.env.DEV && Boolean(configuredGisUrl());
 
 export const getIndependentGisUrl = () => configuredGisUrl()?.toString() ?? null;
 
@@ -44,13 +31,11 @@ export async function startGisHandoff(draftContextId) {
   const configuredUrl = configuredGisUrl();
   if (!configuredUrl) throw new Error("The local GIS integration is not configured.");
   const data = await request("start", { draftContextId });
-  const destination = new URL(data?.url || "");
-  const state = destination.searchParams.get("dss_state");
-  if (destination.origin !== configuredUrl.origin || destination.pathname !== configuredUrl.pathname
-    || destination.username || destination.password || destination.hash || !STATE_RE.test(state || "")) {
+  const destination = validateGisLoginReturn(data?.url, configuredUrl);
+  if (!destination || !new URL(destination).searchParams.has("dss_state")) {
     throw new Error("The GIS service returned an invalid local destination.");
   }
-  return destination.toString();
+  return destination;
 }
 
 function validateReturnContext(state, draftContextId, publicationId) {

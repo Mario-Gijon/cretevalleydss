@@ -7,6 +7,7 @@ import {
   signupFormInitialErrors,
   signupFormInitialValues,
 } from "../constants/signupForm.constants";
+import { authPathWithGisReturn, rememberGisReturnForSignup } from "../logic/gisLoginReturn";
 import { validateSignupForm } from "../logic/validateSignupForm";
 
 /**
@@ -71,7 +72,8 @@ export const useSignupForm = () => {
         "Signup successfully, check your email for confirmation",
         "success"
       );
-      navigate("/login");
+      rememberGisReturnForSignup(window.location.search);
+      navigate(authPathWithGisReturn("/login", window.location.search));
     } catch (error) {
       console.error("Error submitting signup form:", error);
       showSnackbarAlert("An error occurred while submitting the form", "error");
@@ -92,7 +94,7 @@ export const useSignupForm = () => {
     }
   };
 
-  const handleNavigateToLogin = () => navigate("/login");
+  const handleNavigateToLogin = () => navigate(authPathWithGisReturn("/login", window.location.search));
   const togglePasswordVisibility = () => {
     setShowPassword((previous) => !previous);
   };

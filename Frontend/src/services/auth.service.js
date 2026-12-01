@@ -107,6 +107,24 @@ export const fetchProtectedDataForBootstrap = async () => {
   }
 };
 
+// Verify the cookie identity independently of the current tab's in-memory bearer.
+export const readSharedSessionAccount = async (signal) => {
+  const options = { credentials: "include", cache: "no-store", signal };
+  const profile = () => fetch(`${API}/auth/gis/me`, options);
+  let response = await profile();
+  if (response.status === 401) {
+    const renewal = await fetch(`${API}/auth/refresh`, options);
+    if (renewal.status === 401 || renewal.status === 403) return null;
+    if (!renewal.ok) throw new Error("Session renewal unavailable");
+    response = await profile();
+  }
+  if ([401, 403, 404].includes(response.status)) return null;
+  if (!response.ok) throw new Error("Shared session unavailable");
+  const payload = await safeJson(response);
+  if (!payload?.data?.userId) throw new Error("Shared account is missing");
+  return payload.data.userId;
+};
+
 /**
  * Registra un nuevo usuario.
  *

@@ -33,6 +33,8 @@ import { requireGisServiceToken } from "../middlewares/requireGisServiceToken.js
 import { getGisIssueAlternatives, verifyGisReader } from "../controllers/gisSession.controller.js";
 import { sendSuccess } from "../utils/common/responses.js";
 
+import { checkGisHandoff } from "../modules/gisIntegration/handoffSession.js";
+
 const router = Router();
 
 router.post("/signup", signupValidationRules, asyncHandler(signupUser));
@@ -43,6 +45,7 @@ router.post("/logout", asyncHandler(logout));
 
 router.get("/me", requireToken, asyncHandler(infoUser));
 router.get("/gis/me", requireGisAccessCookie, asyncHandler(infoUser));
+router.post("/gis/handoff", requireGisAccessCookie, checkGisHandoff);
 router.get("/gis/users/:userId", requireGisServiceToken, asyncHandler(verifyGisReader));
 router.get("/gis/issues/:issueId/alternatives", requireGisServiceToken, asyncHandler(getGisIssueAlternatives));
 router.delete("/me", requireToken, asyncHandler(deleteAccount));

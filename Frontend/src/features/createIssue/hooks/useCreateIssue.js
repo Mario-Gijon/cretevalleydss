@@ -48,8 +48,6 @@ import {
 import { ensureCriteriaTreeIds } from "../logic/createIssueCriterionIds";
 import { normalizeCreateIssueAlternatives } from "../logic/createIssueAlternativeIds";
 
-const LOCAL_STORAGE_KEY = "prevCreateIssueData";
-
 const createDraftContextId = () => {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
@@ -86,15 +84,15 @@ const getCreateIssueModelIdentity = (model) =>
  *
  * @returns {Object}
  */
-export const useCreateIssue = () => {
+export const useCreateIssue = (storageKey) => {
   const { loading, setLoading, setIssueCreated, globalDomains, expressionDomains } =
     useIssuesDataContext();
   const { showSnackbarAlert } = useSnackbarAlertContext();
   const navigate = useNavigate();
 
   const storedData = useMemo(
-    () => readStoredCreateIssueData(LOCAL_STORAGE_KEY),
-    []
+    () => storageKey ? readStoredCreateIssueData(storageKey) : {},
+    [storageKey]
   );
 
   const [gisDraftContextId] = useState(() => storedData.gisDraftContextId || createDraftContextId());
@@ -181,8 +179,8 @@ export const useCreateIssue = () => {
       simulateConsensus,
       gisDraftContextId,
     });
-    persistStoredCreateIssueData(LOCAL_STORAGE_KEY, { ...dataToSave, ...overrides });
-  }, [activeStep, completed, selectedModel, showConsensusModels, effectiveIsConsensus, alternatives,
+    if (storageKey) persistStoredCreateIssueData(storageKey, { ...dataToSave, ...overrides });
+  }, [storageKey, activeStep, completed, selectedModel, showConsensusModels, effectiveIsConsensus, alternatives,
     criteria, addedExperts, expertWeights, expertWeightsCustomized, issueName, issueDescription,
     expressionDomainConfig, paramValues, criteriaWeightingConfig, closureDate, consensusMaxPhases,
     consensusThreshold, simulateConsensus, gisDraftContextId]);
@@ -468,7 +466,7 @@ export const useCreateIssue = () => {
 
     if (result.success) {
       setIssueCreated(result);
-      clearStoredCreateIssueData(LOCAL_STORAGE_KEY);
+      if (storageKey) clearStoredCreateIssueData(storageKey);
       navigate("/dashboard", { replace: true });
       return;
     }

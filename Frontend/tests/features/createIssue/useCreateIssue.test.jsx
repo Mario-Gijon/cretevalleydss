@@ -85,7 +85,7 @@ describe("useCreateIssue", () => {
     mockUseIssuesDataContext.mockReturnValue(createIssuesContextValue());
   });
 
-  const renderCreateIssueHook = () => renderHook(() => useCreateIssue());
+  const renderCreateIssueHook = () => renderHook(() => useCreateIssue(LOCAL_STORAGE_KEY));
 
   const fillValidState = async (result, model = complexCreateIssueModelFixture) => {
     await act(async () => {

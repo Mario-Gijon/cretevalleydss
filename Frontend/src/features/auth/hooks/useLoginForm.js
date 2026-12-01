@@ -8,6 +8,7 @@ import {
   loginFormInitialErrors,
   loginFormInitialValues,
 } from "../constants/loginForm.constants";
+import { authPathWithGisReturn, takeGisLoginReturn } from "../logic/gisLoginReturn";
 import { validateLoginForm } from "../logic/validateLoginForm";
 
 /**
@@ -73,20 +74,10 @@ export const useLoginForm = () => {
       setErrors(loginFormInitialErrors);
       showSnackbarAlert("Logged in successfully!", "success");
       setIsLoggedIn(true);
-      const returnTo = new URLSearchParams(window.location.search).get("returnTo");
-      const configuredGisUrl = import.meta.env.VITE_GIS_INTEGRATION_URL;
-      if (returnTo && configuredGisUrl) {
-        try {
-          const destination = new URL(returnTo);
-          const configured = new URL(configuredGisUrl);
-          if (destination.origin === configured.origin && destination.pathname === "/"
-            && !destination.username && !destination.password && !destination.search && !destination.hash) {
-            window.location.replace(destination.toString());
-            return;
-          }
-        } catch {
-          // Invalid return targets fall back to the usual DSS dashboard.
-        }
+      const destination = takeGisLoginReturn(window.location.search);
+      if (destination) {
+        window.location.replace(destination);
+        return;
       }
       window.location.reload();
     } catch (error) {
@@ -109,7 +100,7 @@ export const useLoginForm = () => {
     }
   };
 
-  const handleNavigateToSignup = () => navigate("/signup");
+  const handleNavigateToSignup = () => navigate(authPathWithGisReturn("/signup", window.location.search));
   const togglePasswordVisibility = () => {
     setShowPassword((previous) => !previous);
   };

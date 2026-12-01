@@ -7,6 +7,7 @@ import {
   fetchProtectedDataForBootstrap,
   getNotifications,
   logout,
+  readSharedSessionAccount,
 } from "../../services/auth.service.js";
 import { isRecentPendingBackendChange } from "../../utils/pendingBackendChange.js";
 
@@ -48,6 +49,7 @@ export const AuthProvider = ({ children }) => {
 
         if (response?.success && user) {
           setValue({
+            id: response.data.userId || null,
             name: user.name || "",
             university: user.university || "",
             email: user.email || "",
@@ -92,6 +94,37 @@ export const AuthProvider = ({ children }) => {
 
     initializeAuth();
   }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn || !value.id || !import.meta.env.VITE_GIS_INTEGRATION_URL) return;
+    let pending;
+    const recheckSharedAccount = async () => {
+      if (pending || document.visibilityState !== "visible") return;
+      const controller = new AbortController();
+      pending = controller;
+      try {
+        const account = await readSharedSessionAccount(controller.signal);
+        if (!controller.signal.aborted && account !== value.id) {
+          setLoading(true);
+          setValue(EmptyAuthState);
+          setNotifications([]);
+          setIsLoggedIn(false);
+          window.location.reload();
+        }
+      } catch {
+        // A transport failure is not proof of logout.
+      } finally {
+        if (pending === controller) pending = null;
+      }
+    };
+    window.addEventListener("focus", recheckSharedAccount);
+    document.addEventListener("visibilitychange", recheckSharedAccount);
+    return () => {
+      window.removeEventListener("focus", recheckSharedAccount);
+      document.removeEventListener("visibilitychange", recheckSharedAccount);
+      pending?.abort();
+    };
+  }, [isLoggedIn, value.id]);
 
   const authContextValue = {
     value,

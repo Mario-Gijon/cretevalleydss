@@ -90,11 +90,13 @@ export const infoUser = async (req, res) => {
     userId: req.uid,
   });
 
+  res.set("Cache-Control", "no-store");
   return sendSuccess(
     res,
     "User data fetched successfully",
     {
       user: profile,
+      userId: String(req.uid),
     },
     200
   );

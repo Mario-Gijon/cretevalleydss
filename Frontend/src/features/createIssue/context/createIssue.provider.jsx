@@ -1,3 +1,4 @@
+import { useAuthContext } from "../../../context/auth/auth.context";
 import { CreateIssueContext } from "./createIssue.context";
 import { useCreateIssue } from "../hooks/useCreateIssue";
 
@@ -12,13 +13,19 @@ import { useCreateIssue } from "../hooks/useCreateIssue";
  * @returns {JSX.Element}
  */
 export const CreateIssueProvider = ({ children }) => {
-  const createIssueState = useCreateIssue();
+  const { value } = useAuthContext();
+  const storageKey = value.id ? `prevCreateIssueData:${value.id}` : null;
+  return <AccountDraftProvider key={value.id} storageKey={storageKey}>{children}</AccountDraftProvider>;
+};
+
+function AccountDraftProvider({ storageKey, children }) {
+  const createIssueState = useCreateIssue(storageKey);
 
   return (
     <CreateIssueContext.Provider value={createIssueState}>
       {children}
     </CreateIssueContext.Provider>
   );
-};
+}
 
 export default CreateIssueProvider;
