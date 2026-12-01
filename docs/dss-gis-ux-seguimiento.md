@@ -5,8 +5,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | Hito | Estado | Entrega |
 | --- | --- | --- |
 | UX.2 | Publicado, acceso autenticado verificado visualmente | Login, identidad compartida, renovación, retorno y borrador por cuenta |
-| UX.3 | En curso | Propiedad y proyecto obligatorio |
-| UX.4 | Pendiente | Borrador privado, compartido y versionado |
+| UX.3 | Publicado | Propiedad y proyecto obligatorio |
+| UX.4 | En curso | Borrador privado, compartido y versionado |
 | UX.5 | Pendiente | Selector multiproyecto |
 | UX.6 | Pendiente | Compatibilidad y cobertura |
 | UX.7 | Pendiente | Transferencia bidireccional |
@@ -47,3 +47,15 @@ El GIS descartaba el destino al pedir login y trataba fallos de red como credenc
 ### Reanudación
 
 Continuar con UX.3 desde los checkouts originales. Mantener el cambio ajeno de DrawingToolbar.tsx fuera del índice. Registrar en UX.12 las comprobaciones visuales de identidad aún pendientes.
+
+## UX.3
+
+GIS `2720b74` verificado en `origin/feat/gis-dss-integration`. El selector inicial exige elegir proyecto y no restaura el último. La cabecera muestra el espacio activo y el menú de usuario vuelve a abrir el gestor. El cambio de mapa conserva la protección de guardado y exige terminar o cancelar trazados en curso. Las rutas por proyecto comprueban propietario también para recursos secundarios, y la administración puede consultar recursos legacy sin propietario. Los proyectos nuevos conservan la asignación desde sesión. Una asignación legacy requiere una intervención administrativa explícita en almacenamiento, sin migración en este hito.
+
+Los trabajos de análisis nuevos se aíslan por cuenta y, cuando proceden de una geometría guardada, siguen requiriendo acceso al proyecto. Los modelos de un Issue se solicitan por la ruta del Issue y la alternativa, autorizada por DSS en cada petición. El servidor conserva los análisis históricos y las publicaciones existentes. Los manifiestos de trabajos transitorios anteriores sin propietario solo se recuperan por sus referencias persistentes autorizadas.
+
+- Navegador integrado: selector al recargar, Escape mantiene el selector, apertura del proyecto QA existente, nombre en cabecera, herramientas tras abrir y gestor accesible desde cuenta. No se modificaron proyectos ni se usó una segunda cuenta real.
+- GIS: compilación completa y suites de proyectos, comparaciones, análisis persistentes y sesión aprobadas. Backend: 68 aprobadas y 21 omitidas. Las omitidas requieren una API con PostGIS desechable y no apuntaron a la base de trabajo. Los casos con dos identidades y legacy se verificaron con fixtures sin persistencia.
+- El backend GIS se reconstruyó y arrancó sobre los volúmenes existentes. Se preservó el cambio ajeno de `DrawingToolbar.tsx`.
+
+Siguiente hito: UX.4, entidad de borrador en MongoDB y consumo de la versión final usando la transacción existente de creación.
