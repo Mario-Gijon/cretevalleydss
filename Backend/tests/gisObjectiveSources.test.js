@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveGisIssueSourcesOrThrow } from "../modules/gisIntegration/resolveGisIssueSources.js";
 import { resolveGisObjectiveCellCompatibility } from "../modules/gisIntegration/resolveGisObjectiveCellCompatibility.js";
+import { buildGisPublicationPreview } from "../modules/gisIntegration/gisPublicationClient.js";
 import { normalizeCreateIssueInput } from "../modules/issues/creation/normalizeCreateIssueInput.js";
 import { Issue } from "../models/Issues.js";
 import mongoose from "mongoose";
@@ -62,6 +63,45 @@ describe("verified GIS Issue sources", () => {
     expect(resolved.autoEvaluation).toBe(false);
   });
 
+  it("retains partial measurements as provenance while preventing automatic evaluation", () => {
+    const resolved = resolveGisObjectiveCellCompatibility({
+      source: {
+        unit: "m",
+        values: [{ draftId: "partial", value: 0, status: "partial_data", unit: "m" }],
+      },
+      domain: { typeKey: "numericContinuous", definition: { min: 0, max: 10 } },
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+    });
+
+    expect(resolved.values[0]).toMatchObject({
+      value: 0,
+      status: "partial_data",
+      autoEvaluation: false,
+      reason: "partial_data",
+    });
+    expect(resolved.autoEvaluation).toBe(false);
+  });
+
+  it("keeps partial values visible in the GIS publication preview", () => {
+    const preview = buildGisPublicationPreview({
+      id: publicationId,
+      criteria: [{ id: criterionId, name: "Mean elevation", unit: "m" }],
+      comparison: { alternatives: [{
+        geometry_id: geometryA,
+        name: "North",
+        cells: [{ criterion_id: criterionId, value: 0, unit: "m", status: "partial_data" }],
+      }] },
+    });
+
+    expect(preview.alternatives[0].criteria[0]).toEqual({
+      criterionId,
+      value: 0,
+      unit: "m",
+      status: "partial_data",
+    });
+  });
+
   it("keeps all cells as references when the model or expression domain is incompatible", () => {
     const source = { values: [{ value: 2, status: "available", unit: "m" }] };
     expect(resolveGisObjectiveCellCompatibility({
@@ -92,26 +132,50 @@ describe("verified GIS Issue sources", () => {
       description: "Development only.",
     };
     const alternativeId = id();
+    const partialAlternativeId = id();
     const criterionId = id();
     const issue = new Issue({
       ...baseIssue,
       gisIntegration: {
         provider: "cretevalley-gis",
         publicationIds: [publicationId],
-        alternatives: [{ alternative: alternativeId, publicationId, geometryId: geometryA, sourceName: "Jaén north" }],
+        alternatives: [
+          { alternative: alternativeId, publicationId, geometryId: geometryA, sourceName: "Jaén north" },
+          { alternative: partialAlternativeId, publicationId, geometryId: geometryB, sourceName: "Jaén south" },
+        ],
         criteria: [{
           criterion: criterionId,
           publicationId,
           gisCriterionId: "mean-elevation",
           sourceName: "Mean elevation",
           unit: "m",
-          autoEvaluation: true,
-          values: [{ alternative: alternativeId, value: 823.5, status: "available", unit: "m", geometryId: geometryA }],
+          autoEvaluation: false,
+          reason: "partial_data",
+          values: [
+            { alternative: alternativeId, value: 823.5, status: "available", unit: "m", geometryId: geometryA },
+            {
+              alternative: partialAlternativeId,
+              value: 0,
+              status: "partial_data",
+              unit: "m",
+              geometryId: geometryB,
+              provenance: { calculatedAt: "2026-12-01T10:00:00+00:00", quality: { valid_pixel_count: 1 } },
+              autoEvaluation: false,
+              reason: "partial_data",
+            },
+          ],
         }],
       },
     });
     expect(issue.validateSync()).toBeUndefined();
     expect(issue.gisIntegration.criteria[0].values[0].value).toBe(823.5);
+    expect(issue.gisIntegration.criteria[0].values[1]).toMatchObject({
+      value: 0,
+      status: "partial_data",
+      autoEvaluation: false,
+      reason: "partial_data",
+      provenance: { calculatedAt: "2026-12-01T10:00:00+00:00", quality: { valid_pixel_count: 1 } },
+    });
     expect(new Issue(baseIssue).gisIntegration).toBeNull();
   });
 
@@ -152,6 +216,61 @@ describe("verified GIS Issue sources", () => {
       "X-GIS-Service-Token": "a".repeat(64),
       "X-GIS-Actor-User": "a".repeat(24),
     });
+  });
+
+  it("preserves finite partial values and analysis provenance without marking them available", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
+    vi.stubEnv("GIS_SERVICE_URL", "http://gis-backend:7200");
+    vi.stubEnv("GIS_SERVICE_TOKEN", "a".repeat(64));
+    const partialPublication = {
+      ...publication,
+      comparison: { alternatives: publication.comparison.alternatives.map((alternative) => alternative.geometry_id === geometryB
+        ? { ...alternative, cells: [{
+          criterion_id: criterionId,
+          value: 0,
+          unit: "m",
+          status: "partial_data",
+          definition_version: "1.0.0",
+          provenance: {
+            method: "stored-zonal-statistics-and-pixel-counts",
+            analysis_uuid: "e0000000-0000-4000-8000-000000000001",
+            analysis_result_fingerprint: "b".repeat(64),
+            analysis_schema_version: "terrain-zonal-1.1-style-v1",
+            analysis_algorithm_version: "zonal:1.1;derivatives:fixture;Horn",
+            calculated_at: "2026-12-01T10:00:00+00:00",
+            source: "Synthetic terrain fixture",
+            resolution_m: 30,
+            crs: "EPSG:32635",
+            data_status: "partial_data",
+            quality: { valid_pixel_count: 1, included_pixel_count: 2, valid_coverage_percent: 50 },
+            warnings: ["Only one sampled cell is valid."],
+          },
+        }] }
+        : alternative) },
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(partialPublication), { status: 200 })));
+
+    const resolved = await resolveGisIssueSourcesOrThrow({ input, ownerUserId: "a".repeat(24) });
+
+    expect(resolved.criteria[0].values[1]).toMatchObject({
+      value: 0,
+      status: "partial_data",
+      provenance: {
+        calculatedAt: "2026-12-01T10:00:00+00:00",
+        analysisSchemaVersion: "terrain-zonal-1.1-style-v1",
+        dataStatus: "partial_data",
+        quality: { valid_pixel_count: 1, included_pixel_count: 2 },
+        warnings: ["Only one sampled cell is valid."],
+      },
+    });
+    const compatible = resolveGisObjectiveCellCompatibility({
+      source: resolved.criteria[0],
+      domain: { typeKey: "numericContinuous", definition: { min: 0, max: 10 } },
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+    });
+    expect(compatible.values[1]).toMatchObject({ value: 0, status: "partial_data", autoEvaluation: false, reason: "partial_data" });
   });
 
   it("does not use the integration outside local development", async () => {

@@ -24,7 +24,8 @@ import { normalizeGisAlternativeName, validateGisAlternativeImportNames } from "
 
 const formatValue = (value, unit, status) => {
   if (typeof value === "number" && Number.isFinite(value)) {
-    return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value)}${unit ? ` ${unit}` : ""}`;
+    const formatted = `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value)}${unit ? ` ${unit}` : ""}`;
+    return status === "partial_data" ? `Partial · ${formatted}` : formatted;
   }
   if (status === "pending" || status === "running") return "Pending";
   if (status === "error") return "Error";

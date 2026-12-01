@@ -174,10 +174,13 @@ export const CriteriaStep = () => {
           unit: value.unit || "",
           definitionAvailable: value.definitionAvailable !== false,
           available: 0,
+          partial: 0,
           alternativeCount: alternatives.length,
         };
         if (value.status === "available" && typeof value.value === "number" && Number.isFinite(value.value)) {
           candidate.available += 1;
+        } else if (value.status === "partial_data" && typeof value.value === "number" && Number.isFinite(value.value)) {
+          candidate.partial += 1;
         }
         candidates.set(key, candidate);
       }
@@ -542,7 +545,7 @@ export const CriteriaStep = () => {
           </Typography>
           {gisCriterionCandidates.map((candidate) => {
             const checked = selectedGisCriterionKeys.has(candidate.key);
-            const missingCount = Math.max(0, candidate.alternativeCount - candidate.available);
+            const missingCount = Math.max(0, candidate.alternativeCount - candidate.available - candidate.partial);
             return (
               <FormControlLabel
                 key={candidate.key}
@@ -551,8 +554,9 @@ export const CriteriaStep = () => {
                   <Stack spacing={0}>
                     <Typography variant="body2">{candidate.name}{candidate.unit ? ` (${candidate.unit})` : ""}</Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {candidate.available}/{candidate.alternativeCount} alternatives have values
-                      {missingCount ? ` · ${missingCount} missing; retained values are reference only` : " · complete coverage"}
+                      {candidate.available}/{candidate.alternativeCount} complete
+                      {candidate.partial ? ` · ${candidate.partial} partial; reference only` : ""}
+                      {missingCount ? ` · ${missingCount} unavailable; manual entry` : ""}
                       {!candidate.definitionAvailable ? " · definition unavailable in publication" : ""}
                     </Typography>
                   </Stack>

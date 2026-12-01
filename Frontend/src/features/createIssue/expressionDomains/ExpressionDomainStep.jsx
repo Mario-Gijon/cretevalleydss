@@ -271,8 +271,16 @@ export const ExpressionDomainStep = () => {
           && Number.isFinite(cell.value))
         .map((cell) => ({ value: cell.value, unit: cell.unit || "" }));
     });
+    const partialCount = alternatives.reduce((count, alternative) => {
+      const source = alternative?.gisSource;
+      if (source?.provider !== "cretevalley-gis" || source.publicationId !== criterion.gisSource.publicationId) return count;
+      return count + (source.criterionValues || []).filter((cell) => cell?.criterionId === criterion.gisSource.criterionId
+        && cell.status === "partial_data" && typeof cell.value === "number" && Number.isFinite(cell.value)).length;
+    }, 0);
     if (values.length === 0) {
-      return <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>No finite GIS values are available for this criterion; its cells can be evaluated manually.</Alert>;
+      return <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>{partialCount
+        ? `${partialCount} partial GIS ${partialCount === 1 ? "measurement is" : "measurements are"} retained as reference; enter these cells manually.`
+        : "No finite GIS values are available for this criterion; its cells can be evaluated manually."}</Alert>;
     }
     if (!supportsGisAutomation) {
       return <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>GIS values are retained as references. Automatic cells require TOPSIS with the alternative-criteria matrix.</Alert>;

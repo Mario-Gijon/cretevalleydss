@@ -141,9 +141,11 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
       const alternativePublication = selectedPublication ?? fallbackPublication;
       const sourceAlternative = selectedAlternative ?? fallbackAlternative;
       const isAvailable = cell?.status === "available" && typeof cell.value === "number" && Number.isFinite(cell.value);
+      const retainNumericReference = ["available", "partial_data"].includes(cell?.status)
+        && typeof cell.value === "number" && Number.isFinite(cell.value);
       return {
         draftId: alternative.draftId || null,
-        value: isAvailable ? cell.value : null,
+        value: retainNumericReference ? cell.value : null,
         status: isAvailable ? "available" : (cell?.status || "missing_source"),
         unit: String(cell?.unit || sourceCriterion.unit || ""),
         geometryId: sourceAlternative?.geometry_id || null,
@@ -153,11 +155,18 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
           definitionVersion: cell.definition_version,
           analysisId: cell.provenance.analysis_uuid,
           analysisResultFingerprint: cell.provenance.analysis_result_fingerprint,
+          analysisSchemaVersion: cell.provenance.analysis_schema_version,
+          analysisAlgorithmVersion: cell.provenance.analysis_algorithm_version,
+          calculatedAt: cell.provenance.calculated_at,
           geometryRevision: cell.provenance.geometry_revision,
           geometryFingerprint: cell.provenance.geometry_fingerprint,
           source: cell.provenance.source,
           resolutionM: cell.provenance.resolution_m,
           crs: cell.provenance.crs,
+          dataStatus: cell.provenance.data_status,
+          quality: cell.provenance.quality,
+          warnings: cell.provenance.warnings,
+          comparability: cell.provenance.comparability,
         } }),
       };
     });

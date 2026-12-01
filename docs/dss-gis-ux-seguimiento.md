@@ -373,3 +373,34 @@ El directorio `Frontend/src/components/DrawingToolbar.tsx` de GIS ya tenía un c
 No se implementó una cancelación porque no existe tal ruta; por tanto, un usuario no puede cancelar el trabajo de otro. Los procesos de terreno no tienen una API de descarga de ficheros; el resultado JSON de un manejador propio sí incluye las rutas locales necesarias para la cartografía. Los identificadores de trabajo en memoria caducan al reiniciar el backend, mientras que la región pública puede recuperarse reenviando la misma preparación. Las cachés de DEM y rásteres históricos se mantienen sin política de expiración para evitar romper análisis y visualizaciones publicadas.
 
 GIS `d86756a63790e62eefc87acd7b753eaad150a861` está publicado en `feat/gis-dss-integration`; esta actualización de seguimiento se publica en un commit DSS separado. Ambos SHA remotos se comprobarán antes de cerrar. El cambio local ajeno de `Frontend/src/components/DrawingToolbar.tsx` permanece intacto y sin incluir. No se modificaron `.env`, bases, volúmenes ni Decision Plugins. AUD.1B queda cerrado; no fusionar a `main` ni comenzar AUD.2 o 04C.
+
+## AUD.2 — Integridad analítica GIS–DSS (completada)
+
+### Hallazgos y correcciones
+
+- El cálculo zonal clasificaba como `available` cualquier estadística con al menos un píxel válido. No aplicaba las máscaras internas o externas GDAL, no identificaba que el polígono saliera de la huella física del ráster y no distinguía una única muestra de una descripción espacial completa. Se añadía una advertencia bajo 90 %, aunque no se utilizaba como política de bloqueo.
+- Las publicaciones conservaban la calidad disponible, pero el estado de cada celda no expresaba cobertura parcial. El cruce GIS–DSS descartaba el valor numérico parcial como si no existiera y la interfaz no diferenciaba una medición parcial de una celda sin valor.
+- Las celdas ahora aplican la máscara GDAL además de NoData y valores no finitos. La cobertura de la huella se mide geométricamente en área equivalente, aparte de la aproximación por centros de píxel. Las métricas se marcan `partial_data` cuando hay muestras válidas pero celdas inválidas, la geometría sale del ráster o solo hay una muestra; cero sigue siendo un valor válido. Se eliminó el corte porcentual 90 %. El error `1e-6` que se usa al comparar la cobertura con 100 % es únicamente tolerancia numérica de reproyección.
+- Se conserva el estadístico numérico parcial para revisión experta junto con recuentos, porcentaje de cobertura, resolución, CRS, NoData, fuente y fecha/versión raster cuando GDAL los proporciona. GIS publica las celdas parciales con ese estado y fecha de cálculo. La tarjeta de publicación separa valores parciales de celdas sin valor.
+- DSS conserva esos valores como referencia, pero los asigna a evaluación automática solo si el estado es `available` y el modelo, estructura, unidad y dominio ya son compatibles. `partial_data` permanece editable/manual y se almacena con su calidad, advertencias, fecha, huella y versión analítica. Las diferencias conocidas de resolución, producto, versión o fecha entre alternativas convierten las celdas numéricas afectadas en parciales; los CRS proyectados distintos por sí solos no las invalidan.
+- El resultado zonal cambia a esquema 1.1. Los análisis 1.0 ya guardados se conservan; no califican como análisis compatibles para generar valores nuevos bajo la política actual. Las publicaciones históricas siguen siendo snapshots inmutables y se leen sin reconstruir datos actuales. Las publicaciones nuevas exponen `partial_value_count` y usan esquema 1.1.
+- Se mantienen las fórmulas estadísticas, clasificación de pendientes/orientación, superficie/perímetro esféricos con paridad OpenLayers y las conversiones métricas por CRS existentes. La distribución sigue ponderada por celdas de la cuadrícula, que comparte área al trabajar en una sola rejilla proyectada. La integración de alternativas objetivas continúa limitada a `Polygon` y `MultiPolygon`: puntos y líneas no reciben valores artificiales. No se modificaron Decision Plugins ni reglas TOPSIS.
+
+### Pruebas y estado del entorno
+
+| Comprobación | Resultado |
+| --- | --- |
+| GIS backend unitario, contenedor desechable sin red ni volúmenes | 121 pruebas aprobadas; 21 pruebas de PostGIS omitidas porque requieren una base temporal dedicada. Incluye nuevos GeoTIFF sintéticos: cero, máscara GDAL interna, NoData parcial/total, píxel único, borde de ráster, hueco, MultiPolygon, CRS/resolución, procedencia y celda/publicación parcial. |
+| GIS frontend | `npm run typecheck`, `test:objective-criteria`, `test:terrain-model` (56 comprobaciones) y build de producción en `/tmp/cretevalley-gis-aud2-build`: aprobados. Persiste el aviso conocido de chunks cartográficos mayores de 500 kB. |
+| DSS backend | `npm test`: 112 archivos aprobados, 1 omitido; 1.118 pruebas aprobadas y 1 omitida. Incluye publicación sintética parcial, valor cero, procedencia, compatibilidad automática y preservación en snapshots. |
+| DSS frontend | `npm test`: 151 archivos y 1.064 pruebas aprobados. Build de producción en `/tmp/cretevalley-dss-aud2-build` aprobado; persiste el aviso conocido de chunks mayores de 500 kB. |
+| API/PostGIS y datos | No se usaron bases reales, volúmenes, publicaciones ni cachés de usuario. Las pruebas API de PostGIS se omitieron sin una base desechable; los fixtures y la prueba GDAL usaron archivos temporales. No se hicieron cambios a `DrawingToolbar.tsx`. |
+
+### Límites restantes
+
+- No se ejecutó el flujo HTTP de publicación contra una base PostGIS desechable, ni se eliminó un proyecto de prueba; las pruebas de API que lo requieren quedaron omitidas deliberadamente para no tocar los datos reales. Los snapshots históricos y las referencias de append/replace se comprobaron mediante pruebas unitarias.
+- No siempre hay fecha o versión del producto en los metadatos TIFF. En esos casos se conservan fecha de cálculo, huella, producto, resolución, CRS y versión del algoritmo, sin inventar una fecha de origen.
+- Una sola celda válida no caracteriza variabilidad espacial y queda como parcial. No se fija un mínimo general para dos o más muestras; sus recuentos y resolución quedan visibles para que el experto valore la representatividad.
+- El método zonal continúa seleccionando centros de píxel. Su cobertura de superficie es una aproximación y no una integración de la fracción exacta de cada celda que interseca el polígono.
+
+GIS está publicado en `feat/gis-dss-integration` con el commit `72d5705`; este commit DSS publica el traspaso de calidad/procedencia y este seguimiento. No se fusiona con `main`, no se modifica `DrawingToolbar.tsx` ni se inicia AUD.3A, AUD.3B, AUD.4 o 04C.

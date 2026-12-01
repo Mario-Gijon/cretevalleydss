@@ -19,6 +19,8 @@ export const resolveGisObjectiveCellCompatibility = ({
       reason = "unsupported_model_or_structure";
     } else if (!hasNumericContinuousDomain) {
       reason = "numeric_continuous_domain_required";
+    } else if (item?.status === "partial_data") {
+      reason = "partial_data";
     } else if (item?.status !== "available" || typeof item?.value !== "number" || !Number.isFinite(item.value)) {
       reason = "missing_values";
     } else if (source.unit && item.unit && source.unit !== item.unit) {
