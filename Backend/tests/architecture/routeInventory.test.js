@@ -10,16 +10,19 @@ vi.mock("jsonwebtoken", () => ({
 let adminRouter;
 let authRouter;
 let issueRouter;
+let issueDraftRouter;
 
 beforeAll(async () => {
   [
     { default: adminRouter },
     { default: authRouter },
     { default: issueRouter },
+    { default: issueDraftRouter },
   ] = await Promise.all([
     import("../../routes/admin.route.js"),
     import("../../routes/auth.route.js"),
     import("../../routes/issue.route.js"),
+    import("../../routes/issueDraft.route.js"),
   ]);
 });
 
@@ -41,17 +44,33 @@ describe("public API route inventory", () => {
         "GET /api/auth/account/confirm/:token",
         "GET /api/auth/admin/check",
         "GET /api/auth/email-change/confirm/:token",
+        "GET /api/auth/gis/issues",
+        "GET /api/auth/gis/issues/:issueId/alternatives",
+        "GET /api/auth/gis/me",
+        "GET /api/auth/gis/users/:userId",
         "GET /api/auth/me",
         "GET /api/auth/refresh",
         "PATCH /api/auth/me/email",
         "PATCH /api/auth/me/name",
         "PATCH /api/auth/me/university",
+        "POST /api/auth/gis/handoff",
         "POST /api/auth/login",
         "POST /api/auth/logout",
         "POST /api/auth/signup",
         "PUT /api/auth/me/password",
       ].sort()
     );
+  });
+
+  it("enumerates authenticated shared issue draft routes", () => {
+    expect(listRoutes(issueDraftRouter, "/api/auth/gis/drafts")).toEqual([
+      "DELETE /api/auth/gis/drafts/:id",
+      "GET /api/auth/gis/drafts/:id",
+      "GET /api/auth/gis/drafts/current",
+      "PATCH /api/auth/gis/drafts/:id",
+      "POST /api/auth/gis/drafts/:id/generate",
+      "POST /api/auth/gis/drafts/current",
+    ]);
   });
 
   it("protects every issue method and path", () => {

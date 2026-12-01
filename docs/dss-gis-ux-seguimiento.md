@@ -6,15 +6,15 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | --- | --- | --- |
 | UX.2 | Publicado, acceso autenticado verificado visualmente | Login, identidad compartida, renovación, retorno y borrador por cuenta |
 | UX.3 | Publicado | Propiedad y proyecto obligatorio |
-| UX.4 | Publicado, validación integral pendiente | Borrador privado, compartido y versionado |
+| UX.4 | Publicado, validado en UX.12 | Borrador privado, compartido y versionado |
 | UX.5 | Publicado | Selector multiproyecto |
-| UX.6 | Publicado, validación visual pendiente | Compatibilidad y cobertura |
-| UX.7 | Publicado, validación integral pendiente | Transferencia bidireccional |
+| UX.6 | Publicado, validado en UX.12 | Compatibilidad y cobertura |
+| UX.7 | Publicado, validado en UX.12 | Transferencia bidireccional |
 | UX.8 | Publicado | Espacio GIS del Issue |
 | UX.9 | Publicado | Autorización de creador y expertos |
 | UX.10 | Publicado | Gestor de proyectos e Issues |
 | UX.11 | Publicado | Herramientas y navegación por contexto |
-| UX.12 | En curso | Validación integral |
+| UX.12 | Completo | Validación integral, regresiones y cierre |
 
 Punto de partida remoto y local confirmado: DSS `5209d6d9ce09a52ecc1f204bc1007bc95b5fdb39`, GIS `d659fec7fe8ff4d33726b44df24392d1233de4f4`. La modificación ajena de DrawingToolbar.tsx se preserva fuera de los commits. Usar ambos checkouts originales. Mantener servicios, datos y correo según el entorno existente. No fusionar a main ni iniciar 04C.
 
@@ -139,3 +139,37 @@ GIS `c6a2a6a` verificado en remoto. En consulta de Issue se reutilizan las inter
 - Build GIS aprobado. `DrawingToolbar.tsx` ajeno continúa fuera de los commits. Verificar responsive, temas y pruebas integrales en UX.12.
 
 Siguiente paso: UX.12 con servicios de prueba aislados cuando hagan falta escrituras.
+
+## UX.12
+
+GIS `801355c7db9d4b8b1a59f162a88c5b05f03aa80c` verificado en `origin/feat/gis-dss-integration`. El commit que incorpora esta sección cierra UX.12 en DSS.
+
+Las comprobaciones de esta sección completan las pendientes de UX.2 a UX.11. Se usaron cuentas y geometrías sintéticas en MongoDB y PostGIS desechables con la aplicación real. Los servicios habituales conservaron sus datos y sesiones. Para las pruebas de relieve, se preparó el entorno GIS temporal con el DEM público de Copernicus y la capa pública Natural Earth 1:10m de tierras emergidas.
+
+- DSS conserva el formato de creación directa anterior y devuelve el ID del Issue en la finalización versionada. La creación no repite invitaciones ni Issues tras un reenvío. La opción de desactivar correos se aplica también fuera de desarrollo. Las rutas de sesión, traspaso y borradores respetan los límites entre rutas, controladores y dominio.
+- DSS conserva procedencia y proyecto al reabrir el borrador, y la adaptación de dominios consulta el registro de Decision Plugins. El diálogo finalizado usa el nombre del Issue para su etiqueta accesible. Se corrigieron las pruebas de regresión de alternativas manuales y GIS, fechas, límites de módulos, enrutador y cabecera adaptable.
+- GIS permite descartar el borrador activo e iniciar otro desde su entrada independiente mediante confirmación explícita. Si la selección de la versión sigue generada, el resumen puede reabrir el asistente sin volver a publicarla. En móvil el resumen y la matriz usan el espacio necesario y conservan las acciones visibles. Se hicieron visibles los bloqueos al salir mientras hay escrituras pendientes. Se amplió la prueba de destinos codificados.
+
+| Comprobación | Evidencia |
+| --- | --- |
+| Identidad y retorno | Navegador integrado con acceso directo, registro visible con destino conservado, cambio de cuenta, cierre de sesión y regreso al borrador tras acceder. Pruebas de renovación y expiración, rechazo de variantes codificadas, red y prevención de bucles. |
+| Propiedad y contexto | Gestor obligatorio, recursos secundarios, aislamiento por proyecto, autor de publicaciones y rol administrativo legacy. Las APIs rechazan referencias privadas de otro usuario. |
+| Borradores y selector | Recuperación de selección, paso, orden y criterios al volver del mapa y tras nueva sesión. Dos proyectos con geometrías homónimas. Confirmación de reemplazo y cancelación comprobadas en navegador. Conflicto, recuperación de escritura, descarte, transacción y versión exacta por API. |
+| Criterios, modelos y transferencia | Navegador con desactivación de Superficie al mezclar punto y área y resumen con unidades y ausencia explícita. Pruebas para modelos de criterio único y plano, conservación de manuales y generación aun sin criterios GIS. En HTTP real, una revisión antigua devuelve `412` y la selección actualizada se genera correctamente. |
+| Creación e histórico | DSS → GIS → DSS y GIS → DSS comprobados. Cero Issues e invitaciones antes de finalizar. Los reenvíos entregan el mismo Issue con una invitación registrada. Se rechazó editar el Issue mediante GIS, y el visor siguió devolviendo el mismo contenido tras renombrar o borrar los orígenes. |
+| Expertos y seguridad | Propietario y experto aceptado consultan la instantánea. Pendiente, rechazado, ajeno y revocado pierden acceso según el caso. La prueba HTTP verifica rechazo tras revocar, incluida la petición del modelo 3D. El experto no accede a la publicación completa por ID. |
+| Interfaz e histórico | Gestor Mis proyectos / Mis Issues, búsqueda, contexto activo, teclado, tooltips, temas, resumen y matriz a 390 × 844. Un Issue histórico mantuvo dos alternativas GIS de cuatro alternativas DSS. Medición temporal, retirada de la medición, visor 3D y vuelta a 2D comprobados. |
+
+La suite completa GIS ejecutó 94 pruebas con la API autenticada, el esquema PostGIS y el relieve real. Las 94 pasaron. También pasaron los ocho comandos de pruebas de frontend GIS, con 56 casos de malla y siete de sesión. Las compilaciones de ambos frontends pasaron. El backend DSS pasó 1 094 pruebas en la suite general y omitió la prueba HTTP aislada por configuración. Esa prueba pasó de forma separada con ambos servicios y sus bases desechables. La suite general del frontend DSS pasó 1 061 pruebas en 151 archivos. Las 146 pruebas enfocadas de frontend DSS también pasaron.
+
+La última ejecución de Playwright pasó 8 de 8 recorridos sobre la compilación DSS y el backend aislado. Incluyó autenticación, creación, invitación, permisos, evaluaciones, pesos y resolución con Borda y 2-tupla. La primera ejecución descubrió expectativas obsoletas de la vista finalizada y una interacción inestable con el menú de notificaciones. Se actualizó la cobertura para usar el nombre accesible, los rótulos vigentes y la activación del menú mediante teclado. Tras el ajuste del nombre accesible, las 18 pruebas enfocadas del diálogo finalizado y la compilación volvieron a pasar.
+
+La entrega conserva los puertos DSS 5173/5000, GIS 5177/7200, QGIS 8085 y modelos 7000/7100. La base de trabajo no se empleó para operaciones destructivas. `DrawingToolbar.tsx` sigue como cambio local ajeno. Las pruebas de cuenta múltiple y revocación se hicieron con fixtures y sin una segunda cuenta real autorizada. El recorrido visual de registro se detuvo antes de enviar el correo. La activación por correo y la topología de cookies en HTTPS de producción quedan fuera de la evidencia local. Los tamaños de algunos paquetes siguen generando avisos de compilación.
+
+### Reproducir la validación
+
+- DSS ejecuta las suites generales con `npm --prefix Backend test` y `npm --prefix Frontend test -- --maxWorkers=4`. El stack `docker-compose.e2e.yml` usa puertos 5174/5001 y aloja sus propios datos de prueba. `Frontend/e2e/README.md` documenta los fixtures y el comando de Playwright.
+- Para `Backend/tests/dssGisWorkflow.integration.test.js`, inicia un backend GIS de loopback sobre PostGIS desechable y apunta su callback al puerto temporal `UX12_DISPOSABLE_DSS_PORT`. Configura `UX12_DISPOSABLE_GIS_URL` y `GIS_SERVICE_URL` con la URL GIS desechable, los secretos y el origen de prueba coherentes en ambos servicios, `GIS_INTEGRATION_ENABLED=true` y `DISABLE_OUTBOUND_EMAILS=true`. Ejecuta `npm --prefix Backend test -- tests/dssGisWorkflow.integration.test.js`. La prueba inicia DSS con una réplica MongoDB en memoria.
+- GIS documenta en `docs/manual-desarrollo.md` la base de prueba, el origen de la API temporal, los fixtures firmados y los requisitos de relieve. `Frontend/package.json` contiene los comandos de sesión, persistencia, criterios, comparaciones y terreno.
+
+El trabajo termina en UX.12. Para recuperar el estado, compara `HEAD` de ambos repositorios con `git ls-remote origin refs/heads/feat/gis-dss-integration` y vuelve a ejecutar solo la comprobación que corresponda sobre servicios desechables.

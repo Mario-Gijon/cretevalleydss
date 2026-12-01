@@ -11,10 +11,8 @@ import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js
 import { markExecutionApplied, markExecutionApplicationFailed } from "../modelExecution/index.js";
 
 const sendInvitationEmails = async ({ emailsToSend, sendInvitationEmail }) => {
-  if (process.env.NODE_ENV === "development" && (
-    process.env.DISABLE_OUTBOUND_EMAILS === "true"
-    || process.env.GIS_INTEGRATION_ENABLED === "true"
-  )) {
+  if (process.env.DISABLE_OUTBOUND_EMAILS === "true"
+    || (process.env.NODE_ENV === "development" && process.env.GIS_INTEGRATION_ENABLED === "true")) {
     return;
   }
   for (const emailPayload of emailsToSend) {
@@ -57,6 +55,7 @@ export const createIssueWorkflow = async ({
           preparedIssueCreation,
           ...eventMetadata,
           session,
+          ...(finalizeDraft ? { includeIssueId: true } : {}),
         });
         if (finalizeDraft) await finalizeDraft.complete(session, result);
       });

@@ -28,13 +28,15 @@ export const normalizeCreateIssueAlternatives = (alternatives) =>
         provider: "cretevalley-gis",
         publicationId: alternative.gisSource.publicationId,
         geometryId: alternative.gisSource.geometryId,
+        ...(alternative.gisSource.draftManaged === true && { draftManaged: true }),
+        ...(typeof alternative.gisSource.projectId === "string" && { projectId: alternative.gisSource.projectId }),
         originalName: typeof alternative.gisSource.originalName === "string" ? alternative.gisSource.originalName : name,
         criterionValues: Array.isArray(alternative.gisSource.criterionValues)
           ? alternative.gisSource.criterionValues.filter((item) => item && typeof item === "object").map((item) => ({
             criterionId: String(item.criterionId || ""),
-            name: typeof item.name === "string" ? item.name : "",
-            description: typeof item.description === "string" ? item.description : "",
-            definitionAvailable: item.definitionAvailable !== false,
+            ...(typeof item.name === "string" && { name: item.name }),
+            ...(typeof item.description === "string" && { description: item.description }),
+            ...(typeof item.definitionAvailable === "boolean" && { definitionAvailable: item.definitionAvailable }),
             value: typeof item.value === "number" && Number.isFinite(item.value) ? item.value : null,
             unit: typeof item.unit === "string" ? item.unit : "",
             status: typeof item.status === "string" ? item.status : "insufficient_data",

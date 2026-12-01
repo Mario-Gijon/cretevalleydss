@@ -13,7 +13,11 @@ export function draftFilter(id, owner) {
 export function publicDraft(draft) {
   if (!draft) return null;
   const { _id, state, version, wizard, gis, createdAt, updatedAt } = draft;
-  return { id: _id, state, version, wizard, gis, createdAt, updatedAt, hasGeneratedSelection: Boolean(draft.lastGeneration) };
+  return {
+    id: _id, state, version, wizard, gis, createdAt, updatedAt,
+    hasGeneratedSelection: Boolean(draft.lastGeneration),
+    generatedSelectionCurrent: draft.lastGeneration?.version === version - 1,
+  };
 }
 
 export async function activeDraft(owner) {

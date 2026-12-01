@@ -1,6 +1,6 @@
 # Playwright E2E
 
-The E2E stack is deliberately separate from normal development. It never reads `Backend/.env`, uses the compose-private `mongo-e2e` host, and only connects to the `cretevalley_e2e` database.
+The E2E stack is separate from normal development. It uses the Compose-private `mongo-e2e` host and the `cretevalley_e2e` database. The web and API ports bind to loopback, and outbound invitation email is disabled.
 
 ## One-time setup
 
@@ -35,7 +35,7 @@ bun run test:e2e:headed
 
 The authentication smoke test uses `auth.smoke@example.test`. The create-issue smoke test also uses the isolated `issue.expert@example.test`, `E2E Matrix Model`, and `E2E Numeric 0-10` fixtures. Both seed commands are idempotent and refuse to run unless `NODE_ENV=e2e`, `E2E_ISOLATED_STACK=true`, the database is exactly `cretevalley_e2e`, and MongoDB is the compose-only `mongo-e2e` host.
 
-Coverage: authentication verifies login and logout; issue creation verifies a logged-in owner can select the seeded model and domain, add alternatives, a criterion, and an expert, then create an active issue.
+The suite covers login and logout, issue creation, invitation acceptance, permissions, criteria weighting, alternative evaluation, and issue resolution with Borda and 2-tuple results.
 
 ## Teardown
 
@@ -45,4 +45,4 @@ Remove the isolated services and their E2E-only MongoDB volume:
 docker compose -f docker-compose.e2e.yml down --volumes --remove-orphans
 ```
 
-The current stack starts MongoDB, Backend, and Frontend. DecisionModelsService is intentionally not started: the seeded `E2E Matrix Model` does not use criteria or expert weighting and this smoke flow stops after issue creation, before model execution.
+The stack starts MongoDB, Backend, Frontend, and DecisionModelsService. The resolution smoke tests use DecisionModelsService.

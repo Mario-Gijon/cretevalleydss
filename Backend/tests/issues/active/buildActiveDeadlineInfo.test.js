@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildDeadlineInfo } from "../../../modules/issues/active/buildActiveDeadlineInfo.js";
 
@@ -11,13 +11,18 @@ const noDeadline = {
 
 describe("buildDeadlineInfo", () => {
   it("strictly parses persisted DD-MM-YYYY dates", () => {
-    const deadline = buildDeadlineInfo("25-09-2026");
-
-    expect(deadline).toMatchObject({
-      hasDeadline: true,
-      overdue: false,
-      iso: expect.any(String),
-    });
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 8, 20, 12));
+      const deadline = buildDeadlineInfo("25-09-2026");
+      expect(deadline).toMatchObject({
+        hasDeadline: true,
+        overdue: false,
+        iso: expect.any(String),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("returns no deadline for null", () => {

@@ -47,3 +47,11 @@ export const finishedIssueHeaderTabsSx = {
     textTransform: "none",
   },
 };
+
+export const finishedIssueHeaderNavigationSx = {
+  flex: "1 1 auto",
+  minWidth: 0,
+  maxWidth: "100%",
+  "& .MuiTabs-scroller": { minWidth: 0 },
+  "& .MuiTab-root": { minWidth: "max-content", whiteSpace: "nowrap", px: { xs: 1, sm: 1.25 }, textTransform: "none" },
+};

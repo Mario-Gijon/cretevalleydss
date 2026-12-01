@@ -162,20 +162,14 @@ test("resolve issue smoke: an owner resolves an expert-evaluated issue with Bord
     page.getByRole("heading", { name: issueName, exact: true })
   ).toBeVisible();
 
-  const finishedIssueDialog = page.getByRole("dialog");
-  const finishedIssueHeading = finishedIssueDialog.getByRole("heading", {
-    name: issueName,
-    exact: true,
-    level: 1,
-  });
+  const finishedIssueDialog = page.getByRole("dialog", { name: issueName, exact: true });
   await page.getByRole("heading", { name: issueName, exact: true }).click();
   await expect(finishedIssueDialog).toBeVisible();
-  await expect(finishedIssueHeading).toBeVisible();
   await expect(
     finishedIssueDialog.getByRole("tab", { name: "Summary", exact: true })
   ).toBeVisible();
   await expect(
-    finishedIssueDialog.getByRole("tab", { name: "Overview", exact: true })
+    finishedIssueDialog.getByRole("tab", { name: "Issue info", exact: true })
   ).toBeVisible();
   await expect(
     finishedIssueDialog.getByRole("tab", { name: "Analysis", exact: true })
@@ -233,12 +227,12 @@ test("resolve issue smoke: an owner resolves an expert-evaluated issue with Bord
   await page.keyboard.press("Escape");
   await expect(
     finishedIssueDialog.getByText(
-      /E2E Resolve Alpha.*finished first in the recorded execution\./
+      /E2E Resolve Alpha.*finished first in the recorded ranking\./
     )
   ).toBeVisible();
 
   await finishedIssueDialog
     .getByRole("button", { name: "Close Finished Issue", exact: true })
     .click();
-  await expect(finishedIssueHeading).not.toBeVisible();
+  await expect(finishedIssueDialog).not.toBeVisible();
 });

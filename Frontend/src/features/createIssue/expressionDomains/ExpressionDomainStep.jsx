@@ -1,3 +1,4 @@
+import { supportsGisObjectiveValues } from "../../decisionPlugins/evaluations/registry";
 import { Fragment, useMemo, useState } from "react";
 import {
   Alert,
@@ -253,7 +254,7 @@ export const ExpressionDomainStep = () => {
 
   const hasCompatibleDomains = allDomains.length > 0;
   const supportsGisAutomation = String(selectedModel?.apiModelKey || "").toLowerCase().includes("topsis")
-    && selectedModel?.evaluationStructureKey === "alternativeCriteriaMatrix";
+    && supportsGisObjectiveValues(selectedModel?.evaluationStructureKey);
   const renderGisDomainStatus = (criterion) => {
     if (!criterion?.gisSource) return null;
     const domainId = mode === "global"

@@ -12,3 +12,7 @@ export {
   getEvaluationStructureDisplayLabel,
   getEvaluationStructureEntryForStage,
 } from "./evaluationStructureRegistry.js";
+
+export function supportsGisObjectiveValues(structureKey) {
+  return structureKey === "alternativeCriteriaMatrix";
+}

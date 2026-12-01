@@ -1,5 +1,7 @@
 import { Alert, Backdrop, Box, Stack, Typography } from "@mui/material";
-import { alpha, } from "@mui/material/styles";
+import { alpha } from "@mui/material/styles";
+import { visuallyHidden } from "@mui/utils";
+import { useId } from "react";
 
 import { CircularLoading } from "../../components/LoadingProgress/CircularLoading";
 import { GlassDialog } from "../../components/StyledComponents/GlassDialog";
@@ -19,15 +21,18 @@ const FinishedIssueDialogBody = () => {
   const {
     openFinishedIssueDialog,
     handleCloseFinishedIssueDialog,
+    selectedIssue,
     dialog,
   } = useFinishedIssueDialogContext();
+  const titleId = useId();
 
   return (
     <GlassDialog
       open={openFinishedIssueDialog}
       onClose={handleCloseFinishedIssueDialog}
+      aria-labelledby={titleId}
       fullScreen
-        PaperProps={{
+      PaperProps={{
         elevation: 0,
         sx: {
           ...finishedIssueScrollbarSx,
@@ -36,6 +41,9 @@ const FinishedIssueDialogBody = () => {
         },
       }}
     >
+      <Typography component="span" id={titleId} sx={visuallyHidden}>
+        {dialog.payload?.issue?.name || selectedIssue?.name || "Finished Issue"}
+      </Typography>
       <FinishedIssueDialogHeader />
 
       {dialog.loading ? (

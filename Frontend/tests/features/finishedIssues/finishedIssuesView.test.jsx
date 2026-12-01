@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, beforeEach, vi } from "vitest";
@@ -54,7 +55,7 @@ describe("useFinishedIssuesView", () => {
   });
 
   it("openDetails sets the selected issue and opens the dialog", () => {
-    const { result } = renderHook(() => useFinishedIssuesView());
+    const { result } = renderHook(() => useFinishedIssuesView(), { wrapper: MemoryRouter });
 
     act(() => {
       result.current.openDetails(finishedIssuesDashboardFixture[0]);
@@ -65,7 +66,7 @@ describe("useFinishedIssuesView", () => {
   });
 
   it("closeDetails clears the selected issue and closes the dialog", () => {
-    const { result } = renderHook(() => useFinishedIssuesView());
+    const { result } = renderHook(() => useFinishedIssuesView(), { wrapper: MemoryRouter });
 
     act(() => {
       result.current.openDetails(finishedIssuesDashboardFixture[0]);
@@ -77,7 +78,7 @@ describe("useFinishedIssuesView", () => {
   });
 
   it("handleRefresh calls fetchFinishedIssues and resets refreshing", async () => {
-    const { result } = renderHook(() => useFinishedIssuesView());
+    const { result } = renderHook(() => useFinishedIssuesView(), { wrapper: MemoryRouter });
 
     await act(async () => {
       await result.current.handleRefresh();
@@ -93,7 +94,7 @@ describe("useFinishedIssuesView", () => {
       message: "Finished issue removed.",
     });
 
-    const { result } = renderHook(() => useFinishedIssuesView());
+    const { result } = renderHook(() => useFinishedIssuesView(), { wrapper: MemoryRouter });
 
     act(() => {
       result.current.openDetails(finishedIssuesDashboardFixture[0]);
@@ -127,7 +128,7 @@ describe("useFinishedIssuesView", () => {
       message: "Could not remove finished issue.",
     });
 
-    const { result } = renderHook(() => useFinishedIssuesView());
+    const { result } = renderHook(() => useFinishedIssuesView(), { wrapper: MemoryRouter });
 
     act(() => {
       result.current.openDetails(finishedIssuesDashboardFixture[0]);
@@ -150,7 +151,7 @@ describe("useFinishedIssuesView", () => {
   });
 
   it("does nothing when handleRemove is called without a selected issue", async () => {
-    const { result } = renderHook(() => useFinishedIssuesView());
+    const { result } = renderHook(() => useFinishedIssuesView(), { wrapper: MemoryRouter });
 
     await result.current.handleRemove();
 

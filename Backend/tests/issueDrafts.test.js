@@ -25,6 +25,7 @@ beforeEach(async () => {
   await User.collection.insertMany([alice, bob].map((id) => ({
     _id: new mongoose.Types.ObjectId(id),
     email: `${id}@example.invalid`,
+    accountConfirm: true,
   })));
 });
 

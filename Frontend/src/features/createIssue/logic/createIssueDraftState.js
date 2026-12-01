@@ -37,7 +37,7 @@ const normalizeCurrentCreateIssueDraft = (draft) => {
 
   return {
     draftVersion: CREATE_ISSUE_DRAFT_VERSION,
-    gisDraftContextId: UUID_RE.test(draft.gisDraftContextId || "") ? draft.gisDraftContextId : null,
+    ...(UUID_RE.test(draft.gisDraftContextId || "") && { gisDraftContextId: draft.gisDraftContextId }),
     activeStep:
       Number.isInteger(draft.activeStep) && draft.activeStep >= 0
         ? draft.activeStep

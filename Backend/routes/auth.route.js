@@ -34,7 +34,7 @@ import { getGisIssueAlternatives, listGisIssues, verifyGisReader } from "../cont
 import { sendSuccess } from "../utils/common/responses.js";
 
 import issueDraftRouter from "./issueDraft.route.js";
-import { checkGisHandoff } from "../modules/gisIntegration/handoffSession.js";
+import { checkGisHandoff } from "../controllers/gisIntegration.controller.js";
 
 const router = Router();
 

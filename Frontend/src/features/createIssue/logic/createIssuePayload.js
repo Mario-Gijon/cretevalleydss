@@ -270,10 +270,10 @@ export const buildCreateIssueRequestPayload = ({
       }))
     : normalizedExperts;
   issueInfoPayload.alternatives = normalizedAlternatives.map((alternative) => ({
-    id: alternative.id,
     name: alternative?.name,
     description: alternative?.description ?? "",
     ...(alternative.gisSource ? {
+      id: alternative.id,
       gisSource: {
         provider: alternative.gisSource.provider,
         publicationId: alternative.gisSource.publicationId,

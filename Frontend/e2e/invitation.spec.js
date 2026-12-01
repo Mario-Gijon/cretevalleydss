@@ -65,7 +65,7 @@ test("invitation smoke: an invited expert can accept a newly created issue", asy
 
   await loginAsUser(page, issueExpertUser);
   await page.getByRole("button", { name: "Open options" }).click();
-  await page.getByRole("menuitem", { name: "Notifications" }).click();
+  await page.getByRole("menuitem", { name: "Notifications" }).press("Enter");
   const notificationsHeading = page.getByRole("heading", {
     name: "Notifications",
     exact: true,

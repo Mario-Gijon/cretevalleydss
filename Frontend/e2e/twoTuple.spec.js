@@ -271,15 +271,9 @@ test("2-tuple smoke: an owner resolves a linguistically evaluated issue", async 
     page.getByRole("heading", { name: issueName, exact: true })
   ).toBeVisible();
 
-  const finishedIssueDialog = page.getByRole("dialog");
-  const finishedIssueHeading = finishedIssueDialog.getByRole("heading", {
-    name: issueName,
-    exact: true,
-    level: 1,
-  });
+  const finishedIssueDialog = page.getByRole("dialog", { name: issueName, exact: true });
   await page.getByRole("heading", { name: issueName, exact: true }).click();
   await expect(finishedIssueDialog).toBeVisible();
-  await expect(finishedIssueHeading).toBeVisible();
   await expect(
     finishedIssueDialog.getByText("Unable to load this Finished Issue.", { exact: true })
   ).toHaveCount(0);
@@ -312,12 +306,12 @@ test("2-tuple smoke: an owner resolves a linguistically evaluated issue", async 
   await page.keyboard.press("Escape");
   await expect(
     finishedIssueDialog.getByText(
-      /E2E 2-Tuple Alpha.*finished first in the recorded execution\./
+      /E2E 2-Tuple Alpha.*finished first in the recorded ranking\./
     )
   ).toBeVisible();
 
   await finishedIssueDialog
     .getByRole("button", { name: "Close Finished Issue", exact: true })
     .click();
-  await expect(finishedIssueHeading).not.toBeVisible();
+  await expect(finishedIssueDialog).not.toBeVisible();
 });

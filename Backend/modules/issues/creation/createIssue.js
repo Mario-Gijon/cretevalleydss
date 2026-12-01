@@ -247,6 +247,7 @@ export const persistPreparedIssueCreation = async ({
   correlationId = null,
   occurredAt = null,
   session,
+  includeIssueId = false,
 }) => {
   const {
     input,
@@ -481,7 +482,7 @@ export const persistPreparedIssueCreation = async ({
   if (phaseStartEvent) await writeIssueStateSnapshot({ issue, snapshotType: "consensusPhaseStart", occurredAt: eventMetadata.occurredAt, correlationId: eventMetadata.correlationId, sourceEvent: phaseStartEvent._id, session });
   return {
     issueName: input.issueName,
-    issueId: issue._id,
+    ...(includeIssueId || persistedCriteriaWeighting.executionAttempt ? { issueId: issue._id } : {}),
     emailsToSend,
     ...(persistedCriteriaWeighting.executionAttempt ? { executionAttemptId: persistedCriteriaWeighting.executionAttempt._id, initialWeights: issue.modelParameters.weights } : {}),
   };

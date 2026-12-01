@@ -1,0 +1,206 @@
+import { randomUUID } from "node:crypto";
+import jwt from "jsonwebtoken";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import app from "../app.js";
+import { Issue } from "../models/Issues.js";
+import { Notification } from "../models/Notifications.js";
+import { Participation } from "../models/Participations.js";
+import { setupMongoDbTestHooks } from "./setup/database.js";
+import { buildCreateIssueInfo, createConfirmedUser, createExpressionDomainFixture, createIssueModel } from "./setup/fixtures.js";
+
+const gisBase = process.env.UX12_DISPOSABLE_GIS_URL;
+const dssPort = Number(process.env.UX12_DISPOSABLE_DSS_PORT);
+const enabled = Boolean(gisBase && dssPort);
+const drafts = "/api/auth/gis/drafts";
+const origin = process.env.GIS_FRONTEND_URL;
+
+function accessToken(user) {
+  return jwt.sign({ uid: String(user._id), role: "user" }, process.env.JWT_SECRET, { expiresIn: "15m" });
+}
+
+async function gis(user, path, { method = "GET", data, headers = {} } = {}) {
+  const response = await fetch(new URL(path, gisBase), {
+    method,
+    headers: {
+      Origin: origin,
+      Cookie: `dssAccessToken=${accessToken(user)}`,
+      ...(data && { "Content-Type": "application/json" }),
+      ...headers,
+    },
+    body: data && JSON.stringify(data),
+  });
+  return { status: response.status, headers: response.headers, body: await response.json().catch(() => null) };
+}
+
+async function requireGis(user, path, options, status) {
+  const result = await gis(user, path, options);
+  expect(result.status, JSON.stringify(result.body)).toBe(status);
+  return result;
+}
+
+describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS", () => {
+  setupMongoDbTestHooks();
+  let listener;
+  beforeAll(async () => {
+    const target = new URL(gisBase);
+    if (target.hostname !== "127.0.0.1" || !target.port || target.port === "7200"
+      || process.env.GIS_SERVICE_URL !== gisBase || !process.env.GIS_SERVICE_TOKEN
+      || process.env.DISABLE_OUTBOUND_EMAILS !== "true") {
+      throw new Error("The integration test requires disposable loopback services and disabled mail.");
+    }
+    await new Promise((resolve, reject) => {
+      listener = app.listen(dssPort, "127.0.0.1", resolve);
+      listener.once("error", reject);
+    });
+  });
+  afterAll(async () => {
+    if (!listener) return;
+    listener.closeAllConnections();
+    await new Promise((resolve) => listener.close(resolve));
+  });
+
+  it("transfers both ways, freezes the exact Issue, and revokes expert access", async () => {
+    const owner = await createConfirmedUser();
+    const expert = await createConfirmedUser();
+    const stranger = await createConfirmedUser();
+    const model = await createIssueModel({ apiModelKey: "topsis" });
+    const domain = await createExpressionDomainFixture({ userId: owner._id });
+    const dss = (method, path, actor = owner) => request(listener)[method](path).set("Authorization", `Bearer ${accessToken(actor)}`);
+    const fromGis = (method, path, actor = owner) => request(listener)[method](path)
+      .set("Cookie", `dssAccessToken=${accessToken(actor)}`).set("Origin", origin);
+    const begin = await dss("post", `${drafts}/current`).send({}).expect(200);
+    const draftId = begin.body.data.id;
+    const manual = { id: randomUUID(), name: "Manual alternative", description: "" };
+    const manualCriterion = { id: randomUUID(), name: "Manual criterion", type: "benefit", children: [] };
+    const wizard = {
+      draftVersion: 1,
+      selectedModel: { _id: String(model._id), apiModelKey: model.apiModelKey, isMultiCriteria: true },
+      alternatives: [manual],
+      criteria: [manualCriterion],
+      addedExperts: [expert.email],
+    };
+    const save = await dss("patch", `${drafts}/${draftId}`).send({
+      version: begin.body.data.version, operationId: randomUUID(), wizard,
+    }).expect(200);
+    await fromGis("get", `${drafts}/${draftId}`, stranger).expect(404);
+    expect((await fromGis("post", `${drafts}/current`).expect(200)).body.data.id).toBe(draftId);
+
+    const polygon = (x) => ({ type: "Polygon", coordinates: [[[x, 35], [x + 0.01, 35], [x + 0.01, 35.01], [x, 35]]] });
+    const projects = [];
+    const geometries = [];
+    for (const [index, name] of ["East", "West"].entries()) {
+      const project = await requireGis(owner, "/api/projects", { method: "POST", data: { name } }, 201);
+      projects.push(project);
+      geometries.push(await requireGis(owner, `/api/projects/${project.body.id}/geometries`,
+        { method: "POST", data: { name: "Parcel", geometry: polygon(24.6 + index * 0.03) } }, 201));
+    }
+    const firstProject = `/api/projects/${projects[0].body.id}`;
+    const discardedPoint = await requireGis(owner, `${firstProject}/geometries`,
+      { method: "POST", data: { name: "Discarded", geometry: { type: "Point", coordinates: [24.7, 35.1] } } }, 201);
+    await requireGis(expert, `${firstProject}/geometries`, {}, 404);
+    const reference = ({ body }) => ({
+      projectId: body.project_id, geometryId: body.id, version: body.version, name: body.name, type: body.geometry.type,
+    });
+    const coverage = await requireGis(owner, "/api/issue-preparation/preview", {
+      method: "POST",
+      data: { alternatives: [discardedPoint, geometries[0]].map((item) => {
+        const { name: _name, type: _type, ...ref } = reference(item);
+        return ref;
+      }), criteria: ["geometry-area-ha", "elevation-mean-m"] },
+    }, 200);
+    const pointCells = coverage.body.alternatives.find(({ geometryId }) => geometryId === discardedPoint.body.id).cells;
+    expect(pointCells.every(({ value, status }) => value === null && status === "incompatible")).toBe(true);
+    const areaCells = coverage.body.alternatives.find(({ geometryId }) => geometryId === geometries[0].body.id).cells;
+    expect(areaCells).toEqual([
+      expect.objectContaining({ unit: "ha", status: "available", value: expect.any(Number) }),
+      expect.objectContaining({ unit: "m", status: "pending", value: null }),
+    ]);
+    const gisSelection = { step: 2, alternatives: [...geometries].reverse().map(reference), criteria: ["geometry-area-ha", "elevation-mean-m"] };
+    const selection = await fromGis("patch", `${drafts}/${draftId}`).send({
+      version: save.body.data.version, operationId: randomUUID(), gis: gisSelection,
+    }).expect(200);
+    expect((await fromGis("get", `${drafts}/${draftId}`).expect(200)).body.data.gis).toEqual(gisSelection);
+    const transfer = () => fromGis("post", `${drafts}/${draftId}/generate`).send({ version: selection.body.data.version, mode: "append" });
+    const generated = await transfer().expect(200);
+    expect((await transfer().expect(200)).body.data).toEqual(generated.body.data);
+    expect(generated.body.data.generatedSelectionCurrent).toBe(true);
+    expect(await Issue.countDocuments()).toBe(0);
+    expect(await Notification.countDocuments()).toBe(0);
+
+    const result = (await dss("get", `${drafts}/${draftId}`).expect(200)).body.data;
+    expect(result.wizard.alternatives.map(({ name }) => name)).toEqual(["Manual alternative", "Parcel", "Parcel (East)"]);
+    expect(result.wizard.selectedModel).toEqual(wizard.selectedModel);
+    expect(result.wizard.criteria).toHaveLength(3);
+    const independent = await requireGis(owner, `${firstProject}/objective-comparison/publications`, {}, 200);
+    expect(independent.body.items).toEqual([]);
+
+    const submission = buildCreateIssueInfo({
+      selectedModelId: model._id,
+      globalDomainId: domain._id,
+      addedExperts: [expert.email],
+      alternatives: result.wizard.alternatives,
+      criteria: result.wizard.criteria,
+    });
+    const prepared = await dss("patch", `${drafts}/${draftId}`).send({
+      version: result.version, operationId: randomUUID(), submission,
+    }).expect(200);
+    expect(prepared.body.data.generatedSelectionCurrent).toBe(false);
+    const finish = () => dss("post", "/api/issues").send({ draftId, draftVersion: prepared.body.data.version });
+    const created = await finish().expect(201);
+    expect((await finish().expect(201)).body.data).toEqual(created.body.data);
+    expect(await Issue.countDocuments()).toBe(1);
+    expect(await Notification.countDocuments({ type: "invitation" })).toBe(1);
+    const issueId = created.body.data.issueId;
+    const viewPath = `/api/dss/issues/${issueId}/alternatives`;
+    const frozen = await requireGis(owner, viewPath, {}, 200);
+    const snapshot = frozen.body;
+    expect(snapshot.alternatives.map((item) => item.geometry)).toEqual([geometries[1].body.geometry, geometries[0].body.geometry]);
+    expect(snapshot.criteria.find((item) => item.criterionId === "elevation-mean-m").values.every((item) => item.value === null)).toBe(true);
+    expect(snapshot.criteria.find((item) => item.criterionId === "geometry-area-ha").values.every((item) => item.value > 0 && item.unit === "ha")).toBe(true);
+    await requireGis(expert, viewPath, {}, 403);
+    await requireGis(stranger, viewPath, {}, 403);
+    const firstAlternative = `${viewPath}/${snapshot.alternatives[0].id}`;
+    await Participation.updateOne({ issue: issueId, expert: expert._id }, { $set: { invitationStatus: "accepted" } });
+    expect((await requireGis(expert, viewPath, {}, 200)).body).toEqual(snapshot);
+    await requireGis(expert, firstAlternative, {}, 200);
+    await requireGis(expert, `/api/objective-comparison-publications/${result.gis.alternatives[0].publicationId}`, {}, 404);
+    await requireGis(owner, firstAlternative, { method: "PATCH", data: { name: "Changed" } }, 405);
+    await Participation.deleteOne({ issue: issueId, expert: expert._id });
+    await requireGis(expert, firstAlternative, {}, 403);
+    await requireGis(expert, `${firstAlternative}/terrain-model`, { method: "POST" }, 403);
+
+    for (const item of [geometries[0], discardedPoint]) {
+      await requireGis(owner, `${firstProject}/geometries/${item.body.id}`,
+        { method: "DELETE", headers: { "If-Match": item.headers.get("etag") } }, 204);
+    }
+    await requireGis(owner, firstProject, { method: "DELETE", headers: { "If-Match": projects[0].headers.get("etag") } }, 204);
+    expect((await requireGis(owner, viewPath, {}, 200)).body).toEqual(snapshot);
+
+    const newFromGis = (await fromGis("post", `${drafts}/current`).expect(200)).body.data;
+    expect(newFromGis.id).not.toBe(draftId);
+    expect((await dss("get", `${drafts}/${newFromGis.id}`).expect(200)).body.data.wizard.selectedModel.apiModelKey).toBe("topsis");
+    const survivor = geometries[1];
+    const survivingPath = `/api/projects/${survivor.body.project_id}/geometries/${survivor.body.id}`;
+    const renamed = await requireGis(owner, survivingPath, {
+      method: "PATCH", data: { name: "Renamed after publication" }, headers: { "If-Match": survivor.headers.get("etag") },
+    }, 200);
+    const standalone = await fromGis("patch", `${drafts}/${newFromGis.id}`).send({
+      version: newFromGis.version, operationId: randomUUID(), gis: { step: 2, alternatives: [reference(survivor)], criteria: [] },
+    }).expect(200);
+    await fromGis("post", `${drafts}/${newFromGis.id}/generate`).send({
+      version: standalone.body.data.version, mode: "append",
+    }).expect(412);
+    const fresh = await fromGis("patch", `${drafts}/${newFromGis.id}`).send({
+      version: standalone.body.data.version, operationId: randomUUID(), gis: { step: 2, alternatives: [reference(renamed)], criteria: [] },
+    }).expect(200);
+    await fromGis("post", `${drafts}/${newFromGis.id}/generate`).send({
+      version: fresh.body.data.version, mode: "append",
+    }).expect(200);
+    const standaloneWizard = (await dss("get", `${drafts}/${newFromGis.id}`).expect(200)).body.data.wizard;
+    expect(standaloneWizard.alternatives[0].name).toBe("Renamed after publication");
+    expect(standaloneWizard.criteria).toHaveLength(0);
+    expect(await Issue.countDocuments()).toBe(1);
+    expect((await requireGis(owner, viewPath, {}, 200)).body).toEqual(snapshot);
+  }, 30_000);
+});
