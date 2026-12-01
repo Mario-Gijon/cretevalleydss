@@ -22,21 +22,26 @@ vi.mock("../../services/email.service.js", () => ({
 }));
 
 vi.mock("../../services/token.service.js", () => ({
+  ACCESS_TOKEN_EXPIRES_IN_SECONDS: 900,
+  REFRESH_TOKEN_EXPIRES_IN_SECONDS: 60 * 60 * 24 * 30,
+  REFRESH_TOKEN_COOKIE_NAME: "refreshToken",
+  GIS_ACCESS_COOKIE_NAME: "dssAccessToken",
   setGisAccessCookie: vi.fn(),
   clearGisAccessCookie: vi.fn(),
-  generateToken: (uid, role = "user") => ({
+  setRefreshTokenCookie: vi.fn(),
+  clearRefreshTokenCookie: vi.fn(),
+  generateToken: (uid, role = "user", session = {}) => ({
     token: `token-${String(uid)}-${role}`,
     expiresIn: 900,
   }),
-  generateRefreshToken: (_uid, res) => {
-    res.cookie("refreshToken", "test-refresh-token", {
-      httpOnly: true,
-      sameSite: "strict",
-    });
+  generateRefreshToken: ({ sessionId, generation }) => `refresh-${sessionId}-${generation}`,
+}));
 
-    return {
-      expiresIn: 60 * 60 * 24 * 30,
-    };
+vi.mock("../../middlewares/requireToken.js", () => ({
+  requireToken: (req, _res, next) => {
+    req.uid = authState.currentPayload.uid;
+    req.role = authState.currentPayload.role ?? "user";
+    return next();
   },
 }));
 

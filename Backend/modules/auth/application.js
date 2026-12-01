@@ -3,6 +3,9 @@ import {
   sendVerificationEmail,
 } from "../../services/email.service.js";
 import { runManualTransaction } from "../../utils/common/mongoose.js";
+import { User } from "../../models/Users.js";
+import { revokeUserAuthSessions } from "../../services/authSession.service.js";
+import { createUnauthorizedError } from "../../utils/common/errors.js";
 import { createIssueEventOperationMetadata } from "../issues/events/index.js";
 import {
   confirmAccount,
@@ -48,6 +51,20 @@ export const updateAuthenticatedPassword = ({
     }),
     { onSuccessBeforeCleanup: beforeSessionCleanup }
   );
+
+export const revokeAllAuthenticatedSessions = ({ userId, beforeSessionCleanup }) =>
+  runManualTransaction(async (session) => {
+    const updatedUser = await User.updateOne(
+      { _id: userId, isDeleted: { $ne: true } },
+      { $inc: { authVersion: 1 } },
+      { session }
+    );
+    if (updatedUser.matchedCount !== 1) {
+      throw createUnauthorizedError("User session is no longer active.");
+    }
+    await revokeUserAuthSessions({ userId, reason: "global_logout", session });
+    return { message: "All sessions revoked successfully" };
+  }, { onSuccessBeforeCleanup: beforeSessionCleanup });
 
 export const updateAuthenticatedUniversity = ({
   userId,

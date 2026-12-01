@@ -1,15 +1,22 @@
 import jwt from "jsonwebtoken";
 import { createInternalError } from "../utils/common/errors.js";
 
-const ACCESS_TOKEN_EXPIRES_IN_SECONDS = 60 * 15;
-const REFRESH_TOKEN_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
-const REFRESH_TOKEN_COOKIE_NAME = "refreshToken";
+export const ACCESS_TOKEN_EXPIRES_IN_SECONDS = 60 * 15;
+export const REFRESH_TOKEN_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
+export const REFRESH_TOKEN_COOKIE_NAME = "refreshToken";
 export const GIS_ACCESS_COOKIE_NAME = "dssAccessToken";
 
 const GIS_ACCESS_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax",
+  path: "/",
+};
+
+const REFRESH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "strict",
   path: "/",
 };
 
@@ -24,19 +31,37 @@ export const clearGisAccessCookie = (res) => {
   res.clearCookie(GIS_ACCESS_COOKIE_NAME, GIS_ACCESS_COOKIE_OPTIONS);
 };
 
-export const generateToken = (uid, role = "user") => {
+export const setRefreshTokenCookie = (res, token, expiresAt) => {
+  const expiry = expiresAt instanceof Date ? expiresAt : new Date(expiresAt);
+  res.cookie(REFRESH_TOKEN_COOKIE_NAME, token, {
+    ...REFRESH_COOKIE_OPTIONS,
+    expires: expiry,
+    maxAge: Math.max(0, expiry.getTime() - Date.now()),
+  });
+};
+
+export const clearRefreshTokenCookie = (res) => {
+  res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, REFRESH_COOKIE_OPTIONS);
+};
+
+export const generateToken = (uid, role = "user", session = {}) => {
   try {
-    const token = jwt.sign({ uid, role }, process.env.JWT_SECRET, {
-      expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
-    });
+    const token = jwt.sign(
+      {
+        uid: String(uid),
+        role,
+        sid: String(session.sessionId ?? ""),
+        av: Number(session.authVersion ?? 0),
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS }
+    );
 
     return {
       token,
       expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
     };
   } catch (error) {
-    console.error("Failed to generate access token.", error);
-
     throw createInternalError("Failed to generate access token.", {
       expose: false,
       cause: error,
@@ -44,26 +69,27 @@ export const generateToken = (uid, role = "user") => {
   }
 };
 
-export const generateRefreshToken = (uid, res) => {
+export const generateRefreshToken = ({
+  uid,
+  sessionId,
+  generation,
+  authVersion,
+  issuedAt,
+  expiresAt,
+}) => {
   try {
-    const refreshToken = jwt.sign({ uid }, process.env.JWT_REFRESH, {
-      expiresIn: REFRESH_TOKEN_EXPIRES_IN_SECONDS,
-    });
-
-    res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      path: "/",
-      expires: new Date(Date.now() + REFRESH_TOKEN_EXPIRES_IN_SECONDS * 1000),
-    });
-
-    return {
-      expiresIn: REFRESH_TOKEN_EXPIRES_IN_SECONDS,
-    };
+    return jwt.sign(
+      {
+        uid: String(uid),
+        sid: String(sessionId),
+        gen: Number(generation),
+        av: Number(authVersion ?? 0),
+        iat: Number(issuedAt),
+        exp: Math.floor(new Date(expiresAt).getTime() / 1000),
+      },
+      process.env.JWT_REFRESH
+    );
   } catch (error) {
-    console.error("Failed to generate refresh token.", error);
-
     throw createInternalError("Failed to generate refresh token.", {
       expose: false,
       cause: error,

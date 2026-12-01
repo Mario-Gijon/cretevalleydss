@@ -1,4 +1,3 @@
-import jwt from "jsonwebtoken";
 import { Types } from "mongoose";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { ExitUserIssue } from "../models/ExitUserIssue.js";
 import { Issue } from "../models/Issues.js";
 import { Participation } from "../models/Participations.js";
 import { User } from "../models/Users.js";
+import { createAuthenticatedSession } from "../services/authSession.service.js";
 import { setupMongoDbTestHooks } from "./setup/database.js";
 
 setupMongoDbTestHooks();
@@ -15,11 +15,15 @@ const actor = new Types.ObjectId();
 const other = new Types.ObjectId();
 const ids = Object.fromEntries(["owned", "accepted", "pending", "declined", "foreign", "manual", "hidden"].map((key) => [key, new Types.ObjectId()]));
 const gisServiceToken = "c".repeat(64);
-const cookie = () => `dssAccessToken=${jwt.sign({ uid: String(actor), role: "user" }, process.env.JWT_SECRET)}`;
+let actorAccessToken = "";
+const cookie = () => `dssAccessToken=${actorAccessToken}`;
 
 beforeEach(async () => {
   vi.stubEnv("GIS_SERVICE_TOKEN", gisServiceToken);
-  await User.collection.insertOne({ _id: actor, email: "fixture@example.invalid", accountConfirm: true, role: "user" });
+  vi.stubEnv("JWT_SECRET", "gis-issue-catalog-access-secret");
+  vi.stubEnv("JWT_REFRESH", "gis-issue-catalog-refresh-secret");
+  await User.collection.insertOne({ _id: actor, email: "fixture@example.invalid", accountConfirm: true, authVersion: 0, role: "user" });
+  actorAccessToken = (await createAuthenticatedSession({ userId: actor, role: "user", authVersion: 0 })).accessToken;
   await Issue.collection.insertMany(Object.entries(ids).map(([key, id]) => ({
     _id: id,
     name: `Synthetic ${key}`,

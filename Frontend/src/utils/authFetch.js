@@ -118,8 +118,10 @@ export async function authFetch(
 
   const isExpired = code === "TOKEN_EXPIRED" || message.includes("expired");
   const isNoToken = code === "NO_TOKEN" || message.includes("does not exist");
+  const isInvalidSession =
+    code === "AUTH_SESSION_INVALID" || code === "AUTH_SESSION_REVOKED";
 
-  if (!isExpired && !(isNoToken && !getAccessToken())) {
+  if (!isExpired && !isInvalidSession && !(isNoToken && !getAccessToken())) {
     return res;
   }
 

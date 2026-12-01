@@ -6,6 +6,7 @@ import {
   loginUser,
   signupUser,
   logout,
+  logoutAll,
   deleteAccount,
   updatePassword,
   accountConfirm,
@@ -30,7 +31,7 @@ import { requireRefreshToken } from "../middlewares/requireRefreshToken.js";
 import { requireAdmin } from "../middlewares/requireAdmin.js";
 import { requireGisAccessCookie } from "../middlewares/requireGisAccessCookie.js";
 import { requireGisServiceToken } from "../middlewares/requireGisServiceToken.js";
-import { getGisIssueAlternatives, listGisIssues, verifyGisReader } from "../controllers/gisSession.controller.js";
+import { getGisIssueAlternatives, listGisIssues, verifyGisReader, verifyGisSession } from "../controllers/gisSession.controller.js";
 import { sendSuccess } from "../utils/common/responses.js";
 
 import issueDraftRouter from "./issueDraft.route.js";
@@ -43,12 +44,14 @@ router.post("/signup", signupValidationRules, asyncHandler(signupUser));
 router.post("/login", loginValidationRules, asyncHandler(loginUser));
 
 router.post("/logout", asyncHandler(logout));
+router.post("/logout-all", requireToken, asyncHandler(logoutAll));
 
 router.get("/me", requireToken, asyncHandler(infoUser));
 router.use("/gis/drafts", issueDraftRouter);
 router.get("/gis/me", requireGisAccessCookie, asyncHandler(infoUser));
 router.post("/gis/handoff", requireGisAccessCookie, checkGisHandoff);
 router.get("/gis/users/:userId", requireGisServiceToken, asyncHandler(verifyGisReader));
+router.get("/gis/sessions/:sessionId", requireGisServiceToken, asyncHandler(verifyGisSession));
 router.get("/gis/issues", requireGisAccessCookie, asyncHandler(listGisIssues));
 router.get("/gis/issues/:issueId/alternatives", requireGisServiceToken, asyncHandler(getGisIssueAlternatives));
 router.delete("/me", requireToken, asyncHandler(deleteAccount));

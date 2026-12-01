@@ -1,4 +1,5 @@
 import { User } from "../../../models/Users.js";
+import { revokeUserAuthSessions } from "../../../services/authSession.service.js";
 
 import {
   createBadRequestError,
@@ -54,6 +55,7 @@ export const updateAdminUser = async ({
       field: "id",
     });
   }
+  const accountWasConfirmed = user.accountConfirm === true;
 
   if (name !== undefined) {
     const cleanName = requireStringForUpdateOrThrow({
@@ -141,6 +143,7 @@ export const updateAdminUser = async ({
     user.accountConfirm = accountConfirm;
   }
 
+  let credentialsChanged = false;
   if (password !== undefined) {
     const cleanPassword = requireStringForUpdateOrThrow({
       value: password,
@@ -157,10 +160,19 @@ export const updateAdminUser = async ({
 
       user.password = cleanPassword;
       user.markModified("password");
+      credentialsChanged = true;
     }
   }
 
+  if (accountWasConfirmed && typeof accountConfirm === "boolean" && accountConfirm === false) {
+    credentialsChanged = true;
+  }
+  if (credentialsChanged) user.authVersion = Number(user.authVersion ?? 0) + 1;
+
   await user.save({ session });
+  if (credentialsChanged) {
+    await revokeUserAuthSessions({ userId: user._id, reason: "admin_account_update", session });
+  }
 
   return {
     message: `User ${user.email} updated successfully`,

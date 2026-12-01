@@ -87,6 +87,39 @@ describe("authFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("attempts a one-time migration refresh when a legacy stateless access token is rejected", async () => {
+    setAccessToken("legacy-token");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            message: "Authentication session is invalid.",
+            error: { code: "AUTH_SESSION_INVALID" },
+          }),
+          { status: 401 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            message: "Refresh token is no longer valid.",
+            error: { code: "REFRESH_TOKEN_INVALID" },
+          }),
+          { status: 401 }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await authFetch("http://localhost:4010/issues/active");
+    expect(response.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe("http://localhost:4010/auth/refresh");
+    expect(getAccessToken()).toBeNull();
+  });
+
   it("deduplicates concurrent refresh attempts", async () => {
     setAccessToken("expired-token");
     const fetchMock = vi

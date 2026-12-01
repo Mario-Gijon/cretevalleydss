@@ -12,20 +12,25 @@ vi.mock("jsonwebtoken", () => ({
 }));
 
 vi.mock("../../services/token.service.js", () => ({
-  generateToken: (uid, role = "user") => ({
-    token: `token-${String(uid)}`,
+  ACCESS_TOKEN_EXPIRES_IN_SECONDS: 900,
+  REFRESH_TOKEN_EXPIRES_IN_SECONDS: 60 * 60 * 24 * 30,
+  REFRESH_TOKEN_COOKIE_NAME: "refreshToken",
+  GIS_ACCESS_COOKIE_NAME: "dssAccessToken",
+  generateToken: (uid, role = "user", session = {}) => ({
+    token: `token-${String(uid)}-${session.sessionId}`,
     expiresIn: 900,
   }),
-  generateRefreshToken: (_uid, res) => {
-    res.cookie("refreshToken", "test-refresh-token", {
+  generateRefreshToken: ({ sessionId, generation }) => `refresh-${sessionId}-${generation}`,
+  setRefreshTokenCookie: (res, token) => {
+    res.cookie("refreshToken", token, {
       httpOnly: true,
       sameSite: "strict",
     });
-    return { expiresIn: 60 * 60 * 24 * 30 };
   },
   setGisAccessCookie: (res, token, expiresIn) => res.cookie("dssAccessToken", token, {
     httpOnly: true, secure: false, sameSite: "lax", path: "/", maxAge: expiresIn * 1000,
   }),
+  clearRefreshTokenCookie: vi.fn(),
   clearGisAccessCookie: vi.fn(),
 }));
 
@@ -139,10 +144,9 @@ describe("auth account and session", () => {
       message: "Login successful",
       role: "user",
       isAdmin: false,
-      expiresIn: expect.any(Number),
+      authVersion: 0,
     });
     expect(String(result.userId)).toBeTruthy();
-    expect(result.token).toEqual(expect.any(String));
   });
 
   it("POST /api/auth/login accepts the password field and returns auth data", async () => {

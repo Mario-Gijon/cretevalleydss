@@ -32,6 +32,17 @@ const userSchema = new Schema({
     default: "user",
     index: true,
   },
+  // Incremented whenever credentials or account state invalidate prior sessions.
+  // Missing values on existing documents are treated as version 0.
+  authVersion: {
+    type: Number,
+    default: 0,
+    min: 0,
+  },
+  lastLoginAt: {
+    type: Date,
+    default: null,
+  },
   tokenConfirm: {
     type: String,
     default: null,

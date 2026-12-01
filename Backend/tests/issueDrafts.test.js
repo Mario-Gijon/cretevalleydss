@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { User } from "../models/Users.js";
+import { createAuthenticatedSession } from "../services/authSession.service.js";
 import { createIssueFromDraft } from "../modules/issueDrafts/finalize.js";
 import { activeDraft, changeDraft, getDraft, startDraft } from "../modules/issueDrafts/store.js";
 import { setupMongoDbTestHooks } from "./setup/database.js";
@@ -15,18 +15,33 @@ const alice = "a".repeat(24);
 const bob = "b".repeat(24);
 const path = "/api/auth/gis/drafts";
 const origin = "http://localhost:5177";
-vi.hoisted(() => { process.env.GIS_FRONTEND_URL = "http://localhost:5177"; });
+const sessionTokens = new Map();
+vi.hoisted(() => {
+  process.env.GIS_FRONTEND_URL = "http://localhost:5177";
+  process.env.JWT_SECRET = "issue-draft-session-test-secret";
+  process.env.JWT_REFRESH = "issue-draft-refresh-test-secret";
+});
 const { default: app } = await import("../app.js");
-const signAs = (uid) => jwt.sign({ uid, role: "user" }, process.env.JWT_SECRET);
+const signAs = (uid) => sessionTokens.get(uid);
 const bearer = (uid) => `Bearer ${signAs(uid)}`;
 const cookie = (uid) => `dssAccessToken=${signAs(uid)}`;
 
 beforeEach(async () => {
+  sessionTokens.clear();
   await User.collection.insertMany([alice, bob].map((id) => ({
     _id: new mongoose.Types.ObjectId(id),
     email: `${id}@example.invalid`,
     accountConfirm: true,
+    authVersion: 0,
   })));
+  for (const id of [alice, bob]) {
+    const issued = await createAuthenticatedSession({
+      userId: new mongoose.Types.ObjectId(id),
+      role: "user",
+      authVersion: 0,
+    });
+    sessionTokens.set(id, issued.accessToken);
+  }
 });
 
 describe("private Issue drafts", () => {

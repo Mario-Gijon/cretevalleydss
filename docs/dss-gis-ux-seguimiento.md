@@ -320,3 +320,29 @@ No se cerró sesión ni se cambió de identidad en la cuenta real del navegador.
 La prueba visual y la configuración inspeccionada corresponden al entorno local con ambas aplicaciones bajo el host `localhost`. Las cookies permanecen host-only porque no se configuró el atributo `Domain`; compartir puertos funciona, pero producción con DSS y GIS en hosts distintos necesitará publicar ambos bajo el mismo hostname o definir y revisar explícitamente un dominio de cookie común, estrechamente acotado. Los ejemplos de producción no fijan dominios GIS ni una política `Domain`, por lo que la integración entre hosts de producción queda sin verificar; no se amplió el alcance de las cookies sin conocer esos hosts.
 
 GIS `2b5cf33` queda publicado en `feat/gis-dss-integration`. El commit DSS de este seguimiento y pruebas se publica por separado. Se preservó `DrawingToolbar.tsx` sin añadirlo al commit; las configuraciones `.env` siguen ignoradas. No fusionar a `main` ni iniciar AUD.1B o 04C.
+
+## AUD.1A.1 — Gestión y revocación segura de sesiones DSS–GIS (implementación y validación)
+
+Cada login verificado crea en Mongo una familia persistente de sesión con identificador propio, versión de autenticación, generación del refresh, expiración por inactividad, y únicamente el SHA-256 del refresh vigente y el hash previo para resolver concurrencia. Hay índices de usuario/estado, hash único y TTL de expiración. Las sesiones de dispositivos distintos son independientes.
+
+La renovación compara y rota el hash mediante una actualización condicional atómica. Dos renovaciones con el token anterior durante una ventana de 30 segundos reciben el mismo refresh sucesor determinista; fuera de la ventana, reutilizar un refresh previo revoca la familia. La inactividad vence a los 30 días. Logout es idempotente y revoca la sesión identificada por las cookies firmadas antes de borrarlas; `POST /api/auth/logout-all` incrementa `authVersion` y revoca las familias del usuario en la misma transacción. Cambio de contraseña, eliminación/desactivación administrativa y borrado de cuenta también elevan la versión o revocan las sesiones en transacción.
+
+DSS valida el estado de sesión en sus middlewares, no solo la firma del access JWT. GIS requiere `sid` y `av` en el JWT compartido y consulta DSS mediante `GIS_SERVICE_TOKEN` en cada solicitud autenticada, sin caché; usa el rol vigente devuelto por DSS y rechaza una sesión revocada o una respuesta no verificable. Un fallo de comunicación falla cerrado como indisponibilidad, no como autenticación válida. El endpoint de sesión es de solo lectura y no almacena respuestas en caché. Los JWT sin identificador de sesión emitidos antes de este cambio requieren volver a iniciar sesión: no tienen una sesión persistida revocable que se pueda asociar con seguridad.
+
+La rotación mantiene las cookies HttpOnly, SameSite y Secure según entorno, así como CORS/Origin existentes. El login vuelve a comprobar usuario activo y confirmado dentro de la transacción que registra la sesión. No se guardan tokens en claro ni se escriben en logs.
+
+### Validación
+
+| Comprobación | Resultado |
+| --- | --- |
+| DSS `Backend`: suite completa `npm test -- --run` | 112 archivos aprobados, 1 omitido; 1.115 pruebas aprobadas, 1 omitida (183 s). |
+| DSS `Backend`: sesiones y fuentes GIS históricas | 2 archivos, 16 pruebas aprobadas; incluye login, hashes, rotación, doble refresh simultáneo, detección de reutilización, logout/repetición, password, revocación global, múltiples sesiones, usuarios legacy y endpoint GIS. |
+| DSS `Frontend`: suite completa | 151 archivos y 1.064 pruebas aprobadas (705 s). |
+| DSS frontend build | Aprobado en salida temporal `/tmp/cretevalley-dss-aud-1a-1-build`. El `dist` local contiene un artefacto `nobody:nobody` que impide que Vite vacíe el directorio por defecto; no se cambiaron sus permisos ni se borró. Se mantiene el aviso de chunks mayores de 500 kB. |
+| GIS `Backend/tests/test_shared_auth.py` en contenedor efímero | 12 pruebas aprobadas. Incluye rechazo inmediato tras revocación y validación de sesión DSS vigente. |
+| GIS `Frontend/scripts/test-shared-session.mjs` | Aprobada: renovación, invalidación compartida y manejo del estado de autenticación entre DSS y GIS. |
+| GIS frontend `npm run build` | Aprobado, incluye `tsc --noEmit`; se mantiene el aviso existente de chunks cartográficos mayores de 500 kB. |
+| Revisión de configuración y API entre servicios | GIS consulta `GET /api/auth/gis/sessions/:sessionId?userId=…&authVersion=…` con servicio autenticado; llamadas con IDs ficticios reciben rechazo esperado. Compose incluye `DSS_AUTH_SESSION_URL`. |
+| Navegador integrado | DSS abrió el dashboard. GIS cargó el selector de espacios autenticado desde la pestaña directa, sin regresar en bucle a DSS. No se ingresaron credenciales, no se cerró la sesión real y no se editaron Issues, publicaciones ni datos; el logout y la recuperación se verifican con usuarios/DB temporales en pruebas. |
+
+El directorio `Frontend/src/components/DrawingToolbar.tsx` de GIS ya tenía un cambio local ajeno y permanece fuera del commit. No se modificaron bases de datos ni volúmenes de usuario. Ambos servicios quedaron levantados. Las suites completas de DSS y las pruebas focalizadas de integración GIS, junto con los builds, han terminado correctamente. Pendiente para cierre: revisión final de diffs/secretos, commits y verificación de SHA remotos. Mantener el trabajo en `feat/gis-dss-integration`; no fusionar a `main` ni comenzar AUD.1B o 04C.

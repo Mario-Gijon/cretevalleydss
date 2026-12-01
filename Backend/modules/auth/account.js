@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { Issue } from "../../models/Issues.js";
 import { Participation } from "../../models/Participations.js";
 import { User } from "../../models/Users.js";
+import { revokeUserAuthSessions } from "../../services/authSession.service.js";
 import {
   createBadRequestError,
   createConflictError,
@@ -253,9 +254,11 @@ export const deleteAuthenticatedUserAccount = async ({
   user.tokenConfirm = null;
   user.emailTokenConfirm = null;
   user.accountConfirm = false;
+  user.authVersion = Number(user.authVersion ?? 0) + 1;
   user.markModified("password");
 
   await user.save({ session });
+  await revokeUserAuthSessions({ userId: user._id, reason: "account_deleted", session });
 
   await purgeDeletedUserIfUnreferenced({
     userId: user._id,

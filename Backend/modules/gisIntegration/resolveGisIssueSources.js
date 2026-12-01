@@ -112,9 +112,11 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
         const candidatePublication = publications.get(publicationId);
         const candidateAlternative = candidatePublication?.comparison.alternatives
           .find((item) => item?.geometry_id === alternative.gisSource.geometryId) ?? null;
+        const candidateGeometryRevision = candidateAlternative?.geometry_revision ?? null;
+        const candidateGeometryFingerprint = candidateAlternative?.geometry_fingerprint ?? null;
         if (!candidateAlternative || !expectedSnapshot
-          || candidateAlternative.geometry_revision !== expectedSnapshot.geometryRevision
-          || candidateAlternative.geometry_fingerprint !== expectedSnapshot.geometryFingerprint) continue;
+          || candidateGeometryRevision !== expectedSnapshot.geometryRevision
+          || candidateGeometryFingerprint !== expectedSnapshot.geometryFingerprint) continue;
         const candidateCell = getCriterionCell(candidateAlternative, sourceCriterion.id);
         const provenance = candidateCell?.provenance;
         if (provenance && ((provenance.geometry_revision != null

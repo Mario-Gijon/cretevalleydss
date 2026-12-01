@@ -1,4 +1,5 @@
 import { User } from "../../models/Users.js";
+import { revokeUserAuthSessions } from "../../services/authSession.service.js";
 import {
   createBadRequestError,
   createNotFoundError,
@@ -126,9 +127,11 @@ export const updateAuthenticatedUserPassword = async ({
   }
 
   user.password = cleanPassword;
+  user.authVersion = Number(user.authVersion ?? 0) + 1;
   user.markModified("password");
 
   await user.save({ session });
+  await revokeUserAuthSessions({ userId: user._id, reason: "password_changed", session });
 
   return {
     message: "Password updated successfully",

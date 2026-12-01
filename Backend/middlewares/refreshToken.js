@@ -1,42 +1,37 @@
-import { User } from "../models/Users.js";
-import { generateToken, setGisAccessCookie } from "../services/token.service.js";
+import { rotateRefreshSession } from "../services/authSession.service.js";
+import {
+  clearGisAccessCookie,
+  clearRefreshTokenCookie,
+  setGisAccessCookie,
+  setRefreshTokenCookie,
+} from "../services/token.service.js";
 import {
   createInternalError,
-  createUnauthorizedError,
 } from "../utils/common/errors.js";
 import { sendSuccess } from "../utils/common/responses.js";
 
 export const refreshToken = async (req, res, next) => {
   try {
-    const user = await User.findOne({
-      _id: req.uid,
-      isDeleted: { $ne: true },
-    })
-      .select("role")
-      .lean();
+    const result = await rotateRefreshSession({
+      claims: req.refreshClaims,
+      presentedToken: req.refreshToken,
+    });
+    setRefreshTokenCookie(res, result.refreshToken, result.refreshExpiresAt);
+    setGisAccessCookie(res, result.accessToken, result.accessExpiresIn);
 
-    if (!user) {
-      return next(createUnauthorizedError("User not found."));
-    }
-
-    const role = user.role ?? "user";
-    const { token, expiresIn } = generateToken(req.uid, role);
-    setGisAccessCookie(res, token, expiresIn);
-
-    return sendSuccess(
-      res,
-      "Access token refreshed successfully.",
-      {
-        token,
-        expiresIn,
-      }
-    );
+    return sendSuccess(res, "Access token refreshed successfully.", {
+      token: result.accessToken,
+      expiresIn: result.accessExpiresIn,
+    });
   } catch (error) {
-    return next(
-      createInternalError("Refresh token failed.", {
-        expose: false,
-        cause: error,
-      })
-    );
+    if (error?.statusCode === 401) {
+      clearRefreshTokenCookie(res);
+      clearGisAccessCookie(res);
+      return next(error);
+    }
+    return next(createInternalError("Refresh token failed.", {
+      expose: false,
+      cause: error,
+    }));
   }
 };

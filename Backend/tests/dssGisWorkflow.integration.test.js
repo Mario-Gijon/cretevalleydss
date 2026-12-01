@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import jwt from "jsonwebtoken";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import app from "../app.js";
@@ -7,6 +6,7 @@ import { Issue } from "../models/Issues.js";
 import { Notification } from "../models/Notifications.js";
 import { Participation } from "../models/Participations.js";
 import { setupMongoDbTestHooks } from "./setup/database.js";
+import { createAuthenticatedSession } from "../services/authSession.service.js";
 import { buildCreateIssueInfo, createConfirmedUser, createExpressionDomainFixture, createIssueModel } from "./setup/fixtures.js";
 
 const gisBase = process.env.UX12_DISPOSABLE_GIS_URL;
@@ -14,9 +14,10 @@ const dssPort = Number(process.env.UX12_DISPOSABLE_DSS_PORT);
 const enabled = Boolean(gisBase && dssPort);
 const drafts = "/api/auth/gis/drafts";
 const origin = process.env.GIS_FRONTEND_URL;
+const sessionTokens = new Map();
 
 function accessToken(user) {
-  return jwt.sign({ uid: String(user._id), role: "user" }, process.env.JWT_SECRET, { expiresIn: "15m" });
+  return sessionTokens.get(String(user._id));
 }
 
 async function gis(user, path, { method = "GET", data, headers = {} } = {}) {
@@ -64,6 +65,15 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     const owner = await createConfirmedUser();
     const expert = await createConfirmedUser();
     const stranger = await createConfirmedUser();
+    sessionTokens.clear();
+    for (const user of [owner, expert, stranger]) {
+      const session = await createAuthenticatedSession({
+        userId: user._id,
+        role: user.role ?? "user",
+        authVersion: Number(user.authVersion ?? 0),
+      });
+      sessionTokens.set(String(user._id), session.accessToken);
+    }
     const model = await createIssueModel({ apiModelKey: "topsis" });
     const domain = await createExpressionDomainFixture({ userId: owner._id });
     const dss = (method, path, actor = owner) => request(listener)[method](path).set("Authorization", `Bearer ${accessToken(actor)}`);

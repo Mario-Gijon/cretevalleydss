@@ -41,6 +41,7 @@ vi.mock("../../services/email.service.js", () => ({
 }));
 
 import app from "../../app.js";
+import { createAuthenticatedSession } from "../../services/authSession.service.js";
 import { User } from "../../models/Users.js";
 import { deleteAuthenticatedUserAccount } from "../../modules/auth/account.js";
 import {
@@ -57,6 +58,20 @@ setupMongoDbTestHooks();
 const getAuthHeader = () => ({
   Authorization: "Bearer mocked-access-token",
 });
+
+const authenticateUser = async (user) => {
+  const issued = await createAuthenticatedSession({
+    userId: user._id,
+    role: user.role ?? "user",
+    authVersion: Number(user.authVersion ?? 0),
+  });
+  authState.currentPayload = {
+    uid: String(user._id),
+    role: user.role ?? "user",
+    sid: issued.sessionId,
+    av: Number(user.authVersion ?? 0),
+  };
+};
 
 describe("auth profile module", () => {
   beforeEach(() => {
@@ -315,10 +330,7 @@ describe("auth profile API contracts", () => {
       email: "api-user@example.com",
     });
 
-    authState.currentPayload = {
-      uid: String(user._id),
-      role: "user",
-    };
+    await authenticateUser(user);
 
     const response = await request(app)
       .get("/api/auth/me")
@@ -345,10 +357,7 @@ describe("auth profile API contracts", () => {
       name: "Old Name",
     });
 
-    authState.currentPayload = {
-      uid: String(user._id),
-      role: "user",
-    };
+    await authenticateUser(user);
 
     const response = await request(app)
       .patch("/api/auth/me/name")
@@ -371,10 +380,7 @@ describe("auth profile API contracts", () => {
       university: "Old University",
     });
 
-    authState.currentPayload = {
-      uid: String(user._id),
-      role: "user",
-    };
+    await authenticateUser(user);
 
     const response = await request(app)
       .patch("/api/auth/me/university")
@@ -397,10 +403,7 @@ describe("auth profile API contracts", () => {
       password: "Abc123",
     });
 
-    authState.currentPayload = {
-      uid: String(user._id),
-      role: "user",
-    };
+    await authenticateUser(user);
 
     const response = await request(app)
       .put("/api/auth/me/password")
@@ -426,10 +429,7 @@ describe("auth profile API contracts", () => {
       email: "old@example.com",
     });
 
-    authState.currentPayload = {
-      uid: String(user._id),
-      role: "user",
-    };
+    await authenticateUser(user);
 
     const response = await request(app)
       .patch("/api/auth/me/email")

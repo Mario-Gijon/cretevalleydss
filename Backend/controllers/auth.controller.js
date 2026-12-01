@@ -1,9 +1,11 @@
+import jwt from "jsonwebtoken";
 import {
   confirmAuthenticatedEmailChange as confirmAuthenticatedEmailChangeUseCase,
   confirmSignupAccount,
   deleteAuthenticatedAccount,
   getAuthenticatedUserProfilePayload,
   loginUser as loginUserUseCase,
+  revokeAllAuthenticatedSessions,
   requestAuthenticatedEmailChange,
   signupAccount,
   updateAuthenticatedName,
@@ -11,7 +13,14 @@ import {
   updateAuthenticatedUniversity,
 } from "../modules/auth/index.js";
 import { sendSuccess } from "../utils/common/responses.js";
-import { clearGisAccessCookie, generateRefreshToken, setGisAccessCookie } from "../services/token.service.js";
+import {
+  clearGisAccessCookie,
+  clearRefreshTokenCookie,
+  REFRESH_TOKEN_COOKIE_NAME,
+  setGisAccessCookie,
+  setRefreshTokenCookie,
+} from "../services/token.service.js";
+import { createAuthenticatedSession, revokeAuthSession } from "../services/authSession.service.js";
 
 const STATUS_COOKIE_OPTIONS = {
   secure: false,
@@ -33,16 +42,21 @@ export const loginUser = async (req, res) => {
     password: req.body?.password,
   });
 
-  generateRefreshToken(result.userId, res);
-  setGisAccessCookie(res, result.token, result.expiresIn);
+  const issued = await createAuthenticatedSession({
+    userId: result.userId,
+    role: result.role,
+    authVersion: result.authVersion,
+  });
+  setRefreshTokenCookie(res, issued.refreshToken, issued.refreshExpiresAt);
+  setGisAccessCookie(res, issued.accessToken, issued.accessExpiresIn);
 
   return sendSuccess(
     res,
     result.message,
     {
       userId: result.userId,
-      token: result.token,
-      expiresIn: result.expiresIn,
+      token: issued.accessToken,
+      expiresIn: issued.accessExpiresIn,
       role: result.role,
       isAdmin: result.isAdmin,
     },
@@ -50,11 +64,38 @@ export const loginUser = async (req, res) => {
   );
 };
 
-export const logout = (req, res) => {
-  res.clearCookie("refreshToken", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/" });
+const verifiedSessionClaims = (token, secret) => {
+  if (!token || !secret) return null;
+  try {
+    const claims = jwt.verify(token, secret);
+    return claims?.uid && claims?.sid ? claims : null;
+  } catch {
+    return null;
+  }
+};
+
+export const logout = async (req, res) => {
+  const claimsList = [
+    verifiedSessionClaims(req.cookies?.dssAccessToken, process.env.JWT_SECRET),
+    verifiedSessionClaims(req.cookies?.[REFRESH_TOKEN_COOKIE_NAME], process.env.JWT_REFRESH),
+  ].filter(Boolean);
+  const uniqueSessions = new Map(
+    claimsList.map((claims) => [`${claims.uid}:${claims.sid}`, claims])
+  );
+  for (const claims of uniqueSessions.values()) {
+    await revokeAuthSession({ userId: claims.uid, sessionId: claims.sid, reason: "logout" });
+  }
+  clearRefreshTokenCookie(res);
   clearGisAccessCookie(res);
 
   return sendSuccess(res, "Logged out successfully", null, 200);
+};
+
+export const logoutAll = async (req, res) => {
+  await revokeAllAuthenticatedSessions({ userId: req.uid });
+  clearRefreshTokenCookie(res);
+  clearGisAccessCookie(res);
+  return sendSuccess(res, "All sessions revoked successfully", null, 200);
 };
 
 export const updatePassword = async (req, res) => {

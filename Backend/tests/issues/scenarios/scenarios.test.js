@@ -16,6 +16,17 @@ vi.mock("jsonwebtoken", () => ({
   },
 }));
 
+vi.mock("../../../middlewares/requireToken.js", () => ({
+  requireToken: (req, res, next) => {
+    if (!req.headers.authorization || !authState.currentPayload.uid) {
+      return res.status(401).json({ success: false, message: "Token does not exist.", data: null, error: { code: "NO_TOKEN", field: null, details: null } });
+    }
+    req.uid = authState.currentPayload.uid;
+    req.role = authState.currentPayload.role ?? "user";
+    return next();
+  },
+}));
+
 vi.mock("../../../services/email.service.js", () => ({
   sendVerificationEmail: vi.fn(),
   sendEmailChangeConfirmation: vi.fn(),

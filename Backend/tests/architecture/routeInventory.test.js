@@ -47,6 +47,7 @@ describe("public API route inventory", () => {
         "GET /api/auth/gis/issues",
         "GET /api/auth/gis/issues/:issueId/alternatives",
         "GET /api/auth/gis/me",
+        "GET /api/auth/gis/sessions/:sessionId",
         "GET /api/auth/gis/users/:userId",
         "GET /api/auth/me",
         "GET /api/auth/refresh",
@@ -56,6 +57,7 @@ describe("public API route inventory", () => {
         "POST /api/auth/gis/handoff",
         "POST /api/auth/login",
         "POST /api/auth/logout",
+        "POST /api/auth/logout-all",
         "POST /api/auth/signup",
         "PUT /api/auth/me/password",
       ].sort()

@@ -37,6 +37,8 @@ vi.mock("../../services/email.service.js", () => ({
 }));
 
 import app from "../../app.js";
+import { createAuthenticatedSession } from "../../services/authSession.service.js";
+import { createConfirmedUser } from "../setup/fixtures.js";
 import { User } from "../../models/Users.js";
 import { createConfirmedUser } from "../setup/fixtures.js";
 import { setupMongoDbTestHooks } from "../setup/database.js";
@@ -61,10 +63,18 @@ const expectStatusCookie = ({ cookie, name, value }) => {
 };
 
 describe("auth transport contracts", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    const user = await createConfirmedUser();
+    const issued = await createAuthenticatedSession({
+      userId: user._id,
+      role: user.role,
+      authVersion: 0,
+    });
     authState.payload = {
-      uid: "000000000000000000000001",
-      role: "user",
+      uid: String(user._id),
+      role: user.role,
+      sid: issued.sessionId,
+      av: 0,
     };
   });
 
@@ -103,9 +113,17 @@ describe("auth transport contracts", () => {
   });
 
   it("GET /api/auth/admin/check preserves the admin success envelope", async () => {
+    const admin = await createConfirmedUser({ role: "admin" });
+    const issued = await createAuthenticatedSession({
+      userId: admin._id,
+      role: admin.role,
+      authVersion: 0,
+    });
     authState.payload = {
-      uid: "000000000000000000000001",
+      uid: String(admin._id),
       role: "admin",
+      sid: issued.sessionId,
+      av: 0,
     };
 
     const response = await request(app)

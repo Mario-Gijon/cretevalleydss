@@ -1,0 +1,242 @@
+import { createHash } from "node:crypto";
+import jwt from "jsonwebtoken";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import app from "../../app.js";
+import { AuthSession } from "../../models/AuthSessions.js";
+import { User } from "../../models/Users.js";
+import { createConfirmedUser } from "../setup/fixtures.js";
+import { setupMongoDbTestHooks } from "../setup/database.js";
+
+setupMongoDbTestHooks();
+
+const ACCESS_SECRET = "auth-session-test-access-secret";
+const REFRESH_SECRET = "auth-session-test-refresh-secret";
+const GIS_SERVICE_TOKEN = "gis-session-test-service-token-123456";
+const password = "Abc123";
+const previousEnvironment = {};
+
+beforeAll(() => {
+  for (const key of ["JWT_SECRET", "JWT_REFRESH", "GIS_SERVICE_TOKEN"]) {
+    previousEnvironment[key] = process.env[key];
+  }
+  process.env.JWT_SECRET = ACCESS_SECRET;
+  process.env.JWT_REFRESH = REFRESH_SECRET;
+  process.env.GIS_SERVICE_TOKEN = GIS_SERVICE_TOKEN;
+});
+
+afterAll(() => {
+  for (const key of Object.keys(previousEnvironment)) {
+    if (previousEnvironment[key] === undefined) delete process.env[key];
+    else process.env[key] = previousEnvironment[key];
+  }
+});
+
+const cookiePair = (response, name) => {
+  const cookie = (response.headers["set-cookie"] || []).find((item) => item.startsWith(`${name}=`));
+  return cookie?.split(";", 1)[0] ?? null;
+};
+
+const refreshValue = (response) => cookiePair(response, "refreshToken")?.slice("refreshToken=".length);
+
+const login = async (user) =>
+  request(app).post("/api/auth/login").send({ email: user.email, password }).expect(200);
+
+const refresh = (token) =>
+  request(app).get("/api/auth/refresh").set("Cookie", `refreshToken=${token}`);
+
+const tokenDigest = (token) => createHash("sha256").update(token).digest("hex");
+
+describe("persistent DSS–GIS authentication sessions", () => {
+  it("creates one session per login and stores only the refresh token hash", async () => {
+    const user = await createConfirmedUser();
+    const response = await login(user);
+    const access = jwt.verify(response.body.data.token, ACCESS_SECRET);
+    const refreshToken = refreshValue(response);
+    const claims = jwt.verify(refreshToken, REFRESH_SECRET);
+    const session = await AuthSession.findById(claims.sid).select("+refreshTokenHash");
+
+    expect(access).toMatchObject({ uid: String(user._id), sid: claims.sid, av: 0 });
+    expect(session).toMatchObject({
+      userId: user._id,
+      status: "active",
+      generation: 0,
+      refreshTokenHash: tokenDigest(refreshToken),
+    });
+    expect(session.refreshTokenHash).not.toBe(refreshToken);
+    expect(response.headers["set-cookie"].find((item) => item.startsWith("refreshToken="))).toContain("HttpOnly");
+    expect(response.headers["set-cookie"].find((item) => item.startsWith("refreshToken="))).toContain("SameSite=Strict");
+    expect(response.headers["set-cookie"].find((item) => item.startsWith("dssAccessToken="))).toContain("SameSite=Lax");
+  });
+
+  it("allows existing confirmed accounts without a persisted authVersion to create their first session", async () => {
+    const user = await createConfirmedUser();
+    await User.updateOne({ _id: user._id }, { $unset: { authVersion: 1 } });
+    const response = await login(user);
+    const claims = jwt.verify(refreshValue(response), REFRESH_SECRET);
+    const session = await AuthSession.findById(claims.sid);
+
+    expect(session.status).toBe("active");
+    expect(session.authVersion).toBe(0);
+    expect(await request(app).get("/api/auth/me")
+      .set("Authorization", `Bearer ${response.body.data.token}`).then((result) => result.status)).toBe(200);
+  });
+
+  it("rotates refresh tokens atomically and coalesces simultaneous DSS and GIS renewals", async () => {
+    const user = await createConfirmedUser();
+    const initialLogin = await login(user);
+    const initialRefresh = refreshValue(initialLogin);
+    const responses = await Promise.all([refresh(initialRefresh), refresh(initialRefresh)]);
+    responses.forEach((response) => expect(response.status).toBe(200));
+    const successors = responses.map(refreshValue);
+    expect(successors[0]).toBeTruthy();
+    expect(successors[0]).toBe(successors[1]);
+    expect(successors[0]).not.toBe(initialRefresh);
+
+    const claims = jwt.verify(initialRefresh, REFRESH_SECRET);
+    const session = await AuthSession.findById(claims.sid).select("+refreshTokenHash +previousRefreshTokenHash");
+    expect(session.generation).toBe(1);
+    expect(session.refreshTokenHash).toBe(tokenDigest(successors[0]));
+    expect(session.previousRefreshTokenHash).toBe(tokenDigest(initialRefresh));
+    expect(await refresh(initialRefresh).then((response) => response.status)).toBe(200);
+  });
+
+  it("revokes the complete session family when an old refresh token is reused outside the race window", async () => {
+    const user = await createConfirmedUser();
+    const initialLogin = await login(user);
+    const oldAccessToken = initialLogin.body.data.token;
+    const oldRefreshToken = refreshValue(initialLogin);
+    const currentRefresh = await refresh(oldRefreshToken).expect(200).then(refreshValue);
+    const claims = jwt.verify(oldRefreshToken, REFRESH_SECRET);
+    await AuthSession.updateOne({ _id: claims.sid }, { $set: { lastRotatedAt: new Date(Date.now() - 31_000) } });
+
+    await refresh(oldRefreshToken).expect(401);
+    expect((await AuthSession.findById(claims.sid)).status).toBe("revoked");
+    await request(app).get("/api/auth/me").set("Authorization", `Bearer ${oldAccessToken}`).expect(401);
+    await refresh(currentRefresh).expect(401);
+  });
+
+  it("revokes on logout, accepts repeated logout, and invalidates a copied access token", async () => {
+    const user = await createConfirmedUser();
+    const signedIn = await login(user);
+    const access = signedIn.body.data.token;
+    const refreshToken = refreshValue(signedIn);
+    const cookie = [
+      cookiePair(signedIn, "dssAccessToken"),
+      cookiePair(signedIn, "refreshToken"),
+    ].join("; ");
+    const claims = jwt.verify(refreshToken, REFRESH_SECRET);
+
+    await request(app).post("/api/auth/logout").set("Cookie", cookie).expect(200);
+    await request(app).post("/api/auth/logout").set("Cookie", cookie).expect(200);
+    expect((await AuthSession.findById(claims.sid)).status).toBe("revoked");
+    await request(app).get("/api/auth/me").set("Authorization", `Bearer ${access}`).expect(401);
+    await refresh(refreshToken).expect(401);
+  });
+
+  it("revokes all devices after a password change and requires the new password", async () => {
+    const user = await createConfirmedUser();
+    const first = await login(user);
+    const second = await login(user);
+    const firstClaims = jwt.verify(refreshValue(first), REFRESH_SECRET);
+    const secondClaims = jwt.verify(refreshValue(second), REFRESH_SECRET);
+
+    await request(app)
+      .put("/api/auth/me/password")
+      .set("Authorization", `Bearer ${first.body.data.token}`)
+      .send({ newPassword: "N3wPassword", repeatNewPassword: "N3wPassword" })
+      .expect(200);
+
+    expect((await AuthSession.findById(firstClaims.sid)).status).toBe("revoked");
+    expect((await AuthSession.findById(secondClaims.sid)).status).toBe("revoked");
+    await request(app).get("/api/auth/me").set("Authorization", `Bearer ${second.body.data.token}`).expect(401);
+    await request(app).post("/api/auth/login").send({ email: user.email, password: "N3wPassword" }).expect(200);
+    await request(app).post("/api/auth/login").send({ email: user.email, password }).expect(400);
+  });
+
+  it("supports global revocation while preserving independently revocable device sessions", async () => {
+    const user = await createConfirmedUser();
+    const first = await login(user);
+    const second = await login(user);
+    const firstClaims = jwt.verify(refreshValue(first), REFRESH_SECRET);
+    const secondClaims = jwt.verify(refreshValue(second), REFRESH_SECRET);
+
+    await request(app).post("/api/auth/logout-all")
+      .set("Authorization", `Bearer ${first.body.data.token}`).expect(200);
+    expect((await AuthSession.findById(firstClaims.sid)).status).toBe("revoked");
+    expect((await AuthSession.findById(secondClaims.sid)).status).toBe("revoked");
+    await request(app).get("/api/auth/me").set("Authorization", `Bearer ${second.body.data.token}`).expect(401);
+
+    const newSession = await request(app).post("/api/auth/login").send({ email: user.email, password }).expect(200);
+    const newClaims = jwt.verify(refreshValue(newSession), REFRESH_SECRET);
+    expect((await AuthSession.findById(newClaims.sid)).status).toBe("active");
+  });
+
+  it("logs out one device without revoking the user's other sessions", async () => {
+    const user = await createConfirmedUser();
+    const first = await login(user);
+    const second = await login(user);
+    const firstClaims = jwt.verify(refreshValue(first), REFRESH_SECRET);
+    const secondClaims = jwt.verify(refreshValue(second), REFRESH_SECRET);
+    const firstCookies = [
+      cookiePair(first, "dssAccessToken"),
+      cookiePair(first, "refreshToken"),
+    ].join("; ");
+
+    await request(app).post("/api/auth/logout").set("Cookie", firstCookies).expect(200);
+    expect((await AuthSession.findById(firstClaims.sid)).status).toBe("revoked");
+    expect((await AuthSession.findById(secondClaims.sid)).status).toBe("active");
+    await request(app).get("/api/auth/me").set("Authorization", `Bearer ${second.body.data.token}`).expect(200);
+    await request(app).get("/api/auth/me").set("Authorization", `Bearer ${first.body.data.token}`).expect(401);
+  });
+
+  it("rejects refresh for unconfirmed, deleted, expired, and legacy stateless sessions", async () => {
+    const user = await createConfirmedUser();
+    const signedIn = await login(user);
+    const refreshToken = refreshValue(signedIn);
+    const claims = jwt.verify(refreshToken, REFRESH_SECRET);
+    await User.updateOne({ _id: user._id }, { $set: { accountConfirm: false } });
+    await refresh(refreshToken).expect(401);
+    expect((await AuthSession.findById(claims.sid)).status).toBe("revoked");
+
+    const inactiveUser = await createConfirmedUser();
+    const inactiveLogin = await login(inactiveUser);
+    const inactiveToken = refreshValue(inactiveLogin);
+    const inactiveClaims = jwt.verify(inactiveToken, REFRESH_SECRET);
+    await User.updateOne({ _id: inactiveUser._id }, { $set: { isDeleted: true } });
+    await refresh(inactiveToken).expect(401);
+    expect((await AuthSession.findById(inactiveClaims.sid)).status).toBe("revoked");
+
+    const expiringUser = await createConfirmedUser();
+    const expiringLogin = await login(expiringUser);
+    const expiringToken = refreshValue(expiringLogin);
+    const expiringClaims = jwt.verify(expiringToken, REFRESH_SECRET);
+    await AuthSession.updateOne({ _id: expiringClaims.sid }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    await refresh(expiringToken).expect(401);
+
+    const legacy = jwt.sign({ uid: String(expiringUser._id) }, REFRESH_SECRET, { expiresIn: "1m" });
+    await refresh(legacy).expect(401);
+  });
+
+  it("verifies the exact live session through the internal GIS service endpoint", async () => {
+    const user = await createConfirmedUser();
+    const signedIn = await login(user);
+    const refreshToken = refreshValue(signedIn);
+    const claims = jwt.verify(refreshToken, REFRESH_SECRET);
+    const url = `/api/auth/gis/sessions/${claims.sid}?userId=${user._id}&authVersion=0`;
+    const headers = { "X-GIS-Service-Token": GIS_SERVICE_TOKEN };
+
+    await request(app).get(url).set(headers).expect(200).expect(({ body }) => {
+      expect(body.data).toMatchObject({
+        userId: String(user._id),
+        sessionId: claims.sid,
+        authVersion: 0,
+        role: "user",
+      });
+    });
+    await request(app).post("/api/auth/logout")
+      .set("Cookie", `${cookiePair(signedIn, "dssAccessToken")}; ${cookiePair(signedIn, "refreshToken")}`)
+      .expect(200);
+    await request(app).get(url).set(headers).expect(404);
+  });
+});

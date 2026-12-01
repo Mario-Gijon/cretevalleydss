@@ -3,6 +3,7 @@ import { Issue } from "../../../models/Issues.js";
 import { Notification } from "../../../models/Notifications.js";
 import { Participation } from "../../../models/Participations.js";
 import { User } from "../../../models/Users.js";
+import { revokeUserAuthSessions } from "../../../services/authSession.service.js";
 
 import {
   createBadRequestError,
@@ -35,7 +36,6 @@ export const deleteAdminUser = async ({
       field: "id",
     });
   }
-
   if (sameId(adminUserId, user._id)) {
     throw createBadRequestError(
       "You cannot delete your own account from this admin panel",
@@ -162,6 +162,8 @@ export const deleteAdminUser = async ({
     }),
     session
   );
+
+  await revokeUserAuthSessions({ userId: user._id, reason: "admin_account_deleted", session });
 
   await applyOptionalSession(
     User.deleteOne({

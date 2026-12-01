@@ -8,6 +8,40 @@ const draftContextId = "b9b09a8c-c64f-4ec4-b179-2e605c87dc30";
 const publicationId = "c7a39d4d-0f09-4e87-aac2-a67a1fd84625";
 const geometryId = "a27e810d-4fe5-4ad9-9348-9067f680f4f3";
 
+vi.mock("../middlewares/requireToken.js", async () => {
+  const { default: jwtModule } = await vi.importActual("jsonwebtoken");
+  return {
+    requireToken: (req, res, next) => {
+      try {
+        const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+        const claims = jwtModule.verify(token, "gis-integration-test-secret");
+        req.uid = claims.uid;
+        req.role = claims.role ?? "user";
+        return next();
+      } catch {
+        return res.status(401).json({ success: false, message: "Invalid token.", data: null });
+      }
+    },
+  };
+});
+
+vi.mock("../middlewares/requireGisAccessCookie.js", async () => {
+  const { default: jwtModule } = await vi.importActual("jsonwebtoken");
+  return {
+    requireGisAccessCookie: (req, res, next) => {
+      try {
+        const token = req.cookies?.dssAccessToken;
+        const claims = jwtModule.verify(token, "gis-integration-test-secret");
+        req.uid = claims.uid;
+        req.role = claims.role ?? "user";
+        return next();
+      } catch {
+        return res.status(401).json({ success: false, message: "DSS session is invalid.", data: null });
+      }
+    },
+  };
+});
+
 const publishedDocument = () => ({
   id: publicationId,
   created_at: "2026-11-29T10:00:00Z",

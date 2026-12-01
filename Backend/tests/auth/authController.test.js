@@ -12,6 +12,7 @@ vi.mock("../../modules/auth/index.js", () => ({
   deleteAuthenticatedAccount: vi.fn(),
   getAuthenticatedUserProfilePayload: vi.fn(),
   loginUser: vi.fn(),
+  revokeAllAuthenticatedSessions: vi.fn(),
   requestAuthenticatedEmailChange: vi.fn(),
   signupAccount: vi.fn(),
   updateAuthenticatedName: vi.fn(),
@@ -20,8 +21,15 @@ vi.mock("../../modules/auth/index.js", () => ({
 }));
 
 vi.mock("../../services/token.service.js", () => ({
+  ACCESS_TOKEN_EXPIRES_IN_SECONDS: 900,
+  REFRESH_TOKEN_EXPIRES_IN_SECONDS: 60 * 60 * 24 * 30,
+  REFRESH_TOKEN_COOKIE_NAME: "refreshToken",
+  GIS_ACCESS_COOKIE_NAME: "dssAccessToken",
   setGisAccessCookie: vi.fn(),
+  setRefreshTokenCookie: vi.fn(),
   clearGisAccessCookie: vi.fn(),
+  clearRefreshTokenCookie: vi.fn(),
+  generateToken: vi.fn(),
   generateRefreshToken: vi.fn(),
 }));
 

@@ -1775,7 +1775,7 @@
         ],
         "security": [],
         "summary": "Cierra la sesión actual",
-        "description": "Elimina la cookie de refresh token del usuario actual.",
+        "description": "Revoca la sesión identificada por las cookies firmadas de acceso o refresh y las elimina. Es idempotente.",
         "responses": {
           "200": {
             "description": "Sesión cerrada correctamente",
@@ -1806,6 +1806,28 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/auth/logout-all": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Revoca todas las sesiones del usuario",
+        "description": "Incrementa la versión de autenticación del usuario, revoca todas sus sesiones persistidas y elimina las cookies del navegador actual.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Todas las sesiones fueron revocadas."
+          },
+          "401": {
+            "description": "La sesión actual ya no está activa."
           }
         }
       }
@@ -2270,7 +2292,7 @@
         ],
         "security": [],
         "summary": "Renueva el access token",
-        "description": "Usa la cookie `refreshToken` para emitir un nuevo access token.\nEl middleware previo valida la cookie y añade `req.uid`.\n",
+        "description": "Usa la cookie `refreshToken` para rotar la familia de sesión y emitir un access token. Las renovaciones simultáneas de la generación anterior reciben el mismo sucesor durante 30 segundos; la reutilización posterior revoca la familia. Los tokens stateless anteriores requieren un nuevo login.\n",
         "responses": {
           "200": {
             "description": "Access token renovado correctamente",

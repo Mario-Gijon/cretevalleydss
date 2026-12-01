@@ -1,5 +1,4 @@
 import { User } from "../../models/Users.js";
-import { generateToken } from "../../services/token.service.js";
 import { createBadRequestError } from "../../utils/common/errors.js";
 
 
@@ -38,14 +37,12 @@ export const loginUser = async ({ email, password }) => {
   }
 
   const role = user.role ?? "user";
-  const { token, expiresIn } = generateToken(user._id, role);
 
   return {
     userId: user._id,
     message: "Login successful",
-    token,
-    expiresIn,
     role,
+    authVersion: Number(user.authVersion ?? 0),
     isAdmin: role === "admin",
   };
 };

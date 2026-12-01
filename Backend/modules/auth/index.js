@@ -3,6 +3,7 @@ export {
   confirmSignupAccount,
   deleteAuthenticatedAccount,
   requestAuthenticatedEmailChange,
+  revokeAllAuthenticatedSessions,
   signupAccount,
   updateAuthenticatedName,
   updateAuthenticatedPassword,
