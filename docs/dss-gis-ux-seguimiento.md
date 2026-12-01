@@ -8,8 +8,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | UX.3 | Publicado | Propiedad y proyecto obligatorio |
 | UX.4 | Publicado, validación integral pendiente | Borrador privado, compartido y versionado |
 | UX.5 | Publicado | Selector multiproyecto |
-| UX.6 | En curso | Compatibilidad y cobertura |
-| UX.7 | Pendiente | Transferencia bidireccional |
+| UX.6 | Publicado, validación visual pendiente | Compatibilidad y cobertura |
+| UX.7 | En curso | Transferencia bidireccional |
 | UX.8 | Pendiente | Espacio GIS del Issue |
 | UX.9 | Pendiente | Autorización de creador y expertos |
 | UX.10 | Pendiente | Gestor de proyectos e Issues |
@@ -81,3 +81,13 @@ GIS `441d500` verificado en remoto. El selector se abre desde el gestor obligato
 - El resumen de UX.5 permite reabrir el borrador en DSS. UX.6 añade el paso de criterios y UX.7 obtiene publicaciones y transfiere fuentes verificadas.
 
 Continuar por UX.6 desde el catálogo de criterios implementados y los análisis persistentes.
+
+## UX.6
+
+GIS `55836a4` verificado en remoto. El catálogo del backend publica el tipo de geometría admitido para cada criterio vigente. El diálogo añade el paso de criterios, agrupa hojas, distingue incompatibilidad y ausencia, y muestra recuentos y matriz en el resumen. El backend comprueba propietarios, geometrías, versión y catálogo antes de calcular con las mismas métricas y análisis de Comparaciones. El catálogo actual admite métricas de área y análisis zonales. Punto y línea se conservan como alternativas y no reciben métricas sin implementación. La transferencia y la adaptación al modelo DSS se completan en UX.7.
+
+- GIS backend: 70 pruebas aprobadas y 21 omitidas por requerir PostGIS desechable. Se verificaron dos proyectos, punto incompatible, superficie real en hectáreas, elevación ausente como valor nulo, recurso ajeno y versión cambiada.
+- Build GIS y suites de catálogo y comparaciones aprobados. Se reconstruyó solamente el backend GIS, conservando datos y volúmenes.
+- Para llegar a criterios en el navegador es necesario persistir una selección. La matriz sobre una cuenta de prueba aislada queda para UX.12. La validación no hizo escrituras de prueba contra el borrador de trabajo.
+
+Continuar por UX.7 con publicación inmutable, transferencia segura y conservación de manuales.
