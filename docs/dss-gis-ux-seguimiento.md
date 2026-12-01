@@ -272,10 +272,12 @@ El árbol GIS mantiene intacto y sin incluir el cambio local ajeno de `Frontend/
 
 ## Corrección de retorno GIS desde sesión DSS (1 dic 2026)
 
-Se reprodujo la causa del regreso a DSS en `PublicOnlyRoute`: al llegar a `/login?returnTo=<GIS>` con una sesión DSS ya reconocida, la guardia mandaba siempre a `/dashboard` y descartaba el destino GIS. La ruta ahora conserva el retorno únicamente cuando coincide con la URL GIS configurada y pasa la validación existente de host, protocolo y parámetros; los cambios de backend pendientes siguen enviando al usuario al flujo de aplicación de cambios.
+La primera corrección hizo que DSS preservara el `returnTo` GIS validado cuando ya había sesión, pero la reproducción con la sesión real mostró que eso no bastaba: DSS aceptaba el token compartido (200) y GIS lo rechazaba como inválido (401). Se compararon los JWT de ambos backends sin imprimirlos y se confirmó que `DSS_JWT_SECRET` de la configuración local ignorada de GIS no coincidía con `JWT_SECRET` de DSS. Se sincronizó el valor local y se recreó únicamente el backend GIS, sin dependencias ni volúmenes. La API GIS pasó a responder 200 y a confirmar la misma identidad que DSS.
 
-La lectura de logs también mostró un error DNS temporal `ENOTFOUND dss-backend` durante el arranque por separado de GIS y DSS. Tras iniciar ambos Compose, el nombre se resuelve en la red compartida y la API responde 200. No se modificaron datos ni volúmenes para esta corrección.
+La ruta DSS conserva ahora el destino GIS solo si coincide con la URL GIS configurada y pasa la validación existente de host, protocolo y parámetros; los cambios de backend pendientes siguen teniendo prioridad y conservan su propio flujo.
+
+La lectura de logs también mostró un error DNS temporal `ENOTFOUND dss-backend` durante el arranque separado de GIS y DSS. Con ambos Compose activos el alias se resuelve en la red compartida. La interfaz GIS se recargó en el navegador integrado y mostró el selector «Elegir espacio de trabajo» autenticado. Se eliminó después la página diagnóstica temporal. No se modificaron datos ni volúmenes para esta corrección.
 
 - DSS `tests/routing/appRouteDecisions.test.js` y `tests/features/auth/gisLoginReturn.test.js`: 27 pruebas aprobadas, incluida la precedencia de cambios de backend y el rechazo de retornos externos o duplicados.
 - `bun run build` en el frontend DSS: aprobado; persiste el aviso conocido de chunks mayores de 500 kB.
-- La verificación visual con el navegador integrado no estuvo disponible en esta ejecución; el proxy GIS→DSS resolvió el backend y respondió 401 sin cookie, comportamiento esperado para una solicitud anónima. No se afirma una navegación visual completa con la sesión del usuario.
+- Navegador integrado: después de sincronizar secretos, `/dss-auth/gis/me` y `/api/auth/me` devolvieron 200 y sus identidades coincidieron; GIS abrió el selector de espacios. El valor secreto permanece únicamente en los archivos `.env` ignorados y no se añadió al repositorio.
