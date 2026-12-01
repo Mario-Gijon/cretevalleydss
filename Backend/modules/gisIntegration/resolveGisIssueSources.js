@@ -30,7 +30,7 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
   }
 
   const publicationIds = [...new Set([
-    ...alternativeSources.map((item) => item.gisSource.publicationId),
+    ...alternativeSources.flatMap((item) => item.gisSource.publicationIds ?? [item.gisSource.publicationId]),
     ...criterionSources.flatMap((item) => item.gisSource.publicationIds ?? [item.gisSource.publicationId]),
   ])];
   if (publicationIds.some((id) => !GIS_PUBLICATION_UUID_RE.test(id))) {
@@ -97,10 +97,21 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
       return id;
     }));
     const values = input.normalizedAlternatives.map((alternative) => {
-      const alternativePublication = compatible.has(alternative.gisSource?.publicationId)
-        ? publications.get(alternative.gisSource.publicationId) : null;
-      const sourceAlternative = alternativePublication?.comparison.alternatives
-        .find((item) => item?.geometry_id === alternative.gisSource.geometryId) ?? null;
+      const alternativePublicationIds = alternative.gisSource?.publicationIds
+        ?? [alternative.gisSource?.publicationId].filter(Boolean);
+      let alternativePublication = null;
+      let sourceAlternative = null;
+      for (const publicationId of alternativePublicationIds) {
+        if (!compatible.has(publicationId)) continue;
+        const candidatePublication = publications.get(publicationId);
+        const candidateAlternative = candidatePublication?.comparison.alternatives
+          .find((item) => item?.geometry_id === alternative.gisSource.geometryId) ?? null;
+        if (candidateAlternative) {
+          alternativePublication = candidatePublication;
+          sourceAlternative = candidateAlternative;
+          break;
+        }
+      }
       const cell = sourceAlternative ? getCriterionCell(sourceAlternative, sourceCriterion.id) : null;
       const isAvailable = cell?.status === "available" && typeof cell.value === "number" && Number.isFinite(cell.value);
       return {

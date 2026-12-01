@@ -125,6 +125,36 @@ describe("createIssuePayload", () => {
     });
   });
 
+  it("retains every immutable GIS source reference for an appended alternative", () => {
+    const publicationIds = [
+      "a0000000-0000-0000-0000-000000000001",
+      "b0000000-0000-0000-0000-000000000002",
+    ];
+    const result = buildCreateIssueRequestPayload(buildPayloadInput({
+      allData: {
+        alternatives: [{
+          id: "gis-alternative",
+          name: "Parcel",
+          description: "",
+          gisSource: {
+            provider: "cretevalley-gis",
+            publicationId: publicationIds[0],
+            publicationIds,
+            geometryId: "c0000000-0000-0000-0000-000000000003",
+          },
+        }],
+      },
+    }));
+
+    expect(result.ok).toBe(true);
+    expect(result.payload.alternatives[0].gisSource).toEqual({
+      provider: "cretevalley-gis",
+      publicationId: publicationIds[0],
+      publicationIds,
+      geometryId: "c0000000-0000-0000-0000-000000000003",
+    });
+  });
+
   it("keeps supplied numberGlobal drafts raw and allows an optional omitted value", () => {
     const selectedModel = {
       ...basicCreateIssueModelFixture,

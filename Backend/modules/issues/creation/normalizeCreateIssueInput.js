@@ -76,12 +76,12 @@ const normalizeGisSourceOrThrow = ({ value, field, kind }) => {
   if (!validReferenceId) {
     throw createBadRequestError("GIS source reference is invalid", { field });
   }
-  const publicationIds = kind === "criterion" ? value.publicationIds : undefined;
+  const publicationIds = value.publicationIds;
   if (publicationIds !== undefined && (!Array.isArray(publicationIds) || publicationIds.length > 200
     || !publicationIds.includes(value.publicationId)
     || publicationIds.some((id) => typeof id !== "string" || !GIS_PUBLICATION_UUID_RE.test(id))
     || new Set(publicationIds).size !== publicationIds.length)) {
-    throw createBadRequestError("GIS criterion publication scope is invalid", { field });
+    throw createBadRequestError("GIS publication reference list is invalid", { field });
   }
   return {
     provider: "cretevalley-gis",

@@ -173,3 +173,22 @@ La entrega conserva los puertos DSS 5173/5000, GIS 5177/7200, QGIS 8085 y modelo
 - GIS documenta en `docs/manual-desarrollo.md` la base de prueba, el origen de la API temporal, los fixtures firmados y los requisitos de relieve. `Frontend/package.json` contiene los comandos de sesión, persistencia, criterios, comparaciones y terreno.
 
 El trabajo termina en UX.12. Para recuperar el estado, compara `HEAD` de ambos repositorios con `git ls-remote origin refs/heads/feat/gis-dss-integration` y vuelve a ejecutar solo la comprobación que corresponda sobre servicios desechables.
+
+## UX.12.1 — Revisión final de generación GIS–DSS
+
+Revisada la ruta append desde la publicación de GIS hasta la verificación de fuentes al crear el Issue. La alternativa conservaba solo el ID de su primera publicación, mientras que los criterios ampliaban su ámbito a publicaciones posteriores. Al añadir criterios a geometrías ya importadas, la verificación podía buscar la celda en una publicación distinta y marcarla `missing_source`. Ampliar el ámbito de un criterio existente también podía cambiar silenciosamente sus valores a los de un análisis publicado más tarde.
+
+- DSS conserva una lista ordenada de publicaciones inmutables por alternativa y criterio. Append añade referencias solo cuando una geometría nueva necesita cobertura para un criterio existente, o cuando un criterio nuevo necesita valores para alternativas conservadas. Al resolver cada celda, DSS busca primero la publicación previa que contiene la geometría y que pertenece al ámbito del criterio. Los valores antiguos quedan ligados a su snapshot; `replace` asocia las alternativas gestionadas a la publicación actual de forma explícita.
+- Las referencias de publicaciones pasan por la normalización y el payload final de Create Issue. Se conservan etiquetas, IDs y criterios manuales; un criterio GIS manual con el mismo ID se reutiliza sin generar un duplicado. Se limita cada lista de referencias a 200 para respetar el contrato de entrada existente.
+- Cuando el modelo seleccionado es multicriterio, usa ponderación de criterios y no es TOPSIS, los criterios GIS se agrupan por la categoría publicada en nodos padres con criterios hoja. TOPSIS y modelos que no usan ponderación conservan criterios planos. Se mantiene la forma de árbol que ya procesa DSS y sus Decision Plugins, sin cambiar esos plugins. Si la estructura manual existente no admite una ponderación válida en padres, la generación deja los criterios planos.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Append y publicación inmutable | Prueba de regresión con cinco geometrías de dos proyectos, incluidas varias geometrías del mismo proyecto, reimportación y criterios nuevos. Verifica valores antiguos preservados, celdas GIS disponibles y publicación actual solo para criterios nuevos. |
+| Actualización de análisis | Prueba de append repetido conserva la publicación y valores previos. La prueba de replace verifica que se seleccionen las publicaciones actualizadas. |
+| Criterios jerárquicos | Prueba por categorías para modelo ponderado y multicriterio; casos planos para TOPSIS y modelo sin ponderación. Se preservan criterios y alternativas manuales. |
+| DSS backend | Suite completa: 1 100 pruebas aprobadas; 1 omitida, correspondiente al flujo HTTP que requiere `UX12_DISPOSABLE_GIS_URL`, `UX12_DISPOSABLE_DSS_PORT` y servicios desechables. No se conectó a las bases activas para generar datos. |
+| DSS frontend | 14 pruebas enfocadas aprobadas para el payload, incluida la lista de publicaciones de cada alternativa. Build de producción aprobado; permanece el aviso existente de paquetes mayores a 500 kB. |
+| Navegador | DSS y GIS permanecieron abiertos y accesibles. Se inspeccionó la consulta GIS de solo lectura existente; no se ejecutó una transferencia visual contra el borrador o las publicaciones de trabajo. |
+
+UX.12.1 queda implementado y validado con pruebas aisladas. Seguir en `feat/gis-dss-integration`; no fusionar a `main` ni iniciar 04C.

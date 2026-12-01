@@ -6,6 +6,7 @@ import { Issue } from "../models/Issues.js";
 import mongoose from "mongoose";
 
 const publicationId = "c7a39d4d-0f09-4e87-aac2-a67a1fd84625";
+const secondPublicationId = "d7a39d4d-0f09-4e87-aac2-a67a1fd84626";
 const geometryA = "a27e810d-4fe5-4ad9-9348-9067f680f4f3";
 const geometryB = "f78e099f-8bef-45e6-a48c-0b6a171ea048";
 const criterionId = "mean-elevation";
@@ -120,7 +121,7 @@ describe("verified GIS Issue sources", () => {
       issueDescription: "Synthetic local development issue.",
       selectedModelId: "0123456789abcdef01234567",
       alternatives: [
-        { id: "draft-a", name: "Jaén north", gisSource: { provider: "cretevalley-gis", publicationId, geometryId: geometryA, criterionValues: [{ criterionId, value: 999999 }] } },
+        { id: "draft-a", name: "Jaén north", gisSource: { provider: "cretevalley-gis", publicationId, publicationIds: [publicationId, secondPublicationId], geometryId: geometryA, criterionValues: [{ criterionId, value: 999999 }] } },
         { id: "draft-b", name: "Jaén south", gisSource: { provider: "cretevalley-gis", publicationId, geometryId: geometryB } },
       ],
       criteria: [{ id: "criterion-draft", name: "Mean elevation", type: "benefit", children: [], gisSource: { provider: "cretevalley-gis", publicationId, criterionId } }],
@@ -129,7 +130,7 @@ describe("verified GIS Issue sources", () => {
     });
     expect(normalized.normalizedAlternatives[0]).toMatchObject({
       draftId: "draft-a",
-      gisSource: { publicationId, geometryId: geometryA },
+      gisSource: { publicationId, publicationIds: [publicationId, secondPublicationId], geometryId: geometryA },
     });
     expect(normalized.normalizedAlternatives[0].gisSource).not.toHaveProperty("criterionValues");
     expect(normalized.criteria[0].gisSource).toEqual({ provider: "cretevalley-gis", publicationId, criterionId });

@@ -277,6 +277,7 @@ export const buildCreateIssueRequestPayload = ({
       gisSource: {
         provider: alternative.gisSource.provider,
         publicationId: alternative.gisSource.publicationId,
+        ...(alternative.gisSource.publicationIds ? { publicationIds: alternative.gisSource.publicationIds } : {}),
         geometryId: alternative.gisSource.geometryId,
       },
     } : {}),

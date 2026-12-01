@@ -28,6 +28,9 @@ export const normalizeCreateIssueAlternatives = (alternatives) =>
         provider: "cretevalley-gis",
         publicationId: alternative.gisSource.publicationId,
         geometryId: alternative.gisSource.geometryId,
+        ...(Array.isArray(alternative.gisSource.publicationIds)
+          ? { publicationIds: [...new Set([alternative.gisSource.publicationId, ...alternative.gisSource.publicationIds.filter((item) => typeof item === "string")])] }
+          : {}),
         ...(alternative.gisSource.draftManaged === true && { draftManaged: true }),
         ...(typeof alternative.gisSource.projectId === "string" && { projectId: alternative.gisSource.projectId }),
         originalName: typeof alternative.gisSource.originalName === "string" ? alternative.gisSource.originalName : name,
