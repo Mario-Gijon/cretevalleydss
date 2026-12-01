@@ -171,7 +171,7 @@ export function GisPublicationReturnDialog() {
       });
       const nextAlternatives = [...alternatives, ...imported];
       setAlternatives(nextAlternatives);
-      persistDraftNow({ alternatives: nextAlternatives });
+      await persistDraftNow({ alternatives: nextAlternatives });
       setReturnState(null);
       setPreview(null);
       setPhase("idle");

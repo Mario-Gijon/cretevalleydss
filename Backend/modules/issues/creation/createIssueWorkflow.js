@@ -37,6 +37,7 @@ export const createIssueWorkflow = async ({
   startSession = () => mongoose.startSession(),
   prepare = prepareIssueCreation,
   persist = persistPreparedIssueCreation,
+  finalizeDraft = null,
   beforeSessionCleanup = (result) => result,
 }) => {
   const preparedIssueCreation = await prepare({
@@ -51,11 +52,13 @@ export const createIssueWorkflow = async ({
 
     try {
       await session.withTransaction(async () => {
+        if (finalizeDraft) await finalizeDraft.claim(session);
         result = await persist({
           preparedIssueCreation,
           ...eventMetadata,
           session,
         });
+        if (finalizeDraft) await finalizeDraft.complete(session, result);
       });
     } catch (error) {
       const attempt = await IssueExecutionAttempt.findOne({ scope: "issueCreation", correlationId: eventMetadata.correlationId, status: "succeeded", "application.status": "pending" }).sort({ startedAt: -1, _id: -1 });
@@ -74,6 +77,7 @@ export const createIssueWorkflow = async ({
 
     return await beforeSessionCleanup({
       issueName: result.issueName,
+      ...(finalizeDraft ? { issueId: String(result.issueId) } : {}),
     });
   } finally {
     await endSessionSafely(session);

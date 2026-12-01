@@ -6,8 +6,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | --- | --- | --- |
 | UX.2 | Publicado, acceso autenticado verificado visualmente | Login, identidad compartida, renovación, retorno y borrador por cuenta |
 | UX.3 | Publicado | Propiedad y proyecto obligatorio |
-| UX.4 | En curso | Borrador privado, compartido y versionado |
-| UX.5 | Pendiente | Selector multiproyecto |
+| UX.4 | Publicado, validación integral pendiente | Borrador privado, compartido y versionado |
+| UX.5 | En curso | Selector multiproyecto |
 | UX.6 | Pendiente | Compatibilidad y cobertura |
 | UX.7 | Pendiente | Transferencia bidireccional |
 | UX.8 | Pendiente | Espacio GIS del Issue |
@@ -59,3 +59,15 @@ Los trabajos de análisis nuevos se aíslan por cuenta y, cuando proceden de una
 - El backend GIS se reconstruyó y arrancó sobre los volúmenes existentes. Se preservó el cambio ajeno de `DrawingToolbar.tsx`.
 
 Siguiente hito: UX.4, entidad de borrador en MongoDB y consumo de la versión final usando la transacción existente de creación.
+
+## UX.4
+
+GIS `dc817f9` verificado en remoto. DSS persiste un borrador activo por propietario en MongoDB, con UUID, versión y estado. DSS escribe el asistente por el transporte autenticado existente. GIS usa su cookie, origen permitido y API DSS para la selección provisional. El borrador local atribuible se migra si no hay borrador remoto y se retira de la caché tras confirmación. La clave sin propietario se conserva. Abrir la pantalla vacía no crea un registro en servidor hasta la primera edición.
+
+Cada guardado exige versión y un identificador de operación reutilizable ante fallo de red. El asistente informa del error o conflicto, espera al guardar antes de salir hacia GIS y ofrece descarte explícito. La creación consume la carga de la versión guardada dentro de la transacción existente de Issues. Un reintento devuelve el Issue ya confirmado sin repetir invitaciones. Los endpoints antiguos mantienen su contrato.
+
+- Backend DSS: 15 aprobadas para borradores, traspaso y transacciones, con réplica MongoDB desechable y dos usuarios sintéticos. Se verificaron persistencia compartida, origen, aislamiento, versiones, reintento, descarte, rollback y reenvío de creación.
+- Frontend DSS: 2 pruebas específicas de guardado aprobadas. En las suites de retorno y asistente, 37 aprobadas y 1 fallo de línea base conocido de `useCreateIssue.test.jsx`. Ambos frontends compilaron. Las 7 pruebas de sesión GIS pasaron.
+- Navegador integrado: DSS abre el asistente desde Create con la sesión existente. La edición visual de geometrías en el mismo borrador depende del selector de UX.5. Probar ida y vuelta y una creación final con fixtures aislados en UX.12.
+
+Siguiente hito: UX.5, explorar proyectos y mantener selección, revisiones y paso en el borrador compartido.

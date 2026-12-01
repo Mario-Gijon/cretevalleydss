@@ -3,11 +3,12 @@ import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 
-import { createIssue } from "../../../services/issue.service";
+import { createIssue, createIssueFromSavedDraft } from "../../../services/issue.service";
 import {
   buildCreateIssueParameterDefaults,
   getCreateIssueModelParameters,
 } from "../../modelParameters/draft";
+import { useIssueDraftAutosave } from "./useIssueDraftAutosave";
 import { getLeafCriteria } from "../../../utils/criteria.utils";
 import {
   buildInitialExpressionDomainConfig,
@@ -84,18 +85,18 @@ const getCreateIssueModelIdentity = (model) =>
  *
  * @returns {Object}
  */
-export const useCreateIssue = (storageKey) => {
+export const useCreateIssue = (storageKey, draft = null, reloadDraft = null) => {
   const { loading, setLoading, setIssueCreated, globalDomains, expressionDomains } =
     useIssuesDataContext();
   const { showSnackbarAlert } = useSnackbarAlertContext();
   const navigate = useNavigate();
 
   const storedData = useMemo(
-    () => storageKey ? readStoredCreateIssueData(storageKey) : {},
-    [storageKey]
+    () => draft ? draft.wizard : storageKey ? readStoredCreateIssueData(storageKey) : {},
+    [draft, storageKey]
   );
 
-  const [gisDraftContextId] = useState(() => storedData.gisDraftContextId || createDraftContextId());
+  const [gisDraftContextId] = useState(() => draft?.id || storedData.gisDraftContextId || createDraftContextId());
   const [activeStep, setActiveStep] = useState(storedData.activeStep || 0);
   const [completed] = useState(storedData.completed || {});
   const [selectedModel, setSelectedModel] = useState(storedData.selectedModel || null);
@@ -156,8 +157,7 @@ export const useCreateIssue = (storageKey) => {
   const modelSupportsConsensusSimulation =
     selectedModel?.supportsConsensusSimulation === true;
 
-  const persistDraftNow = useCallback((overrides = {}) => {
-    const dataToSave = buildStoredCreateIssueData({
+  const localSnapshot = useMemo(() => buildStoredCreateIssueData({
       activeStep,
       completed,
       selectedModel,
@@ -178,16 +178,33 @@ export const useCreateIssue = (storageKey) => {
       consensusThreshold,
       simulateConsensus,
       gisDraftContextId,
-    });
-    if (storageKey) persistStoredCreateIssueData(storageKey, { ...dataToSave, ...overrides });
-  }, [storageKey, activeStep, completed, selectedModel, showConsensusModels, effectiveIsConsensus, alternatives,
+  }), [ activeStep, completed, selectedModel, showConsensusModels, effectiveIsConsensus, alternatives,
     criteria, addedExperts, expertWeights, expertWeightsCustomized, issueName, issueDescription,
     expressionDomainConfig, paramValues, criteriaWeightingConfig, closureDate, consensusMaxPhases,
     consensusThreshold, simulateConsensus, gisDraftContextId]);
 
+  const wizardSnapshot = useMemo(() => {
+    const { gisDraftContextId: _contextId, ...wizard } = localSnapshot;
+    return wizard;
+  }, [localSnapshot]);
+  const draftSync = useIssueDraftAutosave(draft, wizardSnapshot);
+  const persistDraftNow = useCallback((overrides = {}) => {
+    if (draft) {
+      return draftSync.flush({ ...wizardSnapshot, ...overrides });
+    }
+    if (storageKey) persistStoredCreateIssueData(storageKey, { ...localSnapshot, ...overrides });
+    return Promise.resolve(null);
+  }, [draft, draftSync.flush, localSnapshot, storageKey, wizardSnapshot]);
+
   useEffect(() => {
-    persistDraftNow();
-  }, [persistDraftNow]);
+    if (!draft) void persistDraftNow();
+  }, [draft, persistDraftNow]);
+
+  const submitting = useRef(false);
+  const discardDraft = async () => {
+    await draftSync.discard();
+    reloadDraft?.();
+  };
 
   useEffect(() => {
     if (!effectiveIsConsensus || !modelSupportsConsensusSimulation) {
@@ -460,11 +477,29 @@ export const useCreateIssue = (storageKey) => {
       return;
     }
 
+    if (submitting.current) return;
+    submitting.current = true;
     setLoading(true);
 
-    const result = await createIssue(requestPayload.payload);
+    let result;
+    try {
+      if (draft) {
+        const { selectedModel: _model, ...submission } = requestPayload.payload;
+        const saved = await draftSync.flush(wizardSnapshot, submission);
+        result = await createIssueFromSavedDraft(saved);
+      } else {
+        result = await createIssue(requestPayload.payload);
+      }
+    } catch (error) {
+      showSnackbarAlert(error.message, "error");
+      setLoading(false);
+      return;
+    } finally {
+      submitting.current = false;
+    }
 
     if (result.success) {
+      draftSync.stop();
       setIssueCreated(result);
       if (storageKey) clearStoredCreateIssueData(storageKey);
       navigate("/dashboard", { replace: true });
@@ -527,6 +562,9 @@ export const useCreateIssue = (storageKey) => {
     loading,
     gisDraftContextId,
     persistDraftNow,
+    draftStatus: draft ? draftSync.status : null,
+    discardDraft,
+    reloadDraft: draft ? () => { draftSync.stop(); reloadDraft?.(); } : null,
     activeStep,
     completed,
     selectedModel,

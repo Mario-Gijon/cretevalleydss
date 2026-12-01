@@ -1,4 +1,5 @@
 const STATE = /^[A-Za-z0-9_-]{32,128}$/;
+const DRAFT_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ISSUE_ID = /^[a-f0-9]{24}$/i;
 const SIGNUP_RETURN_KEY = "cv-dss-gis-signup-return";
 
@@ -24,7 +25,8 @@ export function validateGisLoginReturn(raw, configured = configuredGisUrl()) {
   const url = new URL(raw);
   const params = url.searchParams;
   const keys = [...params.keys()];
-  if (keys.length === 1 && STATE.test(params.get("dss_state") ?? "")) return url.toString();
+  if (keys.length === 1 && (STATE.test(params.get("dss_state") ?? "")
+    || DRAFT_ID.test(params.get("dss_draft_id") ?? ""))) return url.toString();
 
   if (keys.length !== new Set(keys).size
     || !keys.every((key) => ["dss_issue_id", "dss_return_view", "dss_return_tab"].includes(key))

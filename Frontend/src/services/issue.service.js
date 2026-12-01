@@ -122,6 +122,13 @@ export const createIssue = async (issueInfo) =>
     "Error creating issue."
   );
 
+export const createIssueFromSavedDraft = ({ id, version }) =>
+  requestWithAuth(
+    "/issues",
+    jsonRequest("POST", { draftId: id, draftVersion: version }),
+    "Error creating issue.",
+  );
+
 /**
  * Obtiene los issues activos visibles para el usuario actual.
  *

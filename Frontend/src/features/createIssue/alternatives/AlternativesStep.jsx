@@ -56,8 +56,8 @@ export const AlternativesStep = () => {
     setGisHandoffError("");
     setGisHandoffBusy(true);
     try {
-      persistDraftNow();
-      const destination = await startGisHandoff(gisDraftContextId);
+      const saved = await persistDraftNow();
+      const destination = await startGisHandoff(saved?.id || gisDraftContextId);
       window.location.assign(destination);
     } catch (error) {
       setGisHandoffError(error?.message || "Could not open the local GIS.");

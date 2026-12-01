@@ -1,5 +1,11 @@
+import { useState } from "react";
 import {
   Stack,
+  Alert,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   MobileStepper,
   Typography,
   Stepper,
@@ -51,6 +57,9 @@ import {
  */
 const CreateIssueViewContent = () => {
   const theme = useTheme();
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState("");
 
   const {
     loading,
@@ -59,6 +68,10 @@ const CreateIssueViewContent = () => {
     headerSubtitle,
     nextStepDisabled,
     handleComplete,
+    draftStatus,
+    discardDraft,
+    persistDraftNow,
+    reloadDraft,
     goToStep,
     goNextStep,
     goPrevStep,
@@ -97,6 +110,10 @@ const CreateIssueViewContent = () => {
               </Stack>
             </Stack>
 
+            {draftStatus && draftStatus.kind !== "new" && <Stack alignItems="flex-end">
+              <Typography variant="caption" role="status">{draftStatus.kind === "saving" ? "Saving…" : draftStatus.kind === "saved" ? "Draft saved" : "Draft needs attention"}</Typography>
+              <Button size="small" color="inherit" onClick={() => { setDiscardError(""); setDiscardOpen(true); }}>Discard draft</Button>
+            </Stack>}
             <Typography
               sx={{
                 display: { xs: "block", md: "none" },
@@ -137,6 +154,34 @@ const CreateIssueViewContent = () => {
         <Box sx={contentSx}>
           <Stack sx={{ width: "100%", minHeight: 0, mt: 2 }}>
             <GisPublicationReturnDialog />
+            {["conflict", "error"].includes(draftStatus?.kind) && <Alert severity="error" action={
+              draftStatus.kind === "conflict"
+                ? <Button color="inherit" onClick={() => {
+                  if (window.confirm("Reload the saved version and discard your unsaved changes in this tab?")) reloadDraft();
+                }}>Reload draft</Button>
+                : <Button color="inherit" onClick={() => { void persistDraftNow().catch(() => {}); }}>Retry save</Button>
+            }>{draftStatus.message}</Alert>}
+            <Dialog open={discardOpen} onClose={discarding ? undefined : () => setDiscardOpen(false)} aria-labelledby="discard-draft-title">
+              <DialogTitle id="discard-draft-title">Discard this draft?</DialogTitle>
+              <DialogContent>
+                The saved Issue draft and its GIS selection will be removed.
+                {discardError && <Alert severity="error">{discardError}</Alert>}
+              </DialogContent>
+              <DialogActions>
+                <Button disabled={discarding} onClick={() => setDiscardOpen(false)}>Cancel</Button>
+                <Button color="error" disabled={discarding} onClick={async () => {
+                  setDiscarding(true);
+                  try {
+                    await discardDraft();
+                    setDiscardOpen(false);
+                  } catch (error) {
+                    setDiscardError(error.message);
+                  } finally {
+                    setDiscarding(false);
+                  }
+                }}>Discard</Button>
+              </DialogActions>
+            </Dialog>
             <Typography
               variant="body2"
               sx={{ color: "text.secondary", fontWeight: 650, mb: 1.1, maxWidth: 760 }}
