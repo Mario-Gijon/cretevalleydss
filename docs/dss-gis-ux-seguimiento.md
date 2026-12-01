@@ -12,8 +12,8 @@ Referencia de requisitos: especificación UX del 1 de diciembre de 2026, 14 pág
 | UX.7 | Publicado, validación integral pendiente | Transferencia bidireccional |
 | UX.8 | Publicado | Espacio GIS del Issue |
 | UX.9 | Publicado | Autorización de creador y expertos |
-| UX.10 | En curso | Gestor de proyectos e Issues |
-| UX.11 | Pendiente | Herramientas y navegación por contexto |
+| UX.10 | Publicado | Gestor de proyectos e Issues |
+| UX.11 | En curso | Herramientas y navegación por contexto |
 | UX.12 | Pendiente | Validación integral |
 
 Punto de partida remoto y local confirmado: DSS `5209d6d9ce09a52ecc1f204bc1007bc95b5fdb39`, GIS `d659fec7fe8ff4d33726b44df24392d1233de4f4`. La modificación ajena de DrawingToolbar.tsx se preserva fuera de los commits. Usar ambos checkouts originales. Mantener servicios, datos y correo según el entorno existente. No fusionar a main ni iniciar 04C.
@@ -121,3 +121,12 @@ GIS `21ddee2` verificado en remoto. Cada lectura geográfica protegida consulta 
 - Navegador: la cuenta creadora conserva el Issue geográfico QA y un Issue inexistente muestra error sin alternativas ni detalles. Faltó una segunda cuenta real autorizada para observar una revocación en dos pestañas. Las pruebas usaron fixtures.
 
 Continuar por UX.10 con el catálogo DSS de Issues geográficos autorizados.
+
+## UX.10
+
+GIS `72937a9` verificado en remoto. El gestor unifica Mis proyectos y Mis Issues. El listado privado procede de DSS y muestra nombre, rol, estado y número de alternativas geográficas. Incluye búsqueda literal, paginación y estados de carga, vacío y error. Se omiten Issues ajenos, invitaciones pendientes o rechazadas, Issues ocultos y alternativas solo manuales. Abrir un Issue desde un proyecto activa la protección de cambios pendientes.
+
+- Navegador integrado: selector inicial, cambio a Mis Issues, búsqueda de un Issue finalizado y apertura directa de su consulta con dos alternativas geográficas y rol de creador.
+- DSS: 12 pruebas aprobadas de catálogo y autorización, con fixtures en MongoDB desechable. Se comprobó que la revocación retira el Issue del catálogo. Compilación GIS aprobada.
+
+Continuar por UX.11 con herramientas de consulta, navegación contextual y simplificación de los detalles.
