@@ -12,6 +12,7 @@ export const notificationsUserMenuOption = notificationsMenuLabel;
 
 export const userMenuOptions = [
   "Account",
+  "GIS",
   notificationsUserMenuOption,
   "Settings",
   "Logout",

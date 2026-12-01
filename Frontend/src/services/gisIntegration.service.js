@@ -20,6 +20,8 @@ const configuredGisUrl = () => {
 
 export const isGisHandoffAvailable = () => Boolean(configuredGisUrl());
 
+export const getIndependentGisUrl = () => configuredGisUrl()?.toString() ?? null;
+
 async function request(path, body) {
   const response = await authFetch(`${API}/gis-integration/${path}`, {
     method: "POST",

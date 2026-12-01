@@ -11,6 +11,7 @@ import {
 } from "@mui/material";
 import {
   Logout as LogoutIcon,
+  MapOutlined as MapIcon,
   Person as PersonIcon,
   Settings as SettingsIcon,
 } from "@mui/icons-material";
@@ -77,6 +78,7 @@ export const ResponsiveNavbarUserMenu = ({
           <MenuItem key={option} onClick={() => onCloseUserMenu(option)}>
             <Stack direction="row" spacing={0.5} sx={{ justifyContent: "center", alignItems: "center" }}>
               {option === "Account" && <PersonIcon />}
+              {option === "GIS" && <MapIcon />}
               {option === notificationsUserMenuOption && (
                 <NotificationsMenuItemIcon unreadCount={unreadCount} />
               )}

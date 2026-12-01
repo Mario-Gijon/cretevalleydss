@@ -12,6 +12,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuthContext } from "../../context/auth/auth.context";
 import { useSnackbarAlertContext } from "../../context/snackbarAlert/snackbarAlert.context";
 import { logout } from "../../services/auth.service";
+import { getIndependentGisUrl } from "../../services/gisIntegration.service";
 import { ConfirmationDialog } from "../StyledComponents/ConfirmationDialog";
 
 import { Account } from "../Account/Account";
@@ -121,6 +122,11 @@ export const ResponsiveNavbar = (props) => {
   const handleCloseUserMenu = async (option) => {
     if (option === "Logout") handleOpenLogoutDialog();
     if (option === "Account") setOpenBackdrop(true);
+    if (option === "GIS") {
+      const gisUrl = getIndependentGisUrl();
+      if (gisUrl) window.open(gisUrl, "_blank", "noopener,noreferrer");
+      else showSnackbarAlert("Crete Valley GIS is not configured in this environment.", "warning");
+    }
     if (option === "Settings") setOpenSettings(true);
     if (option === notificationsUserMenuOption) {
       await openNotificationsDrawer();
