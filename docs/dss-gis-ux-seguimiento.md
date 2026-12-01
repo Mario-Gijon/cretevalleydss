@@ -218,3 +218,18 @@ UX.12.2 queda implementado, probado y publicado en `feat/gis-dss-integration`. L
 - La ejecución directa de `tests.test_issue_preparation` necesita `osgeo`/`numpy` nativos, ausentes en el host. Las cinco pruebas focalizadas pasaron con un stub de importación limitado al proceso; no se atribuye a esa ejecución cobertura de GDAL/raster.
 
 El build GIS mantiene el aviso de chunks >500 kB. No fusionar a `main` ni iniciar 04C. No se modificaron bases ni volúmenes de trabajo y `DrawingToolbar.tsx` sigue preservado fuera de los commits.
+
+## UX.12.2.1 — Consolidación del panel aislado (completado)
+
+GIS `bc64634` publicado en `feat/gis-dss-integration`. El visor aislado comparte las secciones `MAPAS BASE`, `CAPAS VISUALES`, `INFORMACIÓN GEOGRÁFICA` y `CAPAS ACTIVAS`. Natural, elevación, sombreado, pendientes y orientación aparecen como representaciones base exclusivas del modelo; el terreno no admite componerlas como capas transparentes independientes sin cambiar su representación. Las curvas del modelo entran en Información geográfica y Capas activas, con visibilidad, intervalo, maestras, opacidad y orden compartido. Los límites de la alternativa y la malla triangular permanecen en `MODELO 3D`.
+
+`removeTextureLayer` solicita un fotograma de Three.js en el mismo ciclo de eliminación. Se cubren fuentes sin cobertura, solicitudes pendientes duplicadas y carreras al ocultar y volver a mostrar una capa; si la opacidad cambia durante una solicitud, el material nuevo usa el valor más reciente. La comprobación visual apagó Satélite sin mover la cámara y observó la retirada inmediata de la textura; los cambios rápidos terminaron con la capa oculta sin que una respuesta tardía la reactivara.
+
+Las curvas globales incluyen celdas compartidas con las teselas este y sur cuando ambas teselas están visibles. Las pruebas verifican las coordenadas coincidentes en los bordes. Un presupuesto común de 120.000 cruces estimados adapta la equidistancia para la vista completa y comunica el intervalo efectivo. Con 36 DEM sintéticos montañosos, la equidistancia común se ajustó a 1.000 m; se generaron 103.608 segmentos en aproximadamente 0,66 s. La caché LRU queda limitada a 32 entradas y 360.000 segmentos.
+
+- Regresiones: `npm run test:global-terrain-contours` aprobada; cubre teselas contiguas al este y al sur, ajuste de intervalo en montaña y presupuesto para 36 teselas. `npm run test:terrain-model` aprobó 56 comprobaciones. `npm run test:high-resolution-imagery` aprobada.
+- GIS: `npm run typecheck` y `npm run build` aprobados. Persiste el aviso de bundles mayores de 500 kB.
+- QA visual de solo lectura: Issue finalizado `Hito 03C.3 GIS TOPSIS completo 20261130`, alternativa `Jaén Oeste (prueba 03C.3)`, con 15.488 muestras válidas del DEM Copernicus GLO-30 y geometría recortada. Se observaron los cinco temas base y los ajustes de curvas. La interfaz advierte que la elevación es actual y no constituye evidencia topográfica histórica del Issue; se preservaron las publicaciones y se restauraron las preferencias visuales tras la prueba.
+- DSS y GIS quedan abiertos en el navegador integrado. El cambio local ajeno de `Frontend/src/components/DrawingToolbar.tsx` no se incluyó en el commit. No hubo escrituras en datos de trabajo, publicaciones, bases de datos ni volúmenes.
+
+UX.12.2.1 queda implementado, probado y publicado. Continuar en `feat/gis-dss-integration`; no fusionar a `main` ni iniciar 04C.
