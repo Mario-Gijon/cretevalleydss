@@ -404,3 +404,26 @@ GIS `d86756a63790e62eefc87acd7b753eaad150a861` está publicado en `feat/gis-dss-
 - El método zonal continúa seleccionando centros de píxel. Su cobertura de superficie es una aproximación y no una integración de la fracción exacta de cada celda que interseca el polígono.
 
 GIS está publicado en `feat/gis-dss-integration` con el commit `72d570567fbaf74de537f8a8902c1e0ce84af63d`; DSS publicó el traspaso de calidad/procedencia con `b35c7a1c8b493f083b62c753af9f7b839309dcbf`. Este commit de seguimiento registra ambos puntos de recuperación. No se fusiona con `main`, no se modifica `DrawingToolbar.tsx` ni se inicia AUD.3A, AUD.3B, AUD.4 o 04C.
+
+## AUD.3A — Consolidación de interfaz y preferencias GIS (completada; validación visual bloqueada por el entorno)
+
+### Hallazgos y correcciones
+
+- Las preferencias numéricas leían `Number(localStorage.getItem(...))`; una clave ausente (`null`) se convertía en `0`. GIS separa ahora los estados ausente, válido e inválido: conserva cero explícito, aplica el valor predeterminado cuando falta el dato o no cumple el rango y valida booleanos, opciones, color, opacidades, curvas y ajustes temáticos.
+- La migración del antiguo mapa base «satellite» podía sobrescribir una preferencia válida de visibilidad de la ortofoto. Ahora mantiene el valor explícito y solo aplica la visibilidad de migración cuando falta o es inválido.
+- La opacidad del relieve o de la ortofoto durante una descarga de alta resolución recreaba la solicitud pendiente. El ajuste de opacidad se actualiza sin reiniciar esa descarga; la fuente NASA del mapa 2D también conserva sus teselas cargadas cuando solo cambian opacidad o visibilidad y conserva el estado «disponible».
+- El visor de Issues no conservaba de forma explícita la visibilidad y selección al recuperar foco o volver desde DSS. Guarda únicamente IDs y preferencias visuales por Issue en `sessionStorage`, revalida al recuperar foco/visibilidad, conserva las alternativas aún autorizadas, activa las nuevas, elimina las retiradas y descarta preferencias y geometrías visuales al revocarse el acceso. Oculta y limpia la capa mientras revalida; las peticiones antiguas o canceladas no pueden volver a dibujar datos.
+- Se mantienen independientes las preferencias del mapa global, terreno general y modelo aislado. No se cambió la estructura de paneles ni se añadieron paneles o texto explicativo.
+
+### Pruebas y estado
+
+| Comprobación | Resultado |
+| --- | --- |
+| GIS `test:display-preferences` | Aprobada: preferencias ausentes/inválidas, opacidad cero, elecciones y temas, foco, retorno desde DSS, alternativas añadidas/retiradas, cambio de Issue, visibilidad rápida, respuestas obsoletas, revocación y fallos de imagen. |
+| GIS `test:high-resolution-imagery` | Aprobada: cobertura completa, parcial y error sin teselas utilizables. |
+| GIS frontend `typecheck` y build de producción en `/tmp/cretevalley-gis-aud3a-final2-build` | Aprobados. Persiste el aviso conocido de paquetes mayores de 500 kB. |
+| GIS frontend ejecutado durante la continuación | También aprobados `test:terrain-model` (56 comprobaciones), `test:global-terrain-contours` (teselas contiguas y coste montañoso), proyección de coordenadas, sesión compartida, paridad de criterios, comparaciones objetivas, análisis persistentes y API de proyectos. |
+| DSS | Sin cambios de aplicación; solo se actualizará este seguimiento, por lo que no se repitieron sus pruebas ni compilación. |
+| Compose y navegador integrado | No disponibles: Docker y containerd estaban detenidos. El intento de arranque no pudo acceder al bus de sistema de este entorno; `sudo -n` requiere una contraseña. DSS `localhost:5173` y GIS `localhost:5177` rechazaron la conexión. Por ello no se pudo validar visualmente el mapa, el terreno 3D, un Issue histórico, los temas ni el foco en navegador. No se arrancaron contenedores ni se tocaron variables privadas, bases, publicaciones o volúmenes. |
+
+El cambio local ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` permanece intacto y excluido. No se modificó código de la aplicación DSS, `.env`, bases, publicaciones, volúmenes ni Decision Plugins. GIS publicó AUD.3A en `feat/gis-dss-integration` con `369af8760bef2afa45e2790b06241e69a1f8124f`; este seguimiento DSS se publica en un commit separado. AUD.3A queda cerrada con la limitación visual descrita; no fusionar con `main` ni comenzar AUD.3B, AUD.4 o 04C.
