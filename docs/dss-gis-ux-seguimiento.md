@@ -562,3 +562,34 @@ GIS implementa FIX.NASA.1 en el commit `0792e6716b36ddb43cb416daf0eeb1ac6924dac0
 La topología de GEOS es plana en EPSG:3857 y puede tener distorsión métrica creciente a altas latitudes; no se usa esa área proyectada para presentar superficie o perímetro. Las métricas mostradas siguen siendo estimaciones esféricas. Los cruces del antimeridiano y las regiones polares requieren otro flujo y se rechazan con un mensaje explícito. Los buffers y los análisis raster conservan sus propios CRS y límites.
 
 GIS publicó GEO.1 en `feat/gis-dss-integration`: `3f64d51` (`feat(gis): expand bounded vector overlays`) y `0ea40f1` (`test(gis): cover terrain raster validation limits`). No hubo cambios de aplicación en DSS; este commit registra el seguimiento. El cambio local ajeno y preexistente de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` sigue intacto y excluido. No se modificaron `.env`, bases de trabajo, publicaciones históricas, volúmenes, Decision Plugins, `main` ni 04C.
+
+## GEO.1.1 — Separación de límites de complejidad de buffers y overlays (completado)
+
+### Hallazgo y corrección
+
+La revisión detectó que GEO.1 había vinculado `MAX_GEOMETRY_VERTICES` al límite de persistencia (50.000). Como `_load_and_validate_geometry()` es compartida, los buffers también pasaron accidentalmente de su límite previo de 10.000 a 50.000 vértices. Se añadió `MAX_BUFFER_INPUT_VERTICES = 10_000` y un máximo de entrada explícito al validador compartido. El buffer aplica el tope antes de `IsValid`, transformaciones y GEOS; la validación estructural compartida mantiene primero el rechazo seguro del máximo de persistencia. Los mensajes de complejidad ahora nombran el máximo de la operación que falla.
+
+La revisión del antimeridiano confirmó que las entradas de buffer ya rechazaban segmentos que lo cruzan. En el resultado, una geometría generada alrededor de 179,9° se rechazaba como topológicamente inválida antes de informar del cruce. Se adelantó la comprobación de segmentos al antimeridiano en la validación de salida: la protección se mantiene y el motivo se comunica directamente. No cambió el CRS ni la semántica topológica de GEO.1.
+
+### Límites definitivos
+
+| Operación/contrato | Límite |
+| --- | --- |
+| Buffer, vértices de entrada | 10.000 |
+| Overlay, vértices por geometría de entrada | 50.000 |
+| Overlay binario, vértices combinados de entrada | 100.000 |
+| Overlay, vértices de salida | 50.000 |
+| Persistencia, vértices y tamaño por geometría | 50.000 y 6 MiB |
+| Cuerpo HTTP general | 8 MiB |
+| Buffer, distancia/extensión de entrada/extensión de salida | 50 km / 4° por lado / 500 km |
+| Análisis raster | Sin cambios: extensiones, teselas y píxeles mantienen sus topes configurados |
+
+### Pruebas y estado
+
+- GIS backend completo: **144 pruebas, 23 omitidas** por requerir servicios externos. La suite corrió sin red y con código y pruebas montados en solo lectura; no hubo fallos.
+- Regresiones geométricas: **18 aprobadas**. Incluyen buffer válido justo en 10.000, rechazos en 10.001 y más de 50.000 con mensaje de 10.000, overlay aceptado por encima de 10.000, rechazo overlay por encima de 50.000 con mensaje de 50.000, buffers de puntos/líneas/polígonos, antimeridiano en entrada y salida, y protecciones previas de distancia, extensión angular/métrica y raster. Las regresiones de extensión de GEO.1 siguen pasando dentro de la suite completa.
+- HTTP real en una instancia backend desechable, aislada sin red externa ni base de datos, con JWT y verificador DSS sintéticos: **10.000 vértices → 200**; **10.001 → 422**, con el mensaje `el límite de entrada ... es 10,000 vértices`. No se enviaron datos al backend normal ni se accedió a ninguna base.
+- Se reconstruyó y recreó únicamente el backend GIS para probar el código actual; terminó saludable. GIS frontend, PostGIS y servicios DSS siguieron activos. No se repitieron pruebas visuales, frontend o suites DSS: GEO.1.1 solo cambia límites de procesamiento en backend.
+- Sin limitaciones pendientes ni cambio de UI. El antimeridiano y los límites geográficos documentados por GEO.1 se conservan.
+
+GIS publicó GEO.1.1 en `feat/gis-dss-integration`: `aaa73ee48944e25625204a7f5e515798a920483d` (`fix(gis): preserve buffer input complexity limit`). Este registro se publica en un commit independiente de DSS. El cambio local ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` sigue excluido e intacto; no se modificaron `.env`, bases, publicaciones ni volúmenes. No se fusiona con `main` ni se inicia GEO.2, GEO.3, GEO.4 o 04C.
