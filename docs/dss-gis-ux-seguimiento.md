@@ -528,3 +528,37 @@ Los cinco productos estuvieron presentes en GetCapabilities con JPEG y la matriz
 Los estados de cobertura del mapa 2D agregan las teselas visibles; el visor aislado clasifica el conjunto de teselas recortadas al modelo. El estado MapLibre consulta una tesela representativa del centro, por lo que describe el centro del mapa y no calcula el porcentaje de cobertura de todo el viewport. La clasificación negra se limita a estas capas GIBS True Color JPEG; no se aplica a otras fuentes. Las observaciones de fecha y cobertura cambian en NASA GIBS y deben consultarse en vivo, no tratarse como catálogo estático.
 
 GIS implementa FIX.NASA.1 en el commit `0792e6716b36ddb43cb416daf0eeb1ac6924dac0` de `feat/gis-dss-integration`; este seguimiento se publica en un commit DSS independiente, cuyo SHA se incluye en el informe de cierre. El cambio local ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` quedó intacto y excluido. No se modificaron `.env`, bases, volúmenes, Decision Plugins ni publicaciones. No se fusiona con `main` ni se inicia 04C. SHA remoto GIS verificado: `0792e6716b36ddb43cb416daf0eeb1ac6924dac0`.
+
+## GEO.1 — Ampliación territorial de operaciones geométricas GIS (completado)
+
+### Hallazgo y estrategia geométrica
+
+- Las operaciones `union`, `intersection` y `difference` reutilizaban la proyección métrica UTM local de los buffers. Además, rechazaban cada geometría o extensión conjunta mayor de 4° y cualquier resultado de más de 500 km. Ese tope estaba acoplado a la proyección métrica de buffers y bloqueaba las áreas provinciales y regionales válidas de GIS.
+- Las superposiciones ahora transforman ambos polígonos a EPSG:3857, ejecutan GEOS en un único plano común y devuelven GeoJSON WGS84. Esta elección sigue la proyección y los segmentos rectos del mapa OpenLayers para que el resultado topológico corresponda a lo que se dibuja y selecciona en la interfaz; no declara las aristas geodésicas. El panel identifica el plano de cálculo y muestra superficie y perímetro calculados por las métricas esféricas existentes.
+- Las operaciones admiten extensiones provinciales, nacionales y entre zonas UTM, siempre que los vértices estén dentro del dominio de Web Mercator y ningún segmento cruce el antimeridiano. Se admiten componentes MultiPolygon separados a ambos lados del antimeridiano; no se interpreta un segmento entre ellos como un cruce continuo. Se rechazan latitudes fuera de ±85,05112878°, donde EPSG:3857 deja de representar el territorio.
+- Se conservan huecos y componentes Polygon/MultiPolygon; la intersección que solo comparte borde o vértice se informa como superficie vacía y, si GEOS devuelve componentes de menor dimensión junto con superficies, se conservan las superficies y se informa de los elementos omitidos. Los insumos no se reparan ni se mutan silenciosamente.
+
+### Límites de entrada y separación de procesos
+
+- Cada geometría mantiene el contrato de persistencia GIS de hasta 50.000 vértices y 6 MiB de GeoJSON; el par puede tener hasta 100.000 vértices combinados. La salida topológica mantiene el máximo de persistencia de 50.000 vértices. Continúa vigente el límite general de 8 MiB del cuerpo de petición.
+- Los buffers siguen en su CRS métrico local y conservan la distancia máxima de 50 km, el máximo de extensión de 4° por lado, las latitudes soportadas y el límite de 500 km para el resultado del buffer. No se ampliaron estos topes.
+- Los límites raster de análisis de terreno tampoco cambian: extensión configurada, teselas por ejecución y cantidad de píxeles proyectados continúan rechazando trabajos que excedan su presupuesto. Las respuestas API distinguen ese rechazo raster de la posibilidad de guardar la geometría vectorial y cubren tanto `/api/analysis/jobs` como `/api/terrain/jobs`.
+- Los fallos distinguen entrada GeoJSON/topología inválida, complejidad excesiva, región fuera de la proyección, resultado superficial vacío y error del motor GEOS. No se relajaron la validación ni los topes de persistencia.
+
+### Pruebas y comprobación visual
+
+| Comprobación | Resultado |
+| --- | --- |
+| GIS suite backend | 141 pruebas aprobadas; 23 omitidas por requerir servicios externos. La suite se ejecutó en un contenedor sin red, con el código montado en solo lectura. Incluye extensión conjunta mayor de 4°, múltiples zonas UTM y escala nacional, antimeridiano/polos, límites de complejidad, buffers y topes raster. |
+| GEO.1 geometría | 17 regresiones aprobadas para unión/intersección/diferencia, geometrías disjuntas, solo contacto, contención, huecos, componentes MultiPolygon, reutilización, antimeridiano y límites polares. |
+| Integración PostGIS | 10 pruebas aprobadas contra servicios y base desechables: unión grande, persistencia, lectura, reutilización posterior, límites y regresiones API. Ninguna prueba usó la base de trabajo. |
+| GIS frontend | `npm run typecheck` y `npm run build` aprobados. Se mantiene el aviso conocido de Vite sobre paquetes cartográficos mayores de 500 kB. |
+| Navegador GIS, áreas guardadas 4 y 5 | La vista previa ya no rechazó el par de áreas centrales de España por superar 4°. Unión: 89.204,04 km² y 1 polígono; intersección: 7.045,74 km²; diferencia A−B: 51.573,84 km². No se confirmó «Añadir área» ni se cambió ninguna publicación. |
+| Navegador GIS, MultiPolygon | Dos geometrías temporales disjuntas dieron una unión de 1.073,81 km² y 2 polígonos. Tras la comprobación, se eliminaron únicamente esas áreas temporales con autorización expresa; el panel vuelve a mostrar solo las áreas guardadas 4 y 5, sin vista previa. |
+| Servicios y estado | GIS y DSS permanecieron abiertos. GIS backend y PostGIS reportaron estado saludable; se preservaron los servicios, bases, volúmenes y datos persistentes de ambos proyectos. |
+
+### Publicación y límites conocidos
+
+La topología de GEOS es plana en EPSG:3857 y puede tener distorsión métrica creciente a altas latitudes; no se usa esa área proyectada para presentar superficie o perímetro. Las métricas mostradas siguen siendo estimaciones esféricas. Los cruces del antimeridiano y las regiones polares requieren otro flujo y se rechazan con un mensaje explícito. Los buffers y los análisis raster conservan sus propios CRS y límites.
+
+GIS publicó GEO.1 en `feat/gis-dss-integration`: `3f64d51` (`feat(gis): expand bounded vector overlays`) y `0ea40f1` (`test(gis): cover terrain raster validation limits`). No hubo cambios de aplicación en DSS; este commit registra el seguimiento. El cambio local ajeno y preexistente de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` sigue intacto y excluido. No se modificaron `.env`, bases de trabajo, publicaciones históricas, volúmenes, Decision Plugins, `main` ni 04C.
