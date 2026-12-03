@@ -650,3 +650,34 @@ El guard de vista previa existente mantiene operación, IDs ordenados, revisione
 - La petición de vista previa desde la aplicación GIS normal devolvió `Not Found`, por lo que no se pudo comprobar en navegador la retirada de una capa de vista previa ya generada. La prueba determinista de identidad/tokens sí cubre el rechazo de una respuesta obsoleta; no se repitieron pruebas de backend/PostGIS porque no hubo cambios en esos componentes.
 
 Los servicios normales GIS y DSS permanecieron activos; ambos frontends respondieron HTTP 200. No se modificaron datos guardados, bases, volúmenes, publicaciones, secretos ni `.env`. El cambio ajeno de `DrawingToolbar.tsx` permaneció fuera del commit. GEO.2.1 se publica en `feat/gis-dss-integration`; no se fusiona con `main` ni se inicia GEO.3, GEO.4 o 04C.
+
+## GEO.2.2 — Backend GIS habitual y cierre de validación geométrica (completado con limitaciones)
+
+### Causa confirmada y corrección
+
+El proxy del frontend habitual apuntaba correctamente a `http://backend:7200`; no era un 404 del proxy ni de autenticación. La imagen del contenedor backend habitual estaba obsoleta: su OpenAPI solo registraba `POST /api/geometry/overlay`, el módulo cargado no tenía `create_multiple_overlay` y sus registros mostraban `POST /api/geometry/overlay/multiple` con 404. La comprobación de origen y sesión mostró por separado 403 sin origen permitido y 401 sin sesión DSS; esos estados no se interpretaron como ausencia de ruta.
+
+Se reconstruyó y recreó únicamente el servicio `backend` con el Compose existente, sin reiniciar dependencias ni modificar volúmenes o datos. El contenedor `cretevalleygis-backend-1` quedó `running/healthy` con imagen `sha256:ae2f2a3b6ec19f26932129dd19c31cb39f2c611bc4778385f10bc59130a25700`. En ejecución, `create_multiple_overlay` está disponible y OpenAPI registra las rutas binaria y múltiple. El proxy GIS sigue usando el servicio `backend:7200`.
+
+### Validación en el servicio y el navegador habituales
+
+Con una sesión DSS legítima, el panel GIS habitual ejecutó diez solicitudes de vista previa autenticadas a `/api/geometry/overlay/multiple`; los registros del backend muestran diez respuestas HTTP 200. En el visor se observaron estos resultados:
+
+| Operación | Resultado visible |
+| --- | --- |
+| Unión de tres geometrías | Válida, 9.571,92 km², 2 polígonos |
+| Intersección de tres geometrías disjuntas en común | `empty`, mensaje de superficie común vacía |
+| Intersección de dos geometrías solapadas | Válida, 855,9 km², 1 polígono |
+| Diferencia de un principal y dos exclusiones | Válida, 2.984,28 km², 1 polígono |
+| Diferencia simétrica de dos operandos | Válida, 5.991,3 km², 2 polígonos |
+
+La vista previa se representó en el mapa y se retiró al cancelar. Al eliminar un operando de una diferencia múltiple, la vista previa desapareció y se deshabilitó la generación hasta completar una selección válida. Al eliminar el principal, el selector quedó vacío y también se deshabilitó la generación. Después se eligió explícitamente otro principal; el cambio invalidó la vista previa anterior y una nueva diferencia con dos geometrías produjo 644,77 km² y 1 polígono. Se eliminaron todas las geometrías temporales: el proyecto QA volvió a mostrar cero elementos y ninguno se guardó ni se añadió como resultado.
+
+### Pruebas y alcance pendiente
+
+- `npm run test:geometry-operations`: **8 aprobadas, 0 fallidas**. Incluye selección, principal y exclusiones eliminados, cambio de principal, revisión geométrica, cambio de contexto, cancelación, respuesta tardía e identidad de confirmación.
+- Las comprobaciones de integración PostGIS existentes de GEO.2 (11 aprobadas) ya cubren compatibilidad binaria y cardinalidad simétrica inválida; no se repitieron porque GEO.2.2 no cambió código.
+- La ruta binaria está registrada y protegida: un POST local sintético sin sesión a ambas rutas recibió 401 `A valid DSS session is required`. La interfaz normal actual solo llama a la ruta múltiple, así que no se pudo observar un cálculo autenticado contra `/api/geometry/overlay` desde el navegador sin extraer o exponer credenciales. La unión con dos operandos sí se validó visualmente por la ruta múltiple.
+- No se cambió de proyecto ni se editó un operando mientras había una vista previa activa; hacerlo requería abandonar el proyecto QA sintético o cerrar la vista previa para abrir el editor. La invalidación por revisión/contexto y las respuestas canceladas o tardías permanecen cubiertas por las ocho pruebas de frontend. No se realizó una petición HTTP autenticada de cardinalidad inválida; se conserva la cobertura PostGIS existente y la interfaz deshabilita selecciones incompletas.
+
+GIS y DSS permanecieron abiertos; el backend GIS habitual terminó saludable. No hubo cambios de código GIS ni commit GIS: `DrawingToolbar.tsx` permanece intacto y ajeno a esta tarea. Se actualiza solo este seguimiento en DSS. No se modificaron publicaciones, geometrías guardadas, bases de trabajo, `.env`, secretos o volúmenes; no se fusiona `main` ni se inicia GEO.3, GEO.4 o 04C.
