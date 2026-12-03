@@ -11,9 +11,9 @@ import { restartBackendAdmin } from "../../controllers/admin.controller.js";
 
 describe("admin backend reload scheduling", () => {
   it("uses the established backend runtime marker path", () => {
-    expect(BACKEND_RELOAD_MARKER_PATH).toMatch(
-      /\/Backend\/runtime\/backendReloadMarker\.json$/
-    );
+    expect(BACKEND_RELOAD_MARKER_PATH.endsWith(
+      path.join("runtime", "backendReloadMarker.json")
+    )).toBe(true);
   });
 
   it("writes one exact reload marker after the response finishes", async () => {

@@ -276,6 +276,8 @@ describe("verified GIS Issue sources", () => {
   it("does not use the integration outside local development", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
+    vi.stubEnv("GIS_SERVICE_URL", "");
+    vi.stubEnv("GIS_SERVICE_TOKEN", "");
     await expect(resolveGisIssueSourcesOrThrow({ input }))
       .rejects.toMatchObject({ statusCode: 403, code: "GIS_INTEGRATION_DISABLED" });
   });

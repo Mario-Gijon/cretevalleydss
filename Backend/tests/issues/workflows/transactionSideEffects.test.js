@@ -17,10 +17,12 @@ const createSession = (events) => ({
 
 describe("issue workflow transaction and side-effect ordering", () => {
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
   it("commits, emails, and responds before ending the issue-creation session", async () => {
+    vi.stubEnv("DISABLE_OUTBOUND_EMAILS", "false");
     const events = [];
     const session = createSession(events);
     const prepare = vi.fn(async () => {
@@ -66,6 +68,7 @@ describe("issue workflow transaction and side-effect ordering", () => {
   });
 
   it("tolerates an invitation failure only after issue creation committed", async () => {
+    vi.stubEnv("DISABLE_OUTBOUND_EMAILS", "false");
     const events = [];
     const session = createSession(events);
     const emailError = new Error("provider unavailable");
