@@ -764,3 +764,24 @@ Se mantienen los límites de persistencia de 50.000 vértices y 6 MiB para entra
 La documentación técnica GIS está en `CreteValleyGIS/docs/manual-desarrollo.md`. El cambio local ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` sigue sin incluirse ni alterarse. No se modificaron las bases ni los volúmenes habituales, `.env`, secretos, geometrías persistidas, publicaciones históricas o Decision Plugins. Se conservan para GEO.4 los casos de cambio de proyecto/edición durante una solicitud activa y la verificación HTTP autenticada del endpoint binario de overlays que ya estaban anotados en GEO.2.2. No se fusiona con `main` ni se inicia GEO.3D, GEO.4 o 04C; GEO.3C se detiene aquí para revisión externa antes del siguiente hito.
 
 GIS publicó GEO.3C en `feat/gis-dss-integration`: `8af1a21a10f6487b403962ded85ae94ba5f2b47b` (`feat(gis): add topology-preserving geometry simplification`). Este registro se publica en un commit DSS independiente de la misma rama. No se inicia el siguiente hito hasta completar la revisión externa.
+
+## GEO.3C.1 — Conservación del MultiPolygon de un componente (completado)
+
+### Causa y corrección
+
+La revisión confirmó que el serializador genérico extrae los componentes de una superficie y entrega directamente como `Polygon` el único componente que encuentra. Por separado, la versión GDAL/OGR instalada también devuelve `Polygon` al aplicar `SimplifyPreserveTopology()` a un `MultiPolygon` válido de un componente, incluso cuando conserva un hueco. Para dos componentes devuelve `MultiPolygon`. La comprobación de tipo de GEO.3C detectaba la discrepancia correctamente, pero rechazaba ese resultado válido.
+
+La simplificación reenvuelve de forma segura el `Polygon` devuelto por GEOS en un contenedor OGR `MultiPolygon` cuando la fuente era un MultiPolygon de un componente. `AddGeometry()` conserva las coordenadas y anillos de la copia simplificada. El serializador reutilizado tiene ahora una opción de conservar el contenedor; solo se activa desde la ruta de simplificación para entradas MultiPolygon. Así se mantiene el tipo GeoJSON tras serializar tanto si GEOS devuelve Polygon como MultiPolygon. La comprobación posterior sigue validando tipo, componente, huecos y recuento de vértices. No cambia el comportamiento de Polygon ni las respuestas de overlays, envolvente convexa o buffers.
+
+### Pruebas y validación
+
+- Cinco pruebas backend dirigidas pasaron: MultiPolygon de un componente complejo con simplificación efectiva, mismo caso sin reducción, Polygon ordinario, MultiPolygon de dos componentes con hueco y el contrato de respuesta existente de los dos endpoints de overlay. La prueba del caso complejo compara las coordenadas serializadas con la salida OGR sin envolver y verifica que el envoltorio no altera coordenadas ni hueco.
+- Suite completa GIS: **192 pruebas; 30 omitidas** por requerir servicios externos, PostGIS o datos raster; todas las restantes aprobaron.
+- API y PostGIS desechables: **17/17 pruebas de integración aprobadas**. La nueva prueba envió un MultiPolygon con anillo exterior complejo y un hueco a `POST /api/geometry/simplify`; recibió HTTP 200 y GeoJSON MultiPolygon de un componente con los recuentos correctos y reducción efectiva. Guardó el resultado, lo recuperó como MultiPolygon y lo reutilizó en la unión de un overlay. La geometría original se recuperó idéntica y el overlay conservó su contrato de seis campos. No se montaron volúmenes y los contenedores temporales se retiraron automáticamente.
+- El backend GIS habitual se actualizó reconstruyendo y recreando solo `backend` con `docker compose up -d --no-deps backend`. Quedó saludable; `/health` y OpenAPI respondieron HTTP 200 y OpenAPI conserva `/api/geometry/simplify`. GIS y DSS respondieron HTTP 200. PostGIS mantuvo el mismo contenedor (`bea5344747a13c52d973061ceb3ef35e9e46e7bb684c58662574d319f7b9bf70`) y el volumen `cretevalleygis_postgis_data`.
+
+### Documentación y publicación
+
+GIS actualizó `CreteValleyGIS/docs/manual-desarrollo.md` con el comportamiento de GDAL/GEOS y la conservación del envoltorio MultiPolygon. No hubo cambios de frontend. No se escribieron geometrías sintéticas en los proyectos habituales ni se alteraron datos reales, publicaciones históricas, `.env`, secretos o credenciales. `DrawingToolbar.tsx` sigue como único cambio local ajeno y permanece excluido.
+
+GIS publicó GEO.3C.1 en `feat/gis-dss-integration`: commit `e922dd63d2f0eff101da14f8d2fe2559a3a35a9a` (`fix(gis): preserve single-component multipolygon simplification`). Este registro se publica en un commit DSS independiente. No se fusiona con `main` ni se inicia GEO.3D, GEO.4 o 04C; GEO.3C.1 se detiene aquí a la espera de revisión externa.
