@@ -449,3 +449,40 @@ El cambio local ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.
 | DSS/GIS, Docker y consola del navegador | Los Compose existentes ya estaban activos; GIS: frontend y QWC2 arriba, backend saludable, PostGIS saludable y QGIS Server arriba. DSS: frontend y backend arriba; Decision Models y Model Forge saludables. Puertos habituales 5177/5173 publicados localmente. Las pestañas integradas cargaron DSS dashboard e Issue GIS; tras volver de la pestaña DSS, GIS continuó en el Issue sin redirección ni errores de JavaScript. OpenFreeMap devolvió cinco avisos 404 de rangos de glifos Open Sans, que MapLibre resolvió localmente y no impidieron renderizar el mapa ni las curvas. |
 
 DSS no requiere cambios de aplicación en AUD.3B. El cambio ajeno y preexistente de CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx permanece intacto y excluido. No se modificaron bases de datos, publicaciones históricas, volúmenes, .env ni Decision Plugins. GIS publicó las correcciones y pruebas en feat/gis-dss-integration con e4e7da7. Este seguimiento registra el commit de recuperación de GIS. No fusionar con main ni comenzar AUD.4 o 04C.
+
+## AUD.4 — Validación integral y cierre DSS–GIS (completado)
+
+### Resultado
+
+AUD.1A, AUD.1A.1, AUD.1B, AUD.2, AUD.3A y AUD.3B quedan cerrados con sus hallazgos, cambios y limitaciones registrados en las secciones anteriores. La validación de extremo a extremo no encontró defectos bloqueantes adicionales de seguridad, permisos, integridad de análisis o conservación de publicaciones. La base actual es suficientemente sólida para retomar 04C posteriormente; AUD.4 no inicia 04C ni fusiona con `main`.
+
+No se requirieron cambios de código de aplicación. Se corrigieron fixtures de prueba para incluir `sid`/`authVersion`, probar explícitamente datos GIS parciales y mantener las pruebas aisladas de variables externas; se hizo portable una aserción de ruta del backend DSS para los contenedores con raíz `/app`. Los correos salientes permanecieron desactivados en el entorno de ejecución. No se tocaron Decision Plugins, `.env`, bases, publicaciones históricas ni volúmenes de usuario. El cambio ajeno preexistente en `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` se preserva fuera del commit.
+
+### Pruebas finales
+
+| Área | Resultado |
+| --- | --- |
+| GIS backend + PostGIS desechable | 121 pruebas aprobadas. Incluye las 21 comprobaciones que requerían PostGIS y pruebas HTTP reales sobre esquema temporal. El reinicio de un backend desechable recuperó una solicitud como `completed` con `partial_data` y su ID de análisis. |
+| HTTP DSS–GIS | La prueba integral `dssGisWorkflow.integration.test.js` aprobó con MongoDB en memoria y GIS/PostGIS desechables: Issue con alternativas de proyectos distintos, sincronización de criterios, append idempotente, preservación de entrada manual, publicación inmutable, revocación del experto y borrado del proyecto de origen sin pérdida de la publicación. La comparación objetiva HTTP también aprobó sus 2 casos, incluida medición parcial con valor, calidad y procedencia. |
+| DSS backend | Suite completa en entorno E2E desechable: 112 archivos y 1.118 pruebas aprobadas; 1 prueba omitida en la suite general, ejecutada por separado mediante la integración HTTP y aprobada. La primera ejecución desde el host no pudo abrir el listener de prueba (`EPERM`, 66 errores de entorno); se repitió dentro del contenedor desechable y pasó. |
+| DSS frontend | 151 archivos y 1.064 pruebas aprobadas. |
+| Playwright DSS | 8 recorridos aprobados: login/logout, creación de Issue, evaluación, invitación, ponderación, aislamiento de permisos, resolución Borda y resolución 2-tuple. Se usaron cuentas y base E2E sintéticas. |
+| GIS frontend | Aprobados los 11 comandos disponibles de prueba: terreno 3D, curvas globales, proyección, imágenes de alta resolución, persistencia, sesión compartida, proyectos, análisis persistentes, criterios, comparaciones y preferencias. `npm run typecheck` y build de producción aprobados. |
+| Builds DSS/GIS | Builds de producción aprobados. Se mantienen los avisos ya conocidos de paquetes cartográficos mayores de 500 kB; no se inició una optimización de bundles. El frontend DSS no define un script separado de typecheck. |
+
+La prueba integral cubrió datos de criterio completos, parciales y ausentes; append/replace y la conservación de criterios y alternativas manuales; creación de Issue desde DSS con fuentes GIS multiproyecto; evaluación, autorización/revocación y consulta de snapshot histórico. Se usaron exclusivamente MongoDB/PostGIS y usuarios sintéticos para operaciones mutables. Las comprobaciones de sesiones y revocación individual/global se ejecutaron con identidades temporales; no se cerró ni cambió la identidad real del navegador.
+
+### Validación visual
+
+En el navegador integrado se revisaron las pestañas de DSS y GIS con un Issue histórico finalizado que tenía modelo y datos reales de lectura. Se comprobaron mapa global 2D y 3D, visor aislado y `Con entorno`, capas Sentinel, PNOA y NASA, opacidad y orden, curvas globales y del modelo, navegación entre alternativas, recuperación del foco, y temas claro/oscuro. Se observaron curvas continuas en teselas vecinas; el benchmark cartográfico de montaña 6×6 retuvo 4 teselas DEM y generó 111.330 segmentos en aproximadamente 531 ms (intervalo común efectivo de 500 m). Las preferencias temporales se restauraron. No hubo errores de JavaScript. No se editó el Issue ni su publicación.
+
+El control de tamaño del navegador no aplicó el viewport móvil solicitado; el modo responsive queda sin verificación visual en esta sesión. Las vistas de escritorio quedaron comprobadas. Las pestañas originales DSS (`5173`) y GIS (`5177`) permanecen abiertas.
+
+### Recursos, operación y límites
+
+- Se mantienen un único worker GIS, el límite de 8 MiB para mutaciones API, los topes geométricos/raster existentes, y la caché LRU de 1.024 manejadores de trabajos. La caché frontend de curvas mantiene sus topes de 32 colecciones y 360.000 segmentos. Abortos y solicitudes obsoletas se verificaron con las pruebas de preferencias y sesión.
+- No se borran automáticamente DEM ni rásteres históricos porque pueden estar referenciados por análisis y publicaciones. Los registros de trabajos completados en memoria pueden permanecer durante la vida del proceso; una política de caducidad segura y el rate limiting de entrada quedan aplazados para una necesidad de despliegue medida, no son bloqueos de uso local.
+- Los dos Compose normales permanecieron levantados y se verificaron de nuevo después de limpiar las pruebas: DSS frontend 5173/backend 5000; Decision Models y Model Forge saludables. GIS frontend 5177/backend 7200 saludable, PostGIS saludable, QGIS Server 8085 y QWC2 arriba. Los contenedores y volúmenes creados solo para AUD.4 se retiraron; los servicios, datos y volúmenes normales no se detuvieron ni alteraron.
+- Los comandos de reproducción son `python -m unittest discover -s /app/tests -v` para GIS en su contenedor de prueba; `bun run test` en `CreteValleyDSS/Backend`; `bun run test -- --maxWorkers=1` en `CreteValleyDSS/Frontend`; `npm run test:e2e` con `E2E_BASE_URL` apuntando al frontend E2E; y `npm --prefix Backend test -- tests/dssGisWorkflow.integration.test.js` con Mongo/PostGIS desechables y variables de integración de prueba. En `CreteValleyGIS/Frontend`, ejecutar `npm run typecheck`, `npm run build` y los 11 scripts `test:*` enumerados en `package.json`. Los scripts de integración mutables deben ejecutarse únicamente contra la red y datos desechables descritos en el setup E2E; mantener `DISABLE_OUTBOUND_EMAILS=true`.
+
+SHA de código/pruebas de cierre publicados en `feat/gis-dss-integration`: GIS `6ad030a0c28882880d83e953f47243d2c92a0ba9`; DSS `65c2876c9542f509758aa439a0b88e993ed2e5bf`. Este registro se publica en un commit documental independiente de DSS; su SHA final se confirma en el informe de cierre. No se fusiona con `main`, no se modifica `DrawingToolbar.tsx` y no se comienza 04C.
