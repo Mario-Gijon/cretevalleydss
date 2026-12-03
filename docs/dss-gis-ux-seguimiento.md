@@ -633,3 +633,20 @@ El panel existente admite seleccionar entre dos y veinte áreas para unión/inte
 ### Publicación y preservación
 
 La guía técnica GIS se actualizó para reflejar los contratos, límites y CRS vigentes. GIS publicó la implementación en `35488a1b250cdfad4dbc1013328be6d00b150f2e`, en `feat/gis-dss-integration`; este registro se publica en un commit DSS independiente de la misma rama. El cambio preexistente y ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` se conservó intacto y queda fuera del commit. No se modificaron `.env`, secretos, bases de trabajo, publicaciones históricas, Decision Plugins ni volúmenes. No se fusiona con `main` ni se inicia GEO.3, GEO.4 o 04C.
+
+## GEO.2.1 — Coherencia de la selección de áreas en operaciones geométricas (completado)
+
+### Causa y corrección
+
+Al desaparecer el área principal, el selector mostraba la primera geometría disponible como alternativa mientras el estado mantenía el ID eliminado. También se normalizaba la selección solo al representarla, por lo que IDs ausentes podían ocupar plazas del límite de 20 áreas/19 exclusiones. GIS ahora normaliza y sincroniza las selecciones con las áreas disponibles: no sustituye automáticamente el principal eliminado, limpia los IDs inexistentes y duplicados, excluye el principal de las exclusiones y libera las plazas de selección. El selector muestra una opción vacía, la descripción solicita una elección explícita y no se puede generar hasta tener una selección válida. La transición a diferencia simétrica conserva una selección de más de dos para que el usuario la reduzca expresamente.
+
+El guard de vista previa existente mantiene operación, IDs ordenados, revisiones y contexto. La eliminación o cambio de selección limpia la vista previa; la verificación de identidad y tokens del hook bloquea respuestas tardías y confirmaciones obsoletas. No se modificaron el hook ni el backend, contratos API o límites.
+
+### Pruebas y validación
+
+- `npm run test:geometry-operations`: **8 aprobadas, 0 fallidas**. Cubre principal y exclusiones eliminados, deduplicación, plazas liberadas y no resurrección de IDs, cambio de principal, transiciones con cardinalidades distintas, invalidación de identidad, solicitudes tardías y confirmación vigente.
+- `npm run typecheck` y `npm run build`: aprobados. Se mantiene el aviso conocido de Vite sobre un paquete cartográfico mayor de 500 kB.
+- Navegador en proyecto QA sintético con cuatro áreas sin guardar: al borrar el principal con diferencia abierta, el selector quedó vacío, la descripción pidió elegir un principal, las exclusiones no pudieron activarse y la generación quedó deshabilitada. Elegir otro principal retiró esa misma área de las exclusiones. Borrar una exclusión y luego un operando seleccionado de unión actualizó contadores y selecciones; después se pudo añadir y seleccionar una nueva geometría. Se retiraron todas las áreas sintéticas y no se guardó ninguna.
+- La petición de vista previa desde la aplicación GIS normal devolvió `Not Found`, por lo que no se pudo comprobar en navegador la retirada de una capa de vista previa ya generada. La prueba determinista de identidad/tokens sí cubre el rechazo de una respuesta obsoleta; no se repitieron pruebas de backend/PostGIS porque no hubo cambios en esos componentes.
+
+Los servicios normales GIS y DSS permanecieron activos; ambos frontends respondieron HTTP 200. No se modificaron datos guardados, bases, volúmenes, publicaciones, secretos ni `.env`. El cambio ajeno de `DrawingToolbar.tsx` permaneció fuera del commit. GEO.2.1 se publica en `feat/gis-dss-integration`; no se fusiona con `main` ni se inicia GEO.3, GEO.4 o 04C.
