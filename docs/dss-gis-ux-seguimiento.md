@@ -593,3 +593,43 @@ La revisión del antimeridiano confirmó que las entradas de buffer ya rechazaba
 - Sin limitaciones pendientes ni cambio de UI. El antimeridiano y los límites geográficos documentados por GEO.1 se conservan.
 
 GIS publicó GEO.1.1 en `feat/gis-dss-integration`: `aaa73ee48944e25625204a7f5e515798a920483d` (`fix(gis): preserve buffer input complexity limit`). Este registro se publica en un commit independiente de DSS. El cambio local ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` sigue excluido e intacto; no se modificaron `.env`, bases, publicaciones ni volúmenes. No se fusiona con `main` ni se inicia GEO.2, GEO.3, GEO.4 o 04C.
+
+## GEO.2 — Diferencia simétrica y operaciones geométricas múltiples (completado)
+
+### Alcance y semántica
+
+GIS amplía el panel de operaciones geométricas con unión, intersección, diferencia principal menos exclusiones y diferencia simétrica. Las salidas son nuevas geometrías independientes; las originales no se alteran. Se conservan Polygon/MultiPolygon, huecos y componentes separados. Una salida sin superficie informa `result_status: "empty"` y no se puede añadir como área. Los cálculos siguen usando OGR/GEOS en EPSG:3857, con medidas de superficie y perímetro calculadas por las métricas esféricas existentes.
+
+- Unión múltiple: `A ∪ B ∪ ...`; solapes contados una sola vez.
+- Intersección múltiple: `A ∩ B ∩ ...`; el cálculo termina al aparecer una combinación vacía.
+- Diferencia: `A − (B ∪ C ∪ ...)`; el primer elemento es el área principal y todos los restantes son exclusiones.
+- Diferencia simétrica: `A △ B`; se limita a exactamente dos geometrías.
+
+### Contratos y protección de recursos
+
+- El contrato binario existente permanece en `POST /api/geometry/overlay`, con `operation`, `geometry_a` y `geometry_b`; conserva `union`, `intersection` y `difference`.
+- `POST /api/geometry/overlay/multiple` acepta `{"operation":"union|intersection|difference|symmetric_difference","geometries":[...]}` en orden. Unión/intersección/diferencia necesitan 2–20 geometrías superficiales; diferencia simétrica necesita exactamente 2.
+- Cada entrada acepta hasta 50.000 vértices y 6 MiB; el conjunto de entradas se limita a 100.000 vértices. La estructura, los tipos y el presupuesto combinado se validan antes de las comprobaciones topológicas; no se reparan ni simplifican entradas.
+- El cuerpo HTTP mantiene su protección de 8 MiB y la ruta múltiple pasa por el mismo middleware, autenticación, permisos y sanitización de errores que las rutas existentes.
+- Cada operación sucesiva limita resultados intermedios a 100.000 vértices; el resultado final mantiene el límite de persistencia de 50.000 vértices y se vuelve a validar con el contrato completo, incluidos tamaño serializado y geometría GeoJSON persistible.
+- Unión de exclusiones usa `UnionCascaded()` y unión múltiple usa el mismo mecanismo eficiente. Intersección y diferencia conservan su semántica explícita y se ejecutan sin reproyectar cada resultado intermedio.
+- Se mantienen EPSG:3857 y las protecciones de GEO.1 frente a segmentos que cruzan el antimeridiano y latitudes fuera de Web Mercator. Los topes de buffer (10.000 vértices, 50 km, 4° y 500 km) y los topes de análisis raster no cambian.
+
+### Interfaz, estado y persistencia
+
+El panel existente admite seleccionar entre dos y veinte áreas para unión/intersección; presenta selector principal y exclusiones para diferencia, y exactamente dos operandos para diferencia simétrica. Muestra superficie, perímetro, polígonos, CRS y advertencias en la vista previa. Añadir confirma una nueva área; cancelar elimina la vista previa. La identidad de la vista previa incorpora operación, orden e IDs, revisiones geométricas y contexto de proyecto/sesión. La edición o eliminación de operandos, el cambio de proyecto, el cierre del panel o respuestas asíncronas tardías invalidan la vista previa y bloquean la confirmación obsoleta. Se reutiliza el guardado GIS existente; no hubo migraciones ni cambios de aplicación DSS.
+
+### Pruebas y validación real
+
+| Comprobación | Resultado |
+| --- | --- |
+| Suite backend GIS completa | **154 pruebas ejecutadas, 0 fallidas, 24 omitidas** por requerir dependencias/servicios externos. Corrió aislada y con montajes de solo lectura. Incluye semántica múltiple, límites de vértices, resultados intermedios, vacío, entradas inválidas, antimeridiano/polos y regresiones de overlays, buffers y análisis raster. |
+| Integración HTTP/PostGIS desechable | **11 aprobadas, 0 fallidas**. Base PostGIS aislada y temporal, sin volúmenes persistentes; creó, leyó y reutilizó geometrías sintéticas; comprobó compatibilidad binaria, nueva ruta y rechazo de diferencia simétrica con cardinalidad incorrecta. |
+| Frontend | `npm run test:geometry-operations`: **5 aprobadas, 0 fallidas**. `npm run typecheck` y `npm run build`: aprobados. El build conserva el aviso conocido de Vite sobre un paquete cartográfico mayor de 500 kB. |
+| Navegador, cuatro operaciones | En el visor temporal se ejecutaron unión con tres entradas y salida MultiPolygon (10.003,25 km²; 2 polígonos), intersección múltiple (88,18 km²; 1 polígono), diferencia A menos dos exclusiones (4.698,05 km²; 1 polígono con huecos) y diferencia simétrica de dos entradas (6.110,11 km²; 2 polígonos). También se canceló una vista previa sin añadirla. |
+| Guardado, recarga y reutilización visual | Se dibujaron tres áreas sintéticas en un proyecto desechable, se generó una unión MultiPolygon de 3.179,89 km² y 2 polígonos, se añadió y guardó, y se guardaron las entradas. Tras recargar, el proyecto recuperó las cuatro geometrías como guardadas; se reutilizó el resultado junto con una de sus áreas y se observó una nueva vista previa correcta. El entorno de prueba se aisló de la base y los volúmenes de trabajo. |
+| Servicios GIS/DSS | Los servicios habituales permanecieron activos; se levantaron además una API y una UI temporales conectadas solo a la base PostGIS desechable para la validación. |
+
+### Publicación y preservación
+
+La guía técnica GIS se actualizó para reflejar los contratos, límites y CRS vigentes. Se publican los cambios GIS y este registro en `feat/gis-dss-integration`; los SHA completos se informan en el cierre. El cambio preexistente y ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` se conservó intacto y queda fuera del commit. No se modificaron `.env`, secretos, bases de trabajo, publicaciones históricas, Decision Plugins ni volúmenes. No se fusiona con `main` ni se inicia GEO.3, GEO.4 o 04C.
