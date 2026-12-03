@@ -681,3 +681,33 @@ La vista previa se representó en el mapa y se retiró al cancelar. Al eliminar 
 - No se cambió de proyecto ni se editó un operando mientras había una vista previa activa; hacerlo requería abandonar el proyecto QA sintético o cerrar la vista previa para abrir el editor. La invalidación por revisión/contexto y las respuestas canceladas o tardías permanecen cubiertas por las ocho pruebas de frontend. No se realizó una petición HTTP autenticada de cardinalidad inválida; se conserva la cobertura PostGIS existente y la interfaz deshabilita selecciones incompletas.
 
 GIS y DSS permanecieron abiertos; el backend GIS habitual terminó saludable. No hubo cambios de código GIS ni commit GIS: `DrawingToolbar.tsx` permanece intacto y ajeno a esta tarea. Se actualiza solo este seguimiento en DSS. No se modificaron publicaciones, geometrías guardadas, bases de trabajo, `.env`, secretos o volúmenes; no se fusiona `main` ni se inicia GEO.3, GEO.4 o 04C.
+
+## GEO.3A — Buffers interiores y exteriores (completado)
+
+### Alcance y semántica
+
+Se amplió el endpoint existente `POST /api/geometry/buffer` con `direction: "outward" | "inward"`; si se omite, conserva `outward` y el comportamiento anterior. `distance_m` sigue siendo una magnitud positiva. El exterior admite Point, LineString, Polygon y MultiPolygon y mantiene la superficie original; el interior solo admite Polygon y MultiPolygon y pasa una distancia negativa a OGR/GEOS. Los huecos se amplían, los componentes pueden desaparecer y una superficie puede separarse en varios polígonos. No se reparan ni simplifican geometrías.
+
+La respuesta declara dirección y `result_status` (`success` o `empty`). Un resultado válido solo puede ser Polygon/MultiPolygon; una reducción que elimina la superficie devuelve explícitamente `geometry: null`, `result_geometry_type: null` y una advertencia, sin botón para añadir. No se requiere migración ni se cambian contratos de DSS.
+
+### Backend, límites e interfaz
+
+Se reutilizan GDAL/OGR/GEOS y el CRS métrico local UTM seleccionado para el área. La operación es plana en dicha proyección; no se presenta como buffer geodésico global ni usa EPSG:3857 para calcular distancias. Se mantienen los límites: 10.000 vértices de entrada, distancia máxima de 50 km, 4° por lado, extensión métrica de salida de 500 km, persistencia de 50.000 vértices y 6 MiB, y cuerpo HTTP de 8 MiB. Se valida la salida métrica, su transformación y el GeoJSON serializado; los excesos se rechazan con error comprensible. Continúan los rechazos de regiones polares y cruces del antimeridiano.
+
+La ficha existente ofrece Exterior/Interior solo en superficies y únicamente Exterior para puntos/líneas. La vista previa muestra métricas de superficie solo cuando proceden, diferencia con signo verbal, perímetro, número de polígonos, distancia, dirección y CRS. La identidad incluye elemento, revisión, tipo, dirección, distancia y contexto; los cambios, cancelaciones y respuestas tardías invalidan el resultado y la confirmación vuelve a verificar la identidad. El resultado se incorpora como elemento independiente y sigue el guardado existente, sin cambiar el origen.
+
+### Pruebas y validación
+
+- Backend GIS completo: `unittest discover -s /app/tests -v`, **166 casos, 26 omitidos por requerir una API/PostGIS/datos externos configurados, resto aprobado**. Incluye las regresiones unitarias de distancias, áreas, huecos, desaparición y división de componentes, tipos, CRS, antimeridiano, regiones polares y complejidad.
+- Integración HTTP en backend y PostGIS desechables: **2/2 aprobadas**. Cubren compatibilidad sin `direction`, interior/exterior, resultado vacío, tipos/distancias inválidos, sesión ausente, límite HTTP de 8 MiB, guardado, recarga, preservación del origen y reutilización del resultado en unión múltiple. La base temporal no usó volúmenes; se retiró al terminar.
+- Frontend: `npm run test:geometry-buffer` **4/4**, `npm run test:geometry-operations` **8/8**, `npm run typecheck` y `npm run build` aprobados. Vite mantiene el aviso de paquete cartográfico mayor de 500 kB.
+- GIS habitual, con sesión DSS legítima: se observaron en el mapa buffers exteriores de punto, línea y polígono, una reducción interior, el cambio de un polígono con cuello estrecho a **dos componentes**, el resultado vacío para una superficie pequeña, y la retirada inmediata de la vista previa al cambiar distancia o dirección y al cancelar. La UI omitió el área original de punto/línea y mostró el CRS; se corrigió una advertencia vacía duplicada detectada durante esta revisión.
+- Validador visual aislado con autenticación DSS legítima y PostGIS temporal: una superficie sintética con hueco produjo un buffer interior cuyo hueco aumenta; se añadió como área, se guardó, se recargó desde la base temporal y se reutilizó en la vista previa de unión GEO.2. Se descartó toda la base temporal. En GIS habitual se usó el proyecto QA vacío solo con elementos locales sin guardar; al terminar se descartaron en la interfaz y el proyecto volvió a mostrar cero elementos.
+
+Las comprobaciones visuales de GEO.2 sobre edición de operandos durante una vista previa y cambio de proyecto, así como las comprobaciones HTTP autenticadas de cardinalidad inválida que quedaron pendientes, se mantienen previstas para GEO.4 y **no se declaran realizadas en GEO.3A**. Tampoco se ejecutaron suites que requieren los datos raster externos; las pruebas omitidas conservan sus razones.
+
+### Publicación y datos
+
+El backend GIS habitual se reconstruyó y recreó sin reiniciar dependencias; la PostGIS y los volúmenes normales se conservaron. Se verificaron desde el navegador solicitudes autenticadas reales y representación de resultados en el mapa. El frontend GIS y DSS permanecen abiertos. No se guardaron geometrías de prueba en proyectos habituales, ni se alteraron datos de trabajo o publicaciones históricas. Se conserva sin incluir el cambio local ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx`.
+
+Commit GIS de GEO.3A publicado en `feat/gis-dss-integration`: `f25737b8f6108437ec122998c376e678467a9784`. Este registro queda publicado en el commit DSS que incorpora esta sección. No se fusiona con `main` ni se inicia GEO.3B, GEO.3C, GEO.3D, GEO.4 o 04C. GEO.3B queda a la espera de la revisión externa indicada en el encargo.
