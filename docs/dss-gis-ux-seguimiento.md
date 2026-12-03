@@ -486,3 +486,45 @@ El control de tamaño del navegador no aplicó el viewport móvil solicitado; el
 - Los comandos de reproducción son `python -m unittest discover -s /app/tests -v` para GIS en su contenedor de prueba; `bun run test` en `CreteValleyDSS/Backend`; `bun run test -- --maxWorkers=1` en `CreteValleyDSS/Frontend`; `npm run test:e2e` con `E2E_BASE_URL` apuntando al frontend E2E; y `npm --prefix Backend test -- tests/dssGisWorkflow.integration.test.js` con Mongo/PostGIS desechables y variables de integración de prueba. En `CreteValleyGIS/Frontend`, ejecutar `npm run typecheck`, `npm run build` y los 11 scripts `test:*` enumerados en `package.json`. Los scripts de integración mutables deben ejecutarse únicamente contra la red y datos desechables descritos en el setup E2E; mantener `DISABLE_OUTBOUND_EMAILS=true`.
 
 SHA de código/pruebas de cierre publicados en `feat/gis-dss-integration`: GIS `6ad030a0c28882880d83e953f47243d2c92a0ba9`; DSS `65c2876c9542f509758aa439a0b88e993ed2e5bf`. Este registro se publica en un commit documental independiente de DSS; su SHA final se confirma en el informe de cierre. No se fusiona con `main`, no se modifica `DrawingToolbar.tsx` y no se comienza 04C.
+
+## FIX.NASA.1 — Disponibilidad y selección de imágenes NASA GIBS (completado)
+
+### Causa y correcciones
+
+- El visor aislado podía inicializar NASA con la fecha UTC actual antes de consultar el dominio temporal del producto. El 3 de diciembre de 2026 MODIS Terra todavía no publicaba observaciones para esa fecha: NASA GIBS ofrecía como última fecha el 2 de diciembre. Solicitar la fecha futura devolvía una tesela ausente. No era un problema de CORS, CRS, resolución ni composición Three.js.
+- Una fecha publicada tampoco garantiza cobertura en cada tesela. En Jaén, la tesela MODIS Terra del 2 de diciembre devolvió un JPEG negro sin observación; el estado anterior interpretaba el HTTP 200 como imagen disponible. Para el 2 de noviembre, las teselas de Jaén sí contenían imagen. El visor ahora distingue una fecha ausente del catálogo, un JPEG sin cobertura local y un error real de descarga.
+- GIS consulta `DescribeDomains` de NASA GIBS al activar una fuente, selecciona su fecha más reciente que ya comenzó en UTC y respeta las fechas históricas manuales. Al cambiar de producto conserva la fecha si su dominio la incluye; si no, selecciona expresamente la última publicada. Un catálogo vacío válido se diferencia de un XML inválido o de un error de red.
+- Se detectan imágenes vacías muestreando píxeles de los JPEG GIBS. OpenLayers agrega la cobertura de las teselas visibles; MapLibre comprueba la tesela que cubre el centro y vuelve a comprobarla al mover el mapa. Las solicitudes obsoletas se cancelan. Se agregó reintento de descarga/consulta sin reiniciar el mapa o visor. El visor Three.js elimina la textura anterior al cambiar la fecha, evita conservar una imagen de otra fecha y pide renderizado al completar o retirar la capa.
+- Los estados visibles distinguen consulta de fechas, descarga, disponible, cobertura parcial, sin observaciones, zona sin cobertura y error de conexión. Los cinco productos usan sus identificadores oficiales, `GoogleMapsCompatible_Level9`, JPEG y su zoom nativo máximo 9; las atribuciones indican NASA GIBS · ESDIS. Las resoluciones nominales son 250 m al nadir para MODIS y 375 m al nadir para VIIRS.
+
+### Productos y metadatos oficiales comprobados
+
+Se revisaron [GetCapabilities WMTS de NASA GIBS](https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/wmts.cgi?SERVICE=WMTS&REQUEST=GetCapabilities&VERSION=1.0.0), `DescribeDomains` temporal y teselas reales el 3 de diciembre de 2026. Los dominios reportaron:
+
+| Producto | Capa oficial | Resolución nominal | Última fecha reportada |
+| --- | --- | --- | --- |
+| MODIS Terra | `MODIS_Terra_CorrectedReflectance_TrueColor` | 250 m | 2026-12-02 |
+| MODIS Aqua | `MODIS_Aqua_CorrectedReflectance_TrueColor` | 250 m | 2026-12-03 |
+| VIIRS Suomi NPP | `VIIRS_SNPP_CorrectedReflectance_TrueColor` | 375 m | 2026-11-02 |
+| VIIRS NOAA-20 | `VIIRS_NOAA20_CorrectedReflectance_TrueColor` | 375 m | 2026-12-03 |
+| VIIRS NOAA-21 | `VIIRS_NOAA21_CorrectedReflectance_TrueColor` | 375 m | 2026-12-03 |
+
+Los cinco productos estuvieron presentes en GetCapabilities con JPEG y la matriz nativa indicada. Se solicitaron teselas reales en Jaén (z9/x250/y197) para el 2 de noviembre; los cinco devolvieron imagen con datos. Se comprobó CORS en la respuesta. Las imágenes RGB son visualizaciones satelitales; la resolución nominal y los huecos por nubes/adquisición no permiten interpretarlas como bandas analíticas continuas.
+
+### Pruebas y validación visual
+
+| Comprobación | Resultado |
+| --- | --- |
+| GIS `npm run test:nasa-gibs` | Aprobada. Productos y aliases, matriz/formatos/zoom, rangos temporales, fecha actual no publicada, fecha manual, cambio de producto, catálogo vacío frente a metadatos inválidos, tesela negra, tesela 404, fallo 503, reintento recuperado, cancelación de solicitud obsoleta, coordenadas Jaén y opacidad 0/100. |
+| GIS typecheck y build de producción | `npm run typecheck` y `npm run build` aprobados. Se mantiene el aviso conocido de paquetes cartográficos mayores de 500 kB. |
+| GIS regresiones relacionadas | Aprobados `test:high-resolution-imagery`, `test:terrain-coordinate-projection`, `test:terrain-model` (56 comprobaciones) y `test:display-preferences`. |
+| Navegador integrado, mapa global 2D | MODIS Aqua del 2026-11-02 se vio renderizado sobre el mapa 2D. Se probó opacidad 0 % y 100 %. Con Terra el selector mostró automáticamente 2026-12-02; en la zona de Jaén el estado indicó «Zona sin cobertura», correctamente. |
+| Navegador integrado, mapa global 3D | MODIS Aqua del 2026-11-02 se vio sobre el relieve MapLibre. Se ocultó temporalmente Sentinel para comprobar la capa NASA independientemente, sin cambiar la cámara. Estado «Imagen disponible». |
+| Navegador integrado, visor Three.js | Se utilizó el Issue finalizado y con modelo «Hito 03C.3 GIS TOPSIS completo 20261130», alternativa Jaén Oeste, no el proyecto Test. Terra seleccionó 2026-12-02 al activarse; el visor indicó cobertura local ausente. Con fecha manual 2026-11-02 se vio la textura NASA sobre el modelo, tanto aislado como con entorno. Se probaron opacidad 0/100, cambio de producto con conservación de fecha y apagado de capa sin mover la cámara. El modelo usado tiene 18,53 km², 2,3 veces el área orientativa de 8,17 km²: representa el mismo orden de superficie, pero no es una geometría de exactamente ese tamaño. |
+| DSS/GIS y operación | Los frontends locales respondieron HTTP 200 en `5173` y `5177`. Los Compose normales estaban activos y saludables donde corresponde; ambas pestañas integradas quedaron abiertas. Se restauraron a su estado previo las preferencias visuales temporales. No se modificaron Issues, análisis, publicaciones ni datos. |
+
+### Límites y publicación
+
+Los estados de cobertura del mapa 2D agregan las teselas visibles; el visor aislado clasifica el conjunto de teselas recortadas al modelo. El estado MapLibre consulta una tesela representativa del centro, por lo que describe el centro del mapa y no calcula el porcentaje de cobertura de todo el viewport. La clasificación negra se limita a estas capas GIBS True Color JPEG; no se aplica a otras fuentes. Las observaciones de fecha y cobertura cambian en NASA GIBS y deben consultarse en vivo, no tratarse como catálogo estático.
+
+GIS implementa FIX.NASA.1 en el commit `0792e6716b36ddb43cb416daf0eeb1ac6924dac0` de `feat/gis-dss-integration`; este seguimiento se publica en un commit DSS independiente, cuyo SHA se incluye en el informe de cierre. El cambio local ajeno de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` quedó intacto y excluido. No se modificaron `.env`, bases, volúmenes, Decision Plugins ni publicaciones. No se fusiona con `main` ni se inicia 04C. SHA remoto GIS verificado: `0792e6716b36ddb43cb416daf0eeb1ac6924dac0`.
