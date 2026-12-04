@@ -1092,4 +1092,32 @@ La prueba real adicional del método HTTP interno del script fue rechazada por r
 
 04C.pre había revisado la descarga regional de Grecia de GSA (42.811.088 bytes; datos del período hasta 2018). La [FAQ de GSA](https://globalsolaratlas.info/support/faq) declara CC BY 4.0 y atribución; las páginas regionales añaden condiciones obligatorias y vinculantes. La página oficial de términos no fue legible durante esta revisión, por lo que no se determina el alcance concreto para transformación, redistribución, WMS o uso comercial. GSA sigue como candidato y no se incorporó al catálogo ejecutable.
 
-Siguiente propuesta: 04C.1B revisará con el proveedor las discrepancias de unidad/plano y, luego de decidir productos habilitados, integrará un catálogo GIS con capas explícitas por fuente y plano. Mantendrá SARAH3 y ERA5 separados, mostrará período/resolución/procedencia y respetará NoData. La capa cartográfica y el análisis numérico podrán usar COG/original según corresponda. No se iniciaron endpoints, WMS, frontend, análisis zonales, persistencia solar ni criterios DSS. Este hito queda detenido para revisión externa; no iniciar 04C.1B hasta aprobación.
+04C.1B completó el catálogo y su integración de backend; véase el apartado siguiente. La preparación de la visualización queda para 04C.2, pendiente de revisión externa de este hito.
+
+## 04C.1B — Catálogo de productos solares e integración con el backend GIS
+
+Se continuó sobre `feat/gis-dss-integration`: GIS partió de `47b16f96231dd2ca70bb25a872e98bad65d1923a` y DSS de `09829da342fc00fcebded70be014e644a6a83055`. El cambio ajeno local de `DrawingToolbar.tsx` se preservó. GIS publicó el commit `38e81fbcc87f98ea5607c81adfc5ff6d914e38c8` (`feat(gis): integrate verified solar raster product catalog`) mediante push normal.
+
+### Arquitectura y catálogo
+
+GIS comparte ahora una única definición de producto entre `QGIS/scripts/solar_products.py`, `QGIS/scripts/acquire_solar_products.py` y `Backend/app/solar_catalog.py`. Se mantienen los ocho IDs de 04C.1A para irradiación y rendimiento PVGIS 6 2014–2024, en fuentes ERA5/SARAH3 y planos horizontal/óptimo. El endpoint autenticado de solo lectura `GET /api/solar/products` enumera los ocho conocidos, incluidos los no instalados, con metadatos de fuente, variable, plano, unidad, período, cobertura, resolución de cuadrícula publicada, NoData, licencia, atribución, procedencia, advertencias, disponibilidad y habilitación analítica. OpenAPI publica el contrato.
+
+La respuesta separa la presencia física del estado semántico. Los estados de disponibilidad son `not_installed`, `installation_incomplete`, `installed_unverified`, `installed_verified`, `corrupt_or_incompatible` y `storage_unavailable`. El catálogo no acepta rutas/URLs del cliente, no expone rutas internas o hashes locales, no lee píxeles y no descarga ni recorre directorios al arrancar o atender consultas. `SOLAR_PRODUCTS_ROOT=/io/data/solar` queda dentro del volumen de datos existente; 04C.1B no instaló productos en ese volumen, no cambió su definición, no modificó bases ni ejecutó migraciones.
+
+### Interpretación semántica y verificación
+
+La [ficha JRC](https://data.jrc.ec.europa.eu/dataset/131b88ed-74b7-4ceb-81da-b48b49a47ce1) define la irradiación media anual 2014–2024 en kWh/m². La [documentación geoespacial del JRC](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/general-information/geospatial-data-download_en) la sitúa como promedio anual de largo plazo derivado de datos horarios; el GeoTIFF etiqueta kWh/m²/year. Se adopta, como inferencia explícita de estas fuentes, kWh/m²/year para habilitar analíticamente irradiación sin cambiar valores. Unidad de catálogo y etiqueta TIFF continúan registradas por separado.
+
+La misma [ficha JRC](https://data.jrc.ec.europa.eu/dataset/131b88ed-74b7-4ceb-81da-b48b49a47ce1) declara kWh/kWp para el rendimiento específico y el modelo fotovoltaico PVGIS 2025 de silicio cristalino con pérdidas del 14 %, mientras los TIFF declaran kWh/year. La documentación consultada no demuestra qué capacidad normalizada representa la etiqueta del raster. Los productos de rendimiento se conservan en el catálogo, pero quedan `pending_review`, sin unidad analítica y sin habilitación para criterios numéricos. Se preserva también la descripción original `inclined` de los TIFF horizontales como advertencia; la identidad del plano sigue los subconjuntos JRC y nombres de archivo.
+
+La verificación administrativa valida la identidad autorizada de cada activo, SHA-256 fijado y MD5 publicado del ZIP; hashea incrementalmente miembros del ZIP y exige coincidencia byte a byte del TIFF original con su entrada y con el manifiesto; valida metadatos/cobertura GDAL, el COG y todos sus valores nativos. Los manifiestos no aportan rutas ejecutables. El sidecar `verification.json` guarda el hash del manifiesto e inode/tamaño/mtime/ctime de los archivos esperados; GIS compara esas firmas ligeras por consulta e invalida el estado si falta o cambia un archivo. La verificación exhaustiva no se repite en el endpoint.
+
+### Pruebas y estado del entorno
+
+Las suites ejecutadas con contenedores desechables, red desconectada y almacenamiento efímero aprobaron **20/20** pruebas nuevas del catálogo backend y **18/18** regresiones de adquisición. La validación HTTP de autenticación/middleware se hizo por ASGI en proceso y OpenAPI en la app; no se afirma una prueba contra un servidor desplegado. Los bundles reales previos en `/tmp/04c1a-pvgis-acquired-final` se validaron montados en solo lectura: cuatro activos por paquete y vínculo original–ZIP correcto. Una copia temporal en `tmpfs` fue reconocida por backend como 8/8 `installed_verified`, con cuatro de irradiación habilitados y cuatro de rendimiento pendientes. No se descargaron de nuevo los datos.
+
+No se reiniciaron ni modificaron servicios habituales, bases, volúmenes, secretos, `.env`, publicaciones, archivos raster ni Decision Plugins. GIS conserva intacto y excluido el cambio local ajeno de `DrawingToolbar.tsx`. DSS no tuvo cambios de producto ni pruebas de suite; solo se actualiza este seguimiento. El manual GIS documenta catálogo, API, almacenamiento, unidades, integridad, pruebas y preparación cartográfica.
+
+### Continuidad
+
+04C.2 podrá conectar cada ID fijo a una capa cartográfica con etiquetas compactas de variable/fuente/plano/período, atribución JRC y NoData transparente. Los COG sirven para la representación; las operaciones numéricas deben leer el original o la resolución nativa del COG, nunca overviews. No se mezclarán las fuentes ni se rellenarán huecos SARAH3 con ERA5. WMS, proyecto QGIS, frontend, zonales y criterios DSS permanecen sin implementar. No iniciar 04C.2 hasta revisión externa.
