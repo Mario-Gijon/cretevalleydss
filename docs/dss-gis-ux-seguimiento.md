@@ -974,3 +974,59 @@ GIS (`http://localhost:5177/`) se validó en el navegador; DSS (`http://localhos
 Limitaciones: no se pudo aplicar un viewport estrecho mediante el navegador integrado disponible; la sesión manual se comprobó a 2.128 × 944. MultiPolygon con huecos se ejercitó en backend, no visualmente. Las transiciones de cambio real de usuario/proyecto y expiración de sesión no se hicieron sobre la sesión activa; se cubrieron mediante identidad, respuestas controladas y revisión de rutas. La suite dejó 32 pruebas omitidas por sus condiciones existentes, mientras la integración de proyectos y división se ejecutó por separado contra su propia base temporal.
 
 GIS publicó el código y este manual en `feat/gis-dss-integration`: `4a79dffdd5851c235c730877579330add3346a67`. No se fusiona `main` ni se inicia GEO.4 o 04C; GEO.3D.4 queda a la espera de revisión externa.
+
+## GEO.4 — Consolidación y validación integral de operaciones geométricas (cierre local)
+
+### Alcance y recuperación
+
+Se continuó sobre los repositorios originales y la rama feat/gis-dss-integration, sin worktrees ni cambios en main. El GIS partía del commit local 4a79dffdd5851c235c730877579330add3346a67 y DSS de 73f38f2e9e1f0c514f673fb17a2dcd7214708574. El cambio previo de DrawingToolbar.tsx en GIS es ajeno y se preserva fuera de este hito. No cambió código DSS, Decision Plugins, secretos, datos persistentes o publicaciones.
+
+### Matriz de operaciones y contratos
+
+| Grupo | Tipos y semántica | Límites y persistencia | Estado de cierre |
+| --- | --- | --- | --- |
+| Overlays binarios: unión, intersección, diferencia | Polygon/MultiPolygon; EPSG:3857; diferencia A − B. Endpoint binario con geometry_a y geometry_b obligatorios. | Presupuestos vectoriales independientes de buffer/raster; entrada por geometría 50.000 vértices/6 MiB, agregados e intermedios 100.000, request 8 MiB; salida compatible con persistencia 50.000 vértices/6 MiB. | **Aprobada**: tres previews visuales y HTTP binario 200 autenticado en integración anterior. **No ejecutada**: guardar/recargar derivado en GEO.4. |
+| Overlays múltiples: unión, intersección, diferencia | Lista de 2–20 superficies; diferencia = primer elemento menos unión de los restantes. Diferencia simétrica requiere exactamente 2. | Conserva límites vectoriales, validación finita/2D, geometría válida, antimeridiano y dominio Web Mercator; no hereda límites raster. | **Aprobada**: preview visual simétrico y cardinalidad inválida en integración previa. **No ejecutada**: test HTTP adicional, cadena persistente. |
+| Buffer exterior | Point, LineString, Polygon y MultiPolygon en CRS métrico local. | 10.000 posiciones de entrada, distancia máxima 50 km, extensión geográfica 4°, extensión de salida 500 km; resultado sujeto a persistencia. | **Aprobada**: 4 pruebas frontend. **No ejecutada**: secuencia visual/persistente GEO.4. |
+| Buffer interior | Polygon/MultiPolygon; puede reducir, separar o hacer desaparecer superficies. | Mismo CRS y presupuestos específicos del buffer; sin relajar umbrales. | **Aprobada**: suite de buffer. **No ejecutada**: extremos topológicos visuales en esta revisión. |
+| Envolvente convexa | 1–20 geometrías de punto, línea o superficie; resultados degenerados no se fuerzan a Polygon. | 100.000 vértices agregados y límite de persistencia para la superficie. | **Aprobada**: preview real y suite automatizada de operaciones. **No ejecutada**: combinaciones degeneradas visuales. |
+| Simplificación | Polygon/MultiPolygon, componentes simples/múltiples; tolerancia en metros proyectados EPSG:3857. | Máximo 50.000 m; sin reducción no se permite añadir un duplicado. | **Aprobada**: 5 pruebas y preview sin reducción que mantuvo Añadir desactivado. **No ejecutada**: inspección visual de huecos/MultiPolygon. |
+| División | Superficies, cortes múltiples/cruzados/cerrados, huecos y MultiPolygon bajo el contrato existente. | 20 cortes; 10.000 vértices de corte; 100.000 intermedios; 100 piezas; 50.000 vértices/6 MiB por pieza. | **Aprobada**: pruebas 7/9/4 y regresión controlada de inserción parcial; GEO.3D.4 documenta validación previa. **No ejecutada**: guardar/recargar en GEO.4. |
+
+Las geometrías de entrada se conservan; los resultados son nuevas geometrías. No se añadieron operaciones ni se alteraron límites, precisión, motor o semántica. El detalle de esta matriz y la implementación está también en docs/manual-desarrollo.md del GIS.
+
+### Hallazgos y correcciones
+
+1. **Vista previa al cerrar el panel, reproducida.** Al cerrar/reabrir Capas persistía un overlay temporal. App ahora limpia la fuente de vista previa y cierra el panel geométrico al cerrar el panel lateral o cambiar a pestaña incompatible. Prueba visual posterior: la vista previa no reaparece.
+2. **Solicitud antigua ante selección inválida, defensa añadida.** Los controles habituales están bloqueados durante carga, así que no se pudo reproducir desde la UI el camino de respuesta obsoleta. La invalidación nueva incrementa el token y aborta la petición activa; una regresión de helper confirma que su token anterior ya no es vigente. No se presenta como integración del hook.
+3. **Inserción parcial de la división, reproducida con fallo controlado.** Al fallar VectorSource.addFeatures después de una inserción parcial, se limpian piezas, identidad y resultado, se oculta la capa y no se publica el resultado; la geometría fuente y los cortes siguen disponibles. Test de regresión verificado.
+4. Contexto de operación alineado con proyecto/espacio temporal, sesión/generación e Issue; buffers/operaciones sincronizan su identidad antes de pintar.
+
+### Pendientes de GEO.2/GEO.2.2, clasificados
+
+- Cerrar panel o cambiar a pestaña incompatible con preview: **Aprobado visualmente**, la vista previa desaparece y no reaparece.
+- Cambiar operación/selección en el flujo ordinario: **Aprobado** por pruebas existentes de helper/selección; no demuestra todos los ciclos React/OpenLayers.
+- Editar o eliminar operando con preview: **No ejecutado**.
+- Editar o eliminar operando durante solicitud activa: **No ejecutado visualmente**; la regresión del helper confirma que una solicitud invalidada no queda vigente, pero no es integración del hook.
+- Cambiar proyecto con preview o durante una solicitud: **No ejecutado**.
+- HTTP binario autenticado 200: **Aprobado** en integración anterior.
+- Operando binario ausente, lista múltiple ausente/corta, simétrica con cardinalidad no válida y 401/403 de la ruta binaria: **No ejecutado** en el test nuevo. La sintaxis del test pasó.
+- Defectos fallidos al cierre: **Ninguno reproducido que siga abierto**. Los casos no observados permanecen no ejecutados, no se declaran aprobados.
+
+### Pruebas y estado verificable
+
+- Frontend GIS: geometry-operations 10/10; split-result 9/9; split 7/7; buffer 4/4; simplification 5/5; split-request 4/4. También pasaron persistencia, sesión compartida, análisis persistentes, criterios, comparaciones, preferencias, pruebas de terreno/curvas/proyección, alta resolución y NASA GIBS. typecheck y build aprobados (aviso Vite de chunks >500 kB).
+- Nuevo test HTTP de operandos requeridos, cardinalidad, autenticación/origen: sintaxis Python correcta; ejecución **pendiente**. La suite backend (216, 32 omitidas) y la integración HTTP/PostGIS anterior (19/19) corresponden a GEO.3D.4 y son evidencia previa, no ejecución nueva en este hito.
+- No se ejecutó backend en GEO.4: Docker devolvió permiso denegado en /var/run/docker.sock y FastAPI no está instalado en Python del host. No se instaló nada ni se eludió la restricción. No se hicieron suites DSS ya que no hubo cambios DSS ni un Mongo/DSS desechable.
+- El browser real mostró unión (~9.006,54 km²), intersección (~1.112,91 km²), diferencia (~3.956,48 km²), diferencia simétrica de 2 componentes (~7.893,63 km²) y envolvente convexa (~10.329,85 km²). Simplificación de 5 vértices sin reducción mantuvo deshabilitada la adición. Cierre del panel y cambio de pestaña descartaron el preview.
+- No se completaron cadenas con buffer, guardado/recarga de salidas, análisis raster ni alternativa geográfica DSS. Esos flujos quedan **no ejecutados**, no se marcan aprobados. No se alteró una geometría fuente ni se añadió un resultado al proyecto.
+
+### Estado de entorno y datos
+
+GIS y DSS permanecieron abiertos y accesibles en el navegador; no se reiniciaron. La restricción de Docker impidió inspeccionar contenedores, OpenAPI desplegado, hashes de servicio y volumen; no se afirma correspondencia del runtime con este código. El viewport estrecho no pudo configurarse y la validación visual se hizo a 2128×944. MultiPolygon con huecos no se comprobó visualmente en esta revisión. Cambios de proyecto durante una solicitud activa, edición/borrado de operando durante carga y cambios reales de sesión tampoco se probaron en la sesión habitual.
+
+El proyecto sintético Proyecto QA integración DSS-GIS 20261201 tenía 0 entidades guardadas. Se dibujaron dos polígonos locales de prueba, Área 1 y Área 2, todavía Sin guardar; no se confirmó guardar ni eliminar. Las cinco geometrías temporales creadas en la sesión anterior GEO.3D.4 dejaron de verse tras una recarga/HMR de desarrollo; no se guardaron ni se borraron manualmente. El volumen, datos históricos, alternativas manuales y publicaciones inmutables se preservaron. No se tocó DrawingToolbar.tsx.
+
+### Publicación y continuidad
+
+GIS publicó código, regresiones y manual en feat/gis-dss-integration mediante 70dc7c5befbd1efcef43335d72ea97d462e04eae (fix(gis): consolidate geometry operations and lifecycle validation). git ls-remote confirmó que refs/heads/feat/gis-dss-integration apunta al mismo SHA. La salida de red ordinaria no resolvía github.com; el push autorizado se completó con acceso de red y no usó force push. Este seguimiento se publica en DSS en commit independiente de la misma rama. GEO.4 queda documentado con limitaciones explícitas para revisión externa. No fusionar con main ni comenzar 04C hasta revisión externa.
