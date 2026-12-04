@@ -923,3 +923,54 @@ Se continuó sobre `feat/gis-dss-integration` desde GIS `4d1c628e6e9a1d2050d05bc
 - El ancho del panel de operaciones se adaptó al viewport estrecho del navegador integrado para mantener un área de mapa dibujable. DSS y GIS permanecieron abiertos en sus pestañas y no se alteraron sus datos persistidos, análisis, publicaciones, base, volúmenes o secretos.
 
 GIS registró el código y su manual en el commit `a5ef999b35e2a38bcd2f66d59fc64c82fe2f52ab` (`feat(gis): add polygon split previews and batch area creation`). El seguimiento de DSS se publica en un commit independiente de la misma rama. Permanecen para GEO.3D.4 la revisión documentada del coste residual dentro de GEOS y el aviso SQLSTATE 42601; también siguen pendientes los chequeos reservados para GEO.4. No se fusiona `main` ni se inicia GEO.3D.4, GEO.4 o 04C.
+
+## GEO.3D.4 — Consolidación, integración y robustez de división (completado para revisión externa)
+
+### Recuperación y cambios
+
+Se continuó en `feat/gis-dss-integration` desde los checkpoints remotos GIS `a5ef999b35e2a38bcd2f66d59fc64c82fe2f52ab` y DSS `d67c2328dc85c87cb8a0b9fcfb7c47d8fdb7c59a`. El cambio previo de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` se conservó intacto y no se incluyó. No se tocó `main`, Decision Plugins ni 04C.
+
+- La caché global de estilos ya no conserva el punto interior de una geometría anterior: la etiqueta se calcula desde la feature actual. Se conservan paleta, relleno semitransparente, contornos y realce.
+- Una única función mantiene sincronizados React y la visibilidad efectiva de la capa de cortes. Preparación recupera los cortes al descartar, iniciar o eliminar, invalidar, cancelar o recibir `no_split`/error. Una vista previa vigente aún permite ocultarlos.
+- `executeGeometrySplitRequest()` contiene el flujo fetch/lectura/validación del hook. La prueba A/B cancela A, inicia B, entrega A tarde y confirma que solo B puede publicarse. Se ejercitan body read cancelado, cambios de proyecto/fuente/cortes/sesión, cierre y las guardas de doble cálculo/confirmación. El aborto del cliente no garantiza interrumpir GEOS en el servidor.
+- La prueba de integración API ahora comprueba IDs/nombres/tipos GeoJSON y recuperación independiente de la fuente y cada pieza. Reconstruye mediante unión, verifica diferencia vacía en ambas direcciones y reutiliza una pieza en intersección/diferencia, buffer, envolvente convexa y simplificación. Las pruebas de lote mantienen el rollback y la selección anterior ante fallos.
+
+### Pruebas y validación
+
+- Backend GIS completo en contenedor sin red: **216 ejecutadas, 32 omitidas, resultado OK**. El directorio auxiliar de terreno usa exclusivamente `/tmp` del contenedor.
+- Integración HTTP/PostGIS: **19/19 aprobadas** contra PostGIS temporal en tmpfs, con migraciones y un verificador DSS sintético dentro de una red interna. Se comprobaron `200 success`, `200 no_split`, `401`, `403`, `413` y `422`; el `503` de cálculo concurrente/motor se prueba con las pruebas backend unitarias. No se usaron las credenciales de DSS/GIS habitual. Los contenedores y la red temporal se retiraron.
+- Frontend: `test:geometry-split` **7**, `test:geometry-split-result` **8**, `test:geometry-split-request` **4**, operaciones **9**, buffer **4**, simplificación **5**; todas aprobadas. También pasaron persistencia API, sesión compartida, análisis persistentes, criterios, comparaciones, preferencias, alta resolución y NASA GIBS.
+- `npm run typecheck` y `npm run build` aprobados; Vite conserva la advertencia de chunks superiores a 500 kB.
+
+Validación visual real en la aplicación GIS, con sesión vigente y en el proyecto explícitamente sintético `Proyecto QA integración DSS-GIS 20261201`: el proyecto tenía 0 entidades guardadas. Se creó `Área 1` sin guardar. Un corte vertical produjo 2 piezas; se ocultaron los cortes y al descartar se confirmó visualmente su restauración. Un corte horizontal adicional sobre esa misma fuente produjo 4 piezas. Las etiquetas 1–4 aparecieron dentro de sus geometrías actuales; también se comprobó encuadre y realce. **Añadir 4 áreas** creó las cuatro piezas seleccionadas y cada una figura como **Sin guardar**; la fuente quedó intacta. No se pulsó **Guardar**. Estado visible final: fuente sintética y cuatro piezas locales, cinco geometrías sin guardar; no se eliminó ninguna.
+
+La lectura de código recorrió las transiciones de fuente, workspace/proyecto/sesión, pestaña, herramienta ordinaria, 3D/visor aislado, desmontaje y mapa sustituido. La herramienta se abrió de nuevo sobre la misma fuente para repetir el cálculo después de la actualización de desarrollo; las solicitudes controladas verifican invalidez y respuestas tardías. No se cambió de usuario ni se invalidó la sesión real. No se guardó ni eliminó dato de trabajo.
+
+### Coste residual de GEOS
+
+Mediciones en procesos desechables independientes, con 1 CPU, 768 MiB, red desactivada y límite externo de 90 s; RSS es el pico de todo el proceso.
+
+| Caso | Preflight | Total | Pico RSS | Resultado |
+| --- | ---: | ---: | ---: | --- |
+| 1.000 vértices, corte simple | 0,0071 s | 0,1041 s | 77,57 MiB | 2 piezas |
+| 10.000 vértices, corte simple | 0,0308 s | 0,4620 s | 99,14 MiB | 2 piezas |
+| 25.000 vértices, corte simple | 0,0881 s | 1,2673 s | 130,36 MiB | 2 piezas |
+| 45.000 vértices, perfil regional anterior | 0,1443 s | 5,0658 s | 182,65 MiB | 2 piezas |
+| 45.000 vértices, Polygon geográficamente amplio | 0,1482 s | 2,5024 s | 173,76 MiB | Rechazo por 100.000 vértices intermedios en diferencia simétrica |
+| Dos cortes cruzados, 10.000 vértices | 0,0291 s | 0,5946 s | 100,22 MiB | 4 piezas |
+| Tres huecos, cortes cruzados | 0,0326 s | 0,7537 s | 99,79 MiB | Caso completado |
+| MultiPolygon, 10.000 vértices combinados | 0,0331 s | 0,4750 s | 99,78 MiB | 3 piezas |
+| Cuadrícula de cortes, hasta 81 piezas | 0,0073 s | 0,1889 s | 80,77 MiB | 81 piezas |
+| Entrada rechazada por preflight | 0,0106 s | 0,0251 s | 75,10 MiB | 10.001 parejas candidatas, antes del noding |
+
+El caso regional de 45.000 vértices y el caso de 81 piezas finalizaron dentro de recursos. Una forma amplia de 45.000 vértices se rechaza limpiamente al rebasar el presupuesto existente; no se ampliaron presupuestos. No se afirma un límite absoluto de memoria/duración dentro de GEOS.
+
+### SQLSTATE 42601 y estado de servicios
+
+El aviso se rastreó a `Backend/tests/test_projects_error_mapping.py::test_unrelated_sql_errors_remain_internal_errors`, que inyecta deliberadamente `psycopg.errors.SyntaxError("invalid query")` y verifica la respuesta HTTP 500 para un error SQL no clasificado. No ejecuta SQL ni consulta/modifica datos: el logger informa el error sintético. No hay evidencia de sintaxis defectuosa de una consulta real.
+
+GIS (`http://localhost:5177/`) se validó en el navegador; DSS (`http://localhost:5173/dashboard/active`) permaneció accesible y abierto. Los servicios habituales se mantuvieron operativos y no se reiniciaron. La base/volumen PostGIS habitual no se conectó a las pruebas; se conservaron el volumen `cretevalleygis_postgis_data`, los datos históricos y todas las publicaciones.
+
+Limitaciones: no se pudo aplicar un viewport estrecho mediante el navegador integrado disponible; la sesión manual se comprobó a 2.128 × 944. MultiPolygon con huecos se ejercitó en backend, no visualmente. Las transiciones de cambio real de usuario/proyecto y expiración de sesión no se hicieron sobre la sesión activa; se cubrieron mediante identidad, respuestas controladas y revisión de rutas. La suite dejó 32 pruebas omitidas por sus condiciones existentes, mientras la integración de proyectos y división se ejecutó por separado contra su propia base temporal.
+
+GIS publicó el código y este manual en `feat/gis-dss-integration`: `4a79dffdd5851c235c730877579330add3346a67`. No se fusiona `main` ni se inicia GEO.4 o 04C; GEO.3D.4 queda a la espera de revisión externa.
