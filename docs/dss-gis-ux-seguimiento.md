@@ -870,3 +870,31 @@ No se envió una petición sintética autenticada al servicio habitual para evit
 Este hito no resuelve ni declara completadas las comprobaciones aún pendientes para GEO.4. No se inicia otro hito, no se fusiona con `main` ni se comienza 04C; GEO.3D.1.1 queda a la espera de revisión externa.
 
 GIS publicó GEO.3D.1.1 en `feat/gis-dss-integration`: commit `f69cf9e` (`fix(gis): strengthen split complexity and partition validation`). Este registro se publica en un commit DSS independiente de la misma rama.
+
+## GEO.3D.2 — Interfaz y captura de líneas de corte temporales (completado)
+
+### Estado inicial y alcance
+
+Se recuperó la rama `feat/gis-dss-integration` en ambos repositorios, con heads locales y remotos iguales a los checkpoints indicados: GIS `f69cf9e056c4eed33feaa2b067610eaf52570fb2` y DSS `86a5dd3390e64bf1f17305dff12c2e4d2ebe8bc9`. Se encontró únicamente el cambio ajeno previo de `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx`; se preservó y excluyó de la publicación. GEO.3D.2 añadió la interfaz local de preparación y captura. No cambió backend, API, persistencia, límites ni datos del proyecto.
+
+### Funcionalidad y arquitectura
+
+- `useGeometrySplit` mantiene una fuente/capa OpenLayers y una interacción Draw LineString temporales, estables y fuera de `drawingTools.elements`. `GeometrySplitPanel` permite elegir una superficie Polygon/MultiPolygon, iniciar/terminar, cancelar, deshacer un vértice, encuadrar/eliminar cortes y limpiar la colección. Se muestran nombre, tipo, área y presupuestos.
+- Los cortes pueden ser abiertos, quebrados, cerrados, cruzados y comenzar o terminar fuera del área; no se recortan, prolongan, ajustan ni reparan. Se serializan como LineString 2D WGS84.
+- El máximo de 20 líneas y 10.000 vértices agregados se aplica también mientras se dibuja; se requieren dos posiciones distintas. Se validan coordenadas finitas, dominio Web Mercator y cruce del antimeridiano. Eliminar cortes recupera presupuesto; IDs y nombres no se reciclan durante la sesión.
+- La identidad preparada incorpora ID/tipo/revisión de superficie, proyecto o espacio temporal, generación de sesión, revisión de colección y coordenadas/IDs de los cortes. La instantánea `geometry`/`cut_lines` es validada y profunda. No se envía al backend ni produce piezas en este hito.
+- App arbitra la exclusión con dibujo ordinario, edición, selección, medición e inspector. El panel/cambio de pestaña, la herramienta ordinaria, 3D, visor aislado, proyecto, sesión, fuente y ciclo de vida de mapa cierran la interacción y limpian el estado temporal. `MapView` recibe la capa estable auxiliar. `DrawingToolbar.tsx` permanece intacto y no se añadió dependencia.
+
+### Pruebas y validación visual
+
+- `npm run test:geometry-split`: **7/7 aprobadas** (líneas válidas/inválidas, límites y recuperación de presupuesto, WGS84/antimeridiano, Polygon/MultiPolygon en la instantánea, invalidación de identidad y copias profundas). Son pruebas puras; no se presentan como pruebas del ciclo de vida real de OpenLayers.
+- Regresiones existentes: `test:geometry-operations` **9/9**, `test:geometry-buffer` **4/4** y `test:geometry-simplification` **5/5** aprobadas. `npm run typecheck` y `npm run build` terminaron correctamente. Vite conserva su aviso sobre chunks JavaScript mayores de 500 kB.
+- Validación visual real en GIS sobre `Proyecto QA integración DSS-GIS 20261201`: un Polygon temporal sin guardar permitió dibujar líneas simples, quebradas, cerradas y cruzadas; se comprobaron terminar, Escape sin perder cortes ya completados, Ctrl+Z, borrar individual/todos, presupuestos, preparación de entradas, cierre/reapertura, limpieza al cambiar pestaña y al ocultar el panel, compatibilidad con la herramienta ordinaria de línea, presencia de una sola geometría en el listado ordinario y entrada en 3D sin la herramienta.
+- El proyecto QA solo contenía un Polygon adecuado; no hubo una fuente MultiPolygon disponible para validación visual. El cambio visual de proyecto y la edición/borrado de la fuente no se ejercitaron en navegador. El hook cierra por cambios de contexto y descarta la selección al detectar que la fuente cambió o desapareció; las pruebas puras verifican las claves de identidad de proyecto, sesión y revisión, pero no simulan esas transiciones del hook. No se afirmó una prueba de integración automatizada del hook.
+- GIS (`http://localhost:5177/`) y DSS (`http://localhost:5173/dashboard/active`) cargaron en sus pestañas del navegador integrado. Las comprobaciones desde terminal a ambos puertos, `/health` y `/openapi.json` fueron bloqueadas por el aislamiento de red local de este entorno; no se reiniciaron contenedores ni servicios. El código frontend no contiene llamadas a `/api/geometry/split`.
+
+### Datos, limitaciones y publicación
+
+Los cortes no tienen persistencia, no aparecen en geometrías ordinarias y no pueden importarse a DSS. No se guardó ni alteró ninguna geometría, análisis, publicación, base, volumen, secreto o dato histórico. La única geometría creada para la prueba fue el Polygon temporal `Área 1` del proyecto QA; se retiró al finalizar. La funcionalidad de cálculo y creación de piezas sigue reservada a GEO.3D.3. Para GEO.3D.4 se mantienen la revisión del coste residual dentro de GEOS y el aviso SQLSTATE 42601. También permanecen los chequeos reservados para GEO.4 del historial de GEO.2/GEO.2.2.
+
+GIS publicó la implementación en `feat/gis-dss-integration`: commit `4d1c628e6e9a1d2050d05bcc484fad8d61864af8` (`feat(gis): add temporary polygon split drawing tools`). Este registro se publica en un commit DSS independiente de la misma rama. Los heads completos local/remoto se verificarán al publicar. No se fusiona con `main` ni se inicia GEO.3D.3, GEO.3D.4, GEO.4 o 04C; GEO.3D.2 se detiene a la espera de revisión externa.
