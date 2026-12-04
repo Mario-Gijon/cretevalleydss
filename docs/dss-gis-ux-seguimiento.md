@@ -1121,3 +1121,33 @@ No se reiniciaron ni modificaron servicios habituales, bases, volúmenes, secret
 ### Continuidad
 
 04C.2 podrá conectar cada ID fijo a una capa cartográfica con etiquetas compactas de variable/fuente/plano/período, atribución JRC y NoData transparente. Los COG sirven para la representación; las operaciones numéricas deben leer el original o la resolución nativa del COG, nunca overviews. No se mezclarán las fuentes ni se rellenarán huecos SARAH3 con ERA5. WMS, proyecto QGIS, frontend, zonales y criterios DSS permanecen sin implementar. No iniciar 04C.2 hasta revisión externa.
+
+## 04C.2A — Instalación solar y publicación WMS
+
+GIS y DSS continúan en `feat/gis-dss-integration`. GIS partió del checkpoint `38e81fbcc87f98ea5607c81adfc5ff6d914e38c8` y publicó `e14ba69b81ef6851f37e5efa0eae2bcb0ef4cb7b` (`feat(gis): publish verified solar irradiation WMS layers`). DSS no recibió cambios de producto: este registro conserva el seguimiento del hito. El cambio ajeno local `Frontend/src/components/DrawingToolbar.tsx` en GIS se preservó y quedó fuera del commit.
+
+### Instalación y proyecto
+
+Se reutilizaron los bundles PVGIS 6 2014–2024 ya preparados en `/tmp/04c1a-pvgis-acquired-final`, sin nuevas descargas. Se validaron el ZIP fijado, las cuatro imágenes originales y la equivalencia por valores nativos con los COG. Solo se instalaron los cuatro activos de irradiación en el volumen existente `qgis_world_data`, bajo `/io/data/solar/PVGIS6/1.0.0/irradiation/2014-2024/`. No se instaló ni publicó rendimiento fotovoltaico, ni se incorporaron rásteres a Git.
+
+Se regeneró `verification.json` en su ubicación final después de copiar y fijar permisos, y luego se generó `/io/data/solar/solar.qgs` con su adjunto `solar_attachments.zip` y el registro administrativo privado `solar-project.json`. El script `QGIS/scripts/prepare-solar-project.py` acepta únicamente las definiciones fijas del catálogo, excluye bundles ausentes o sin verificar, emplea rutas relativas y protege un proyecto ajeno. Las cuatro capas son COG PVGIS: ERA5 y SARAH3, en los planos horizontal y de inclinación óptima. El proyecto es independiente de Natural Earth y de los proyectos de terreno.
+
+### Servicio y contrato
+
+QGIS Server sirve las capas mediante el alias existente `/qgis/ogc/solar`. Sus IDs WMS estables corresponden a los cuatro IDs de irradiación `pvgis6.annual_irradiation.{era5|sarah3}.{horizontal|optimal_surface_tilt}.2014-2024`; el manual GIS contiene las cuatro cadenas completas y ejemplos de capacidades y GetMap. `GET /api/solar/products` añade el objeto `cartographic` separado de disponibilidad del ráster y habilitación analítica. Solo declara `available=true` cuando el bundle está verificado y coinciden el registro del proyecto, QGS, adjunto, estilo, nombre de capa y manifiesto. El endpoint no devuelve rutas ni hashes. Las cuatro capas de irradiación aparecen publicadas; los productos de rendimiento permanecen no autorizados para cartografía y no se habilitan para análisis.
+
+Las cuatro capas comparten la escala absoluta de 865,344–2606,178 kWh/m²/year derivada de los percentiles 2–98 de los píxeles válidos combinados. Así se mantiene comparable el mismo valor entre fuentes y planos; los valores externos usan el color extremo. NoData `-9999` es transparente y no se convierte en cero. No se convierte ni suaviza ningún valor. La licencia, atribución, fuente, plano, período, resolución angular, extensión y límites de cobertura se documentan en el proyecto y en `docs/manual-desarrollo.md` de GIS.
+
+### Validación
+
+Las suites aisladas, sin red ni acceso a datos persistentes, aprobaron **18/18** pruebas de adquisición, **4/4** del proyecto PyQGIS y **21/21** del catálogo backend. En QGIS Server desechable se validaron capacidades, cuatro capas, cuatro leyendas, CRS EPSG:4326/EPSG:3857, orden de ejes, errores de capa desconocida, 28 solicitudes de lugares, límites y NoData, así como mapas mundiales, regionales y locales a 256 y 512 píxeles. La cobertura fue 4/4 en Jaén, Creta y Marrakech; 2/4 en Chile, Australia, Indonesia y Canadá porque SARAH3 queda fuera de su extensión. Un punto marítimo y una muestra fuera de ERA5 fueron transparentes. No se completaron huecos entre fuentes.
+
+La validación de rendimiento desechable (1 CPU/1 GiB) registró 0,097–0,284 s mundial, 0,045–0,116 s regional y 0,032–0,128 s local; el RSS QGIS muestreado fue 219 MiB inicial y 287 MiB máximo observado. Los cuatro COG contienen tres overviews cada uno. La validación visual se realizó en el navegador GIS con una respuesta WMS real SARAH3 sobre el Mediterráneo occidental: se comprobó la rejilla, el recorte terrestre y la transparencia marina.
+
+En el entorno habitual se recreó únicamente `cretevalleygis-backend-1`, que terminó saludable, para cargar el catálogo actualizado. QGIS Server no se reinició: GetCapabilities, cuatro GetMap EPSG:4326, un GetMap EPSG:3857, GetLegendGraphic y error sanitizado para una capa desconocida respondieron correctamente. Una solicitud sin sesión al catálogo devuelve 401; la sesión legítima del navegador GIS mostró los cuatro productos instalados, verificados y publicados. Los contenedores de GIS frontend, QGIS Server, PostGIS, DSS backend y DSS frontend conservaron sus identidades y siguieron activos. El inventario de los 649 archivos de cartografía base y terreno mantuvo el hash previo. No se tocaron bases, publicaciones, secretos, `.env`, volúmenes ajenos ni datos de trabajo.
+
+### Continuidad
+
+El manual GIS registra la instalación, proyecto, servicio, estilos, cobertura, pruebas, rendimiento, servicios y limitaciones. Para 04C.2B queda preparado el consumo de `cartographic.available`, `wms_layer_name`, `wms_service_url` y `legend`: grupo compacto **Energía solar**, selector de variable/fuente/plano, visibilidad, opacidad, leyenda, período, resolución, atribución y cobertura; una capa activa por vez, independiente del terreno y las geometrías. OpenLayers podrá consumir el WMS en 2D; MapLibre 3D se valorará por separado. La interfaz no se implementa en 04C.2A.
+
+Este cierre espera revisión externa. No fusionar con `main` ni iniciar 04C.2B.
