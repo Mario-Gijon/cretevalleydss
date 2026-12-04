@@ -785,3 +785,46 @@ La simplificación reenvuelve de forma segura el `Polygon` devuelto por GEOS en 
 GIS actualizó `CreteValleyGIS/docs/manual-desarrollo.md` con el comportamiento de GDAL/GEOS y la conservación del envoltorio MultiPolygon. No hubo cambios de frontend. No se escribieron geometrías sintéticas en los proyectos habituales ni se alteraron datos reales, publicaciones históricas, `.env`, secretos o credenciales. `DrawingToolbar.tsx` sigue como único cambio local ajeno y permanece excluido.
 
 GIS publicó GEO.3C.1 en `feat/gis-dss-integration`: commit `e922dd63d2f0eff101da14f8d2fe2559a3a35a9a` (`fix(gis): preserve single-component multipolygon simplification`). Este registro se publica en un commit DSS independiente. No se fusiona con `main` ni se inicia GEO.3D, GEO.4 o 04C; GEO.3C.1 se detiene aquí a la espera de revisión externa.
+
+## GEO.3D.0 — Viabilidad del motor local de división (completado)
+
+La revisión técnica aprobó la división local con OGR/GEOS, sin dependencia de `ST_Split`, Shapely ni una librería nueva. En el entorno GIS, GDAL **3.8.4** y GEOS **3.12.1** exponen la unión de linework consigo mismo como operación de noding; `Polygonize()` genera las caras resultantes. GEO.3D.0 no modificó código ni datos: su diseño se implementó en GEO.3D.1 y los cambios de estabilidad encontrados al medir anillos densos se registran a continuación.
+
+## GEO.3D.1 — Motor geométrico y API de división de superficies (completado)
+
+### Motor y contrato
+
+GIS incorpora `POST /api/geometry/split`. Acepta una superficie `Polygon` o `MultiPolygon` y de 1 a 20 cortadores `LineString`/`MultiLineString`; el esquema Pydantic prohíbe campos adicionales. `MultiLineString` solo se admite en esta operación y no amplía los tipos persistibles. Una respuesta efectiva entrega una lista determinista de `Polygon` WGS84 independientes, con `piece_index`, `vertex_count`, recuentos de superficie fuente y CRS de procesamiento `EPSG:3857`. No crea identificadores de persistencia ni guarda el resultado. Una tangencia, contacto puntual, corte exterior o linework que no cierra caras devuelve HTTP 200 `no_split`, lista vacía y advertencias; no presenta la fuente como pieza nueva.
+
+El motor valida estructura, posición, geografía, topología y presupuestos antes de las operaciones caras. Proyecta copias a EPSG:3857 y añade al linework los anillos completos del límite y las líneas originales. GEOS nodifica y disuelve cruces y segmentos coincidentes mediante `Union(linework, linework)`; `Polygonize()` obtiene las caras candidatas y el motor filtra las que pertenecen a la superficie. La intersección corte–superficie se conserva para detectar contactos lineales y construir advertencias, pero no se usa como coordenadas de conexión: las pruebas densas mostraron brechas subnanométricas al calcular extremos en una operación y volver a nodificarlos en otra. El noding conjunto de las líneas originales y el borde conecta los extremos exactamente y no aplica snap, desplazamiento, prolongación ni reparación silenciosa. Los cortes abiertos no cierran una cara por sí solos. Los componentes no divididos de un MultiPolygon se incluyen cuando otra componente sí se divide.
+
+Se validan piezas no vacías, Polygon válido, área positiva, pérdida, expansión, diferencia simétrica, solapamiento y desplazamiento del envelope, antes y después de serializar como GeoJSON persistible y reproyectar. La tolerancia de área es `min(0,001, max(1e-12, source_area × 1e-12)) m²`; el desplazamiento de los extremos del envelope no puede superar `1e-6 m`. La comparación suma de áreas–unión solo es señal positiva de solapamiento: si rebasa la tolerancia se confirma con intersecciones entre piezas, ordenadas por envelope. Las pruebas con anillos densos mostraron que la diferencia puede ser ligeramente negativa por el cálculo de área; la detección real no usa esa diferencia negativa como fallo y mantiene separadas las comprobaciones de cobertura, expansión y diferencia simétrica. Las pruebas negativas inyectan pérdida, expansión y piezas solapadas y verifican rechazo.
+
+| Presupuesto | Límite |
+| --- | ---: |
+| Geometrías de corte / líneas internas agregadas | 20 |
+| Vértices de superficie / salida agregada | 50.000 |
+| Vértices de corte agregados | 10.000 |
+| Tamaño por geometría | 6 MiB |
+| Vértices intermedios | 100.000 |
+| Caras candidatas y piezas | 100 |
+| JSON de salida agregado | 6 MiB |
+| Cuerpo HTTP | 8 MiB |
+
+El backend aplica autenticación, control de origen, sanitización de errores y límite HTTP compartidos; ausencia de sesión devuelve 401, origen rechazado 403, cuerpo excesivo 413, entrada o resultado incompatible 422 y motor no disponible/ocupado 503. Se serializa la operación de división por proceso con un bloqueo no concurrente. El endpoint no usa PostGIS para calcular ni escribe en la base; las piezas pueden persistirse individualmente mediante el API de geometrías existente. No hay migración ni interfaz en este hito.
+
+### Pruebas y rendimiento
+
+- Suite completa GIS, ejecutada sobre código final en contenedor de solo lectura, con red desactivada, una CPU y 768 MiB: **209 pruebas, 32 omitidas por requerir servicios externos/datos configurados; restantes aprobadas**. Incluye cortes verticales, horizontales, diagonales, cruzados y cerrados; huecos; contactos sin división; Polygon/MultiPolygon; presupuesto de entrada/intermedio/salida; piezas estrechas; extensiones nacionales y alta latitud; serialización; regresiones de operaciones geométricas anteriores. Se añadió regresión de noding y conservación a **45.000 vértices**. Los avisos OGR de autointersección corresponden a fixtures inválidos deliberados; el benchmark del motor no produjo advertencias SWIG.
+- API/PostGIS temporal: **19/19 pruebas aprobadas** en red interna desechable y base respaldada solo por tmpfs. Se verificaron éxito y `no_split`, OpenAPI, esquema estricto, cardinalidad, 401/403/413/422 y sanitización. Cada pieza se guardó individualmente, se recuperó y se unió; diferencias en ambas direcciones confirmaron reconstrucción de la fuente y esta permaneció intacta. También se reutilizaron piezas en envolvente convexa, buffer, simplificación y overlays. La autenticación usó JWT y proveedor DSS de fixture con secretos efímeros. Contenedores, red y base temporales se retiraron.
+- Rendimiento progresivo aislado, polígono regular y un corte: 1.000 vértices → **0,043 s / 77,3 MiB RSS**, dos piezas y 1.005 vértices; 10.000 → media de **0,377 s** en cinco repeticiones / 104,0 MiB, resultado estable; 25.000 → **1,911 s / 132,7 MiB**; 45.000 → **4,803 s / 174,5 MiB**, dos piezas y 45.005 vértices. Un caso de 48.000 vértices se rechazó de forma segura al superar 100.000 vértices en la diferencia simétrica tras serialización (2,163 s / 179,5 MiB). La memoria es el máximo RSS del proceso, no una medición aislada de GEOS. Son mediciones sintéticas, no un compromiso de latencia; la complejidad de intersecciones y validación puede reducir el límite efectivo por debajo de 50.000.
+
+### Validación del entorno habitual, documentación y límites
+
+Después de aprobar pruebas se reconstruyó y recreó únicamente `backend` GIS. Quedó saludable; `/health`, OpenAPI, GIS frontend (`5177`) y DSS frontend (`5173`) devolvieron HTTP 200. OpenAPI registra `/api/geometry/split` y los hashes del código ejecutado coinciden con el checkout: `geometry_operations.py` `1c30ecd08b285b3c7e467e2f19844ca5682c80f460d3c75eeeb7e8b52182a3bc`; `main.py` `ee353670139e9d68467d030dbf5845366be97eed952332af7719b28fb405f79d`. Se conservó el contenedor PostGIS `bea5344747a13c52d973061ceb3ef35e9e46e7bb684c58662574d319f7b9bf70` y el volumen `cretevalleygis_postgis_data`; los frontends y el backend DSS conservaron su identidad.
+
+No se envió una petición sintética autenticada al backend habitual porque eso requeriría utilizar una sesión privada o cargar credenciales de los archivos `.env`. La ejecución HTTP/PostGIS completa se validó con autenticación de prueba contra servicios desechables. No procede revisión visual todavía: GEO.3D.1 no añade UI; queda prevista para el hito de interfaz. Se actualizaron `CreteValleyGIS/docs/manual-desarrollo.md` y este seguimiento. `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` continúa como cambio local ajeno y queda fuera de publicación. No se cambiaron `.env`, secretos, datos persistidos, publicaciones, bases ni volúmenes habituales.
+
+Siguen pendientes para GEO.4 las comprobaciones visuales de GEO.2 durante edición de operandos/vista previa y cambio de proyecto, y las solicitudes HTTP autenticadas de cardinalidad inválida que ya estaban anotadas en GEO.2.2. Este hito no las declara realizadas. Tampoco se fusiona con `main` ni se inicia GEO.3D.2, GEO.3D.3, GEO.3D.4, GEO.4 o 04C.
+
+GIS publicó GEO.3D.1 en `feat/gis-dss-integration`: commit `ef663d4b743199351abd36303e47de0f7231492a` (`feat(gis): add bounded polygon splitting operations`). Este seguimiento se publica en un commit DSS independiente. La rama queda a la espera de revisión externa antes de iniciar GEO.3D.2.
