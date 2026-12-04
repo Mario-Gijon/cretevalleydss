@@ -828,3 +828,45 @@ No se envió una petición sintética autenticada al backend habitual porque eso
 Siguen pendientes para GEO.4 las comprobaciones visuales de GEO.2 durante edición de operandos/vista previa y cambio de proyecto, y las solicitudes HTTP autenticadas de cardinalidad inválida que ya estaban anotadas en GEO.2.2. Este hito no las declara realizadas. Tampoco se fusiona con `main` ni se inicia GEO.3D.2, GEO.3D.3, GEO.3D.4, GEO.4 o 04C.
 
 GIS publicó GEO.3D.1 en `feat/gis-dss-integration`: commit `ef663d4b743199351abd36303e47de0f7231492a` (`feat(gis): add bounded polygon splitting operations`). Este seguimiento se publica en un commit DSS independiente. La rama queda a la espera de revisión externa antes de iniciar GEO.3D.2.
+
+## GEO.3D.1.1 — Robustez del noding y validación de particiones (completado)
+
+### Complejidad antes del noding
+
+La revisión identificó que los límites de vértices por sí solos no acotaban las interacciones cuadráticas de una línea con muchos segmentos retrazados o de envelopes coincidentes. Antes de proyectar, intersectar cortes con la superficie o nodificar, GIS ahora estima las interacciones con un barrido de envelopes de segmentos del corte y de los anillos exteriores e interiores de la fuente. El estimador incluye encuentros de una línea consigo misma, no calcula intersecciones exactas ni materializa parejas y detiene la solicitud al rebasar **250.000 comparaciones** o **10.000 parejas candidatas**. Los rechazos conservadores dan HTTP 422 comprensible y no exponen coordenadas. Las pruebas instrumentadas confirman que el rechazo ocurre antes de `Intersection`, `Union` o `Polygonize`.
+
+El coste del estimador quedó acotado y medido para cortes densos normales y patológicos. Este preflight limita su propio trabajo, no es un límite absoluto de memoria o duración durante las operaciones posteriores de GEOS; la comprobación de 100 caras también ocurre después de que `Polygonize()` devuelve el resultado.
+
+### Integridad de las piezas y serialización
+
+La validación de solapamiento ahora examina independientemente todas las parejas de hasta 100 piezas cuyos envelopes se cruzan en ambos ejes, aunque el residuo entre la suma de áreas y la unión sea negativo por redondeo. La suma de superficies usa `math.fsum()` como comprobación independiente. Las intersecciones de área cero permiten piezas con bordes o vértices compartidos; las piezas con envelopes coincidentes se contrastan por WKB y, cuando su intersección cae bajo la tolerancia, por diferencia simétrica topológica para identificar duplicados diminutos sin rechazar un mero residuo pequeño.
+
+Tras convertir cada pieza a GeoJSON WGS84, GIS vuelve a leerla y verifica que siga siendo un `Polygon` válido, sus coordenadas geográficas, el antimeridiano y el dominio de latitud de Web Mercator antes de reproyectar y comprobar de nuevo la partición. No se alteró el contrato de la API, ni se añaden mínimos de área, reparación o filtrado de piezas positivas.
+
+### Pruebas y mediciones
+
+- Pruebas focalizadas del motor: **74/74 aprobadas**.
+- Suite completa del backend GIS: **216 ejecutadas, 32 omitidas y el resto aprobadas**. Los avisos de autointersección proceden de fixtures inválidos; apareció además un aviso benigno de consulta de persistencia con SQLSTATE 42601.
+- Integración HTTP/PostGIS desechable: **19/19 aprobadas**, incluido el HTTP 422 sanitizado por exceso de interacciones y los casos previos de división, persistencia, recarga, reconstrucción y reutilización. Los servicios, red y datos de esta integración se eliminaron al finalizar.
+- Las pruebas de regresión cubren cortes sencillos sobre límites densos, la regresión de 45.000 vértices, varias líneas cruzadas, autocruces, líneas duplicadas, huecos, límites de comparaciones/candidatas, rechazos antes de primitivas GEOS costosas, solapes con residuo de área negativo y múltiples residuos sub-tolerancia, duplicados diminutos con anillo en orden inverso, bordes y vértices compartidos, y validación del GeoJSON serializado. La integración HTTP ejercita además el flujo desechable de persistencia y recuperación ya existente.
+
+Medición sintética progresiva, aislada a una CPU y 768 MiB; el RSS es el pico del proceso y no memoria exclusiva de GEOS:
+
+| Vértices / segmentos | Comparaciones / candidatas | Preflight | Operación completa | Pico RSS |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.000 | 999 / 2 | 0,0059 s | 0,0471 s | 76,7 MiB |
+| 10.000 | 9.999 / 2 | 0,0292 s | media 0,4154 s (5 ejecuciones) | 104,9 MiB |
+| 25.000 | 24.999 / 2 | 0,0761 s | 2,0995 s | 133,4 MiB |
+| 45.000 | 44.999 / 2 | 0,1432 s | 5,0935 s | 180,1 MiB |
+
+Un corte retrazado de 2.001 vértices fue rechazado al superar 10.000 candidatas en 0,0151 s (75,0 MiB RSS); otro corte de 3.000 vértices superó 250.000 comparaciones en 0,0333 s (75,4 MiB RSS). Son datos sintéticos, no garantías de latencia; los envelopes pueden sobreestimar interacciones geométricas reales.
+
+### Servicio, alcance y publicación
+
+Después de las pruebas se reconstruyó y recreó únicamente el backend GIS habitual. En esa validación el backend quedó saludable, `/health` y OpenAPI respondieron HTTP 200 y la especificación incluyó `/api/geometry/split`; los hashes desplegados de `geometry_operations.py` y `main.py` coincidieron con el código probado. GIS y DSS frontends respondieron HTTP 200. PostGIS conservó el mismo contenedor y volumen. En esta reanudación, el acceso local de lectura a Docker y a los puertos localhost está bloqueado por el entorno de ejecución, por lo que no se pudo repetir esa consulta de estado; no se modificaron servicios en esta sesión.
+
+No se envió una petición sintética autenticada al servicio habitual para evitar usar una sesión privada o credenciales de `.env`; el flujo HTTP completo se probó con autenticación de fixture en servicios efímeros. No hubo cambios de UI. Se actualizaron `CreteValleyGIS/docs/manual-desarrollo.md` y este seguimiento. `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx` sigue como cambio local ajeno y se excluye del commit. No se modificaron `.env`, secretos, datos persistidos, publicaciones históricas, bases ni volúmenes.
+
+Este hito no resuelve ni declara completadas las comprobaciones aún pendientes para GEO.4. No se inicia otro hito, no se fusiona con `main` ni se comienza 04C; GEO.3D.1.1 queda a la espera de revisión externa.
+
+GIS publicó GEO.3D.1.1 en `feat/gis-dss-integration`: commit `f69cf9e` (`fix(gis): strengthen split complexity and partition validation`). Este registro se publica en un commit DSS independiente de la misma rama.
