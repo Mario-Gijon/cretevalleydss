@@ -803,12 +803,12 @@ Se validan piezas no vacías, Polygon válido, área positiva, pérdida, expansi
 | Presupuesto | Límite |
 | --- | ---: |
 | Geometrías de corte / líneas internas agregadas | 20 |
-| Vértices de superficie / salida agregada | 50.000 |
+| Vértices de superficie / salida agregada | 50.000 posiciones entre todas las piezas |
 | Vértices de corte agregados | 10.000 |
-| Tamaño por geometría | 6 MiB |
+| Persistencia individual por pieza | 50.000 posiciones y 6 MiB de GeoJSON |
 | Vértices intermedios | 100.000 |
 | Caras candidatas y piezas | 100 |
-| JSON de salida agregado | 6 MiB |
+| JSON de salida agregado | 6 MiB entre todas las piezas |
 | Cuerpo HTTP | 8 MiB |
 
 El backend aplica autenticación, control de origen, sanitización de errores y límite HTTP compartidos; ausencia de sesión devuelve 401, origen rechazado 403, cuerpo excesivo 413, entrada o resultado incompatible 422 y motor no disponible/ocupado 503. Se serializa la operación de división por proceso con un bloqueo no concurrente. El endpoint no usa PostGIS para calcular ni escribe en la base; las piezas pueden persistirse individualmente mediante el API de geometrías existente. No hay migración ni interfaz en este hito.
@@ -908,7 +908,7 @@ Se continuó sobre `feat/gis-dss-integration` desde GIS `4d1c628e6e9a1d2050d05bc
 ### Cálculo, validación y concurrencia
 
 - **Calcular división** envía explícitamente una copia profunda mediante `protectedFetch` y `AbortController` a `POST /api/geometry/split`; no hay sondeo, cálculo automático durante el trazado ni escritura en persistencia. Cancelar invalida la generación de la petición y aborta el fetch del navegador; no se presupone que GEOS detenga trabajo que ya comenzó en el servidor.
-- La respuesta se consume como texto y se valida sin casts: operación, tipo y componentes fuente, CRS, estado, `no_split` coherente, índices secuenciales, máximo de 100 piezas, 50.000 posiciones y 6 MiB, Polygon válido con cierres y coordenadas compatibles, recuentos por pieza/total y métricas de área/perímetro finitas y positivas. Un elemento inválido rechaza el conjunto entero. Se presentan avisos y errores HTTP/red/JSON en mensajes acotados, sin coordenadas ni cuerpos arbitrarios y sin reintento automático.
+- La respuesta se consume como texto y se valida sin casts: operación, tipo y componentes fuente, CRS, estado, `no_split` coherente, índices secuenciales, máximo de 100 piezas, 50.000 posiciones y 6 MiB agregados en la respuesta, además de los límites de persistencia de cada pieza (50.000 posiciones y 6 MiB de GeoJSON). También se validan Polygon con cierres y coordenadas compatibles, recuentos por pieza/total y métricas de área/perímetro finitas y positivas. Un elemento inválido rechaza el conjunto entero. Se presentan avisos y errores HTTP/red/JSON en mensajes acotados, sin coordenadas ni cuerpos arbitrarios y sin reintento automático.
 - La clave de vigencia contiene la fuente y revisión, proyecto o espacio temporal, generación de sesión y revisión/IDs/coordenadas de cortes. Se vuelve a validar después de esperas asíncronas y antes de publicar o confirmar; se bloquean duplicados, confirmaciones concurrentes y resultados obsoletos. `no_split` conserva fuente y cortes, informa el motivo y no ofrece insertar piezas.
 
 ### Previsualización e inserción local
@@ -991,7 +991,7 @@ Se continuó sobre los repositorios originales y la rama feat/gis-dss-integratio
 | Buffer interior | Polygon/MultiPolygon; puede reducir, separar o hacer desaparecer superficies. | Mismo CRS y presupuestos específicos del buffer; sin relajar umbrales. | **Aprobada**: suite de buffer. **No ejecutada**: extremos topológicos visuales en esta revisión. |
 | Envolvente convexa | 1–20 geometrías de punto, línea o superficie; resultados degenerados no se fuerzan a Polygon. | 100.000 vértices agregados y límite de persistencia para la superficie. | **Aprobada**: preview real y suite automatizada de operaciones. **No ejecutada**: combinaciones degeneradas visuales. |
 | Simplificación | Polygon/MultiPolygon, componentes simples/múltiples; tolerancia en metros proyectados EPSG:3857. | Máximo 50.000 m; sin reducción no se permite añadir un duplicado. | **Aprobada**: 5 pruebas y preview sin reducción que mantuvo Añadir desactivado. **No ejecutada**: inspección visual de huecos/MultiPolygon. |
-| División | Superficies, cortes múltiples/cruzados/cerrados, huecos y MultiPolygon bajo el contrato existente. | 20 cortes; 10.000 vértices de corte; 100.000 intermedios; 100 piezas; 50.000 vértices/6 MiB por pieza. | **Aprobada**: pruebas 7/9/4 y regresión controlada de inserción parcial; GEO.3D.4 documenta validación previa. **No ejecutada**: guardar/recargar en GEO.4. |
+| División | Superficies, cortes múltiples/cruzados/cerrados, huecos y MultiPolygon bajo el contrato existente. | 20 cortes; 10.000 vértices de corte; 100.000 intermedios; 100 piezas; 50.000 posiciones y 6 MiB agregados entre todas las piezas; cada pieza conserva además sus límites individuales de persistencia de 50.000 posiciones/6 MiB. | **Aprobada**: pruebas 7/9/4 y regresión controlada de inserción parcial; GEO.3D.4 documenta validación previa. **No ejecutada**: guardar/recargar en GEO.4. |
 
 Las geometrías de entrada se conservan; los resultados son nuevas geometrías. No se añadieron operaciones ni se alteraron límites, precisión, motor o semántica. El detalle de esta matriz y la implementación está también en docs/manual-desarrollo.md del GIS.
 
@@ -1030,3 +1030,38 @@ El proyecto sintético Proyecto QA integración DSS-GIS 20261201 tenía 0 entida
 ### Publicación y continuidad
 
 GIS publicó código, regresiones y manual en feat/gis-dss-integration mediante 70dc7c5befbd1efcef43335d72ea97d462e04eae (fix(gis): consolidate geometry operations and lifecycle validation). git ls-remote confirmó que refs/heads/feat/gis-dss-integration apunta al mismo SHA. La salida de red ordinaria no resolvía github.com; el push autorizado se completó con acceso de red y no usó force push. Este seguimiento se publica en DSS en commit independiente de la misma rama. GEO.4 queda documentado con limitaciones explícitas para revisión externa. No fusionar con main ni comenzar 04C hasta revisión externa.
+
+## GEO.4.1 — Cierre de validaciones pendientes del bloque geométrico
+
+### Recuperación y acceso a los servicios
+
+Se continuó sobre `feat/gis-dss-integration` en los repositorios originales: GIS `70dc7c5befbd1efcef43335d72ea97d462e04eae` y DSS `a6c7000f6ce375dd81e9fe9b2d97c9053b9b870f`. `DrawingToolbar.tsx` sigue como único cambio local ajeno en GIS, preservado y fuera de los cambios publicados.
+
+El acceso ordinario al socket Docker fue denegado. Se solicitó y obtuvo acceso mediante el mecanismo autorizado de Codex, sin cambiar permisos del socket, usar `sudo` ni instalar dependencias en el host. Esto permitió ejecutar pruebas sobre PostGIS y Mongo temporales en una red interna, con ambas bases en `tmpfs`, sin puertos publicados y sin montajes de datos persistentes. Tras las pruebas se retiraron contenedores, red e imagen de prueba; no se usó `down -v` ni `prune`.
+
+### Contrato HTTP y ciclo de vida de previews
+
+La tabla de división se corrige: **50.000 posiciones agregadas entre todas las piezas**, **6 MiB de JSON de respuesta agregado** y, adicionalmente, límites individuales de persistencia de 50.000 posiciones y 6 MiB de GeoJSON para cada pieza. No cambió ningún límite en código.
+
+Contra el stack HTTP/PostGIS desechable pasó `test_binary_overlay_http_contract_requires_named_operands_and_authentication` y la suite completa `test_projects_api_integration.py`: **20/20**. Se validaron overlay binario autenticado con 200, operandos requeridos ausentes, lista de geometrías ausente, cardinalidad inválida, diferencia simétrica con cardinalidad no válida, 401, 403 y sanitización. No se encontró un defecto del contrato ni una expectativa incorrecta del test.
+
+Pruebas reales del navegador integrado, con geometrías sintéticas sin guardar:
+
+- Editar el operando principal durante el preview retiró la salida y su tarjeta; el área cambió de 5.050,06 a 5.412,56 km².
+- Eliminar el operando de exclusión retiró la vista previa, informó que faltaban exclusiones y deshabilitó la generación.
+- Con una previsualización activa se cambió al proyecto sintético vacío `Issue 1`; el proyecto mostró 0 elementos y ningún resultado anterior. Luego se volvió al proyecto QA vacío.
+- Después de invalidar la operación no existía una acción **Añadir área** que pudiera confirmarse y no se incorporó geometría al proyecto.
+
+No se ejecutó una respuesta retenida HTTP durante una solicitud activa porque el navegador integrado no expone interceptación de red. La prueba `test:geometry-operations` pasó **10/10**, incluidas las comprobaciones de identidad para operación, orden, revisión, borrado y contexto, respuesta tardía y aborto/token de petición. La revisión de `useGeometryOperations` y `GeometryOperationsPanel` confirma las guardas antes de publicar y confirmar. Esto es cobertura de helper y código, no una prueba integrada de React con respuesta controlada.
+
+### Flujo representativo de geometría derivada a DSS
+
+La prueba oficial `dssGisWorkflow.integration.test.js` pasó junto con una variante temporal de validación (**2/2**). La variante intersectó superficies sintéticas por HTTP, guardó la geometría derivada, la recargó y comprobó igualdad GeoJSON. Después la importó como alternativa geográfica a un Issue nuevo dentro de Mongo desechable. El snapshot mantuvo la geometría, `geometryId`, nombre de origen y publicación; la geometría de otro proyecto conservó su identidad. `geometry-area-ha` devolvió un valor positivo con unidad ha y estado disponible. Las operaciones y fixtures quedaron en las bases temporales; no se modificaron Issues reales ni alternativas manuales persistentes, Decision Plugins o publicaciones históricas.
+
+El entorno no tenía rásteres de prueba (`.tif`, `.vrt` u otros) ni una región de terreno configurada. Por eso no se ejecutó análisis raster. El flujo derivado excluyó criterios no disponibles; la prueba oficial aparte comprueba que una elevación no analizada mantiene estado `pending` y valor `null`, no una métrica supuesta.
+
+### Servicios, datos y limitaciones
+
+Después de limpiar el stack temporal, los contenedores habituales de GIS backend y PostGIS figuraban saludables; frontend GIS, QGIS Server y backend/frontend DSS seguían activos. No se reinició ningún servicio habitual. El proyecto QA quedó activo con 0 elementos guardados. Las validaciones visuales usaron geometrías locales temporales; no se modificaron bases habituales, volúmenes, datos de trabajo, publicaciones, secretos o archivos `.env`. No se modificó código de producto.
+
+Quedan no disponibles la comprobación de respuesta HTTP controlada durante una petición activa y el análisis raster sin datos configurados. GEO.4.1 queda listo para revisión externa. Detenerse aquí: no fusionar con `main` ni iniciar 04C.
