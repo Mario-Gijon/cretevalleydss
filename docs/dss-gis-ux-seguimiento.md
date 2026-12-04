@@ -1150,4 +1150,44 @@ En el entorno habitual se recreó únicamente `cretevalleygis-backend-1`, que te
 
 El manual GIS registra la instalación, proyecto, servicio, estilos, cobertura, pruebas, rendimiento, servicios y limitaciones. Para 04C.2B queda preparado el consumo de `cartographic.available`, `wms_layer_name`, `wms_service_url` y `legend`: grupo compacto **Energía solar**, selector de variable/fuente/plano, visibilidad, opacidad, leyenda, período, resolución, atribución y cobertura; una capa activa por vez, independiente del terreno y las geometrías. OpenLayers podrá consumir el WMS en 2D; MapLibre 3D se valorará por separado. La interfaz no se implementa en 04C.2A.
 
-Este cierre espera revisión externa. No fusionar con `main` ni iniciar 04C.2B.
+Este cierre esperó revisión externa. 04C.2B se completó después de su aprobación; no iniciar 04C.3 ni fusionar con `main` hasta revisión externa.
+
+## 04C.2B — Integración de capas solares en la interfaz GIS
+
+### Estado y publicación
+
+El trabajo partió de GIS `e14ba69b81ef6851f37e5efa0eae2bcb0ef4cb7b` y DSS `48e35491d659dad574a92024c6b07fdbff3cba49`, ambos en `feat/gis-dss-integration`. GIS publicó `afe5818cfd61b5121da91aef38f37d96705fc419` (`feat(gis): integrate solar irradiation layers into map controls`) mediante push normal. DSS solo recibe este registro de seguimiento; no se modificaron sus componentes de producto, análisis, criterios, Decision Plugins ni publicaciones.
+
+Se preservó sin editar y excluido del commit el cambio local ajeno `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx`.
+
+### Implementación
+
+La aplicación GIS integra un único elemento cartográfico solar de irradiación alimentado por `GET /api/solar/products` mediante `protectedFetch`. El frontend valida el contrato, las identidades de producto y la leyenda, y solo habilita las cuatro publicaciones WMS autorizadas. La URL debe ser el proxy local `/qgis/ogc/solar`. `AbortController` e identidad de petición descartan respuestas obsoletas; no se repiten consultas en cada movimiento de mapa ni se descargan rásteres desde el frontend.
+
+El grupo **Energía solar** mantiene controles compactos de fuente ERA5/SARAH3, plano horizontal/óptimo, visibilidad, opacidad, leyenda, periodo, resolución, extensión, atribución y procedencia. La leyenda y posiciones de los stops salen del catálogo; muestra `kWh/m²/año`, no interpreta NoData como cero y aclara que la respuesta WMS no verifica por sí sola la cobertura de cada píxel. Las preferencias validadas sobreviven a la recarga; estado inicial/fallback: solar oculta, ERA5, horizontal y 65 %.
+
+En 2D, OpenLayers mantiene una única capa `ImageWMS`, respeta visibilidad, extensión, opacidad, atribución y orden. El orden visible salta capas ocultas y conserva la identidad solar al cambiar de producto. Geometrías, marcadores, mediciones y previews permanecen sobre las capas cartográficas. Las vistas 3D que no admiten irradiación omiten el ID solar, sin alterar las preferencias globales; las herramientas del modelo aislado siguen separadas.
+
+La corrección defensiva localizada verifica que la raíz JSON de `solar-project.json` sea un objeto antes de usar `.get()`. Para `null`, listas, cadenas o números, el catálogo devuelve un producto no disponible en lugar de HTTP 500. `prepare-solar-project.py` también rechaza sustituir un registro malformado o no gestionado. No se cambiaron límites ni archivos de datos.
+
+### Validación y pruebas
+
+| Área | Evidencia |
+| --- | --- |
+| Catálogo y API | La interfaz autenticada cargó los cuatro productos cartográficos publicados. Tras el rebuild, `/health` y `/health/database` devolvieron 200; el catálogo sin sesión devolvió 401. |
+| Cobertura visual | Jaén, Creta y Marrakech: ERA5 y SARAH3 disponibles. Santiago y Sídney: ERA5 disponible y SARAH3 fuera de extensión, sin fallback entre fuentes. El punto marítimo `0°, −15°` mantiene NoData transparente; el muestreo WMS de 04C.2A confirmó alfa 0. |
+| Orden y controles | WMS real visible; fuente/plano, opacidad 0/50/100 y cambio rápido ERA5 → SARAH3 → ERA5 verificados. Dos geometrías sintéticas ya existentes siguieron visibles por encima del WMS. Recarga recuperó solar oculto, ERA5 horizontal y opacidad 65 %. No se creó ni modificó geometría. |
+| 3D global | El relieve cargó en el visor 3D y el panel omitió la capa solar. Al regresar a 2D, la capa cartográfica continuó disponible. |
+| Issue histórico y modelo aislado | Issue sintético de solo lectura `DSS-GIS per-cell demo 20261130`, alternativa `Jaén Oeste (prueba 03C.3)`: DEM Copernicus GLO-30, 15.488/15.488 muestras. El modelo se abrió y cerró; conserva capas compatibles y no incluye solar. No se cambió la publicación ni la geometría. |
+| Frontend | `test:solar-map`, `test:display-preferences`, `test:high-resolution-imagery`, `test:nasa-gibs`, `test:global-terrain-contours`, `test:terrain-coordinate-projection`, `test:terrain-model`, `typecheck` y `build` aprobados. Contornos: 111.330 segmentos en 1.374 ms para 36 teselas montañosas; la build informa chunks mayores de 500 kB, sin error. |
+| Backend/QGIS | `test_solar_catalog.py`: 22/22; `test_solar_product_acquisition.py` + `test_solar_project.py`: 23/23, en contenedores desechables sin red. Incluyen raíces JSON malformadas, autenticación, contratación y seguridad de publicación. |
+
+La validación visual se hizo en el navegador GIS con WMS real y datos sintéticos preexistentes; no es un mockup. No se guardaron áreas de prueba nuevas. La inspección del Issue se mantuvo en solo lectura.
+
+### Servicios y límites del hito
+
+Se reconstruyó y recreó únicamente `cretevalleygis-backend-1`, para cargar la corrección probada; su contenedor quedó saludable (`37f76706ea2b`). QGIS Server (`c7a1a9559d36`), PostGIS (`bea5344747a1`), frontend GIS (`01e4f3bb47ea`) y servicios DSS siguieron activos, sin reinicio. No se tocaron bases, volúmenes, datos de trabajo, archivos `.env`, secretos o publicaciones históricas.
+
+La vista solar es cartográfica y actual; no se añaden análisis zonales ni criterios DSS. Los datos no se alteran y no se cambia ningún Decision Plugin. La limitación de tamaño de chunks se deja registrada; no se ejecutó una suite DSS porque no cambió código DSS.
+
+04C.2B queda publicado y listo para revisión externa. Detenerse aquí; no fusionar con `main` ni iniciar 04C.3 hasta recibir revisión.
