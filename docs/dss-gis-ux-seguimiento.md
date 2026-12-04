@@ -1065,3 +1065,31 @@ El entorno no tenía rásteres de prueba (`.tif`, `.vrt` u otros) ni una región
 Después de limpiar el stack temporal, los contenedores habituales de GIS backend y PostGIS figuraban saludables; frontend GIS, QGIS Server y backend/frontend DSS seguían activos. No se reinició ningún servicio habitual. El proyecto QA quedó activo con 0 elementos guardados. Las validaciones visuales usaron geometrías locales temporales; no se modificaron bases habituales, volúmenes, datos de trabajo, publicaciones, secretos o archivos `.env`. No se modificó código de producto.
 
 Quedan no disponibles la comprobación de respuesta HTTP controlada durante una petición activa y el análisis raster sin datos configurados. GEO.4.1 queda listo para revisión externa. Detenerse aquí: no fusionar con `main` ni iniciar 04C.
+
+## 04C.1A — Adquisición verificable de productos solares
+
+Se continuó sobre los checkpoints de rama: GIS `57453a5710a7ab40cf390a857774ec2f81c00a2d` y DSS `68c9e71e37d12a91689b8763ed1a18f62ac7a09e`, ambos confirmados en `feat/gis-dss-integration`. El único cambio local ajeno sigue siendo `DrawingToolbar.tsx`; se preservó sin editarlo ni incluirlo. DSS no recibió cambios de producto, análisis, criterios ni Decision Plugins.
+
+### Productos y evidencia de adquisición
+
+Se descargaron los dos paquetes oficiales estáticos PVGIS 6 2014–2024: irradiación (`24.572.126` bytes) y rendimiento (`24.698.352` bytes). El total fue `49.270.478` bytes; ambos MD5 publicados por JRC y SHA-256 calculados localmente se registraron en el manual GIS. Cada paquete contiene cuatro GeoTIFF: ERA5 y SARAH3, en plano horizontal y plano de inclinación óptima. Los ocho son Float32 numéricos, EPSG:4326, una banda, NoData `-9999`; los metadatos completos, cobertura por coordenadas, unidades, licencias, checksums y muestras están en [docs/manual-desarrollo.md — 04C.1A](../../CreteValleyGIS/docs/manual-desarrollo.md).
+
+ERA5 respondió con valores válidos en los siete puntos terrestres muestreados, con extensión latitudinal 75°N–57,5°S; el punto marítimo fue NoData. SARAH3 respondió con valores en Jaén, Creta y Marrakech; Chile, Australia, Indonesia y Canadá estaban fuera de su extensión. No se rellenaron datos SARAH3 con ERA5.
+
+### Identidad y calidad
+
+El JRC describe irradiación como kWh/m², mientras el GeoTIFF etiqueta kWh/m²/year; su descripción `inclined` también se repite en los archivos horizontales. Para rendimiento, el registro dice kWh/kWp y los TIFF `kWh/year`. Ambos valores de unidad se conservan explícitamente con advertencia. Las muestras no se convirtieron, no se multiplicaron por superficie y no se incorporaron a DSS. Antes de análisis se debe acordar el tratamiento de esas discrepancias con la fuente.
+
+Con GDAL 3.8.4 se crearon COG temporales lossless, con DEFLATE, bloques de 512 y tres overviews. La comprobación comparó todos los valores nativos por bloques y la georreferenciación: ocho de ocho conservaron valores exactos. El total de archivos extraídos más preparados fue `231.024.387` bytes, bajo el máximo de 512 MiB. No se modificó el volumen habitual `qgis_world_data`, PostGIS ni servicios locales. Los productos de prueba quedaron en `/tmp` y ningún ráster se añadió a Git.
+
+### Herramienta y pruebas
+
+GIS añade `QGIS/scripts/acquire_solar_products.py` y 18 pruebas sin dependencia de red. El script usa un catálogo de URLs oficiales fijo, presupuesto de 100 MiB, máximo de 180 segundos por transferencia, verificación del tamaño, checksums, ZIP, rutas de extracción, metadatos GDAL y COG. Genera un manifiesto con identidad estable, fuente, período, unidades de catálogo y TIFF, resolución, extensión, NoData, cobertura, hashes y pasos de preparación. Las descargas incompletas se reanudan con `Range` validado por `Content-Range`; si el servidor ignora `Range`, se reinician desde cero. El presupuesto también contabiliza los bytes de archivos parciales de ejecuciones anteriores. Es idempotente para bundles válidos, publica desde staging atómico y no se ejecuta durante el arranque de GIS. Las 18 pruebas pasaron en la imagen QGIS existente con red desactivada; el flujo completo de ocho rásteres también se preparó en `/tmp` con archivos descargados previamente.
+
+La prueba real adicional del método HTTP interno del script fue rechazada por revisión automática al solicitar una descarga redundante de `24.572.126` bytes, bajo un límite agregado evaluado como 50 MiB. El encargo 04C.1A autoriza 100 MiB; no se intentó eludir el rechazo. Las descargas iniciales reales sí llegaron desde los enlaces oficiales y pasaron tamaño, HTTPS, MD5 y SHA-256. El transporte del script queda cubierto por pruebas controladas, no por una segunda transferencia real.
+
+### GSA y continuidad
+
+04C.pre había revisado la descarga regional de Grecia de GSA (42.811.088 bytes; datos del período hasta 2018). La [FAQ de GSA](https://globalsolaratlas.info/support/faq) declara CC BY 4.0 y atribución; las páginas regionales añaden condiciones obligatorias y vinculantes. La página oficial de términos no fue legible durante esta revisión, por lo que no se determina el alcance concreto para transformación, redistribución, WMS o uso comercial. GSA sigue como candidato y no se incorporó al catálogo ejecutable.
+
+Siguiente propuesta: 04C.1B revisará con el proveedor las discrepancias de unidad/plano y, luego de decidir productos habilitados, integrará un catálogo GIS con capas explícitas por fuente y plano. Mantendrá SARAH3 y ERA5 separados, mostrará período/resolución/procedencia y respetará NoData. La capa cartográfica y el análisis numérico podrán usar COG/original según corresponda. No se iniciaron endpoints, WMS, frontend, análisis zonales, persistencia solar ni criterios DSS. Este hito queda detenido para revisión externa; no iniciar 04C.1B hasta aprobación.
