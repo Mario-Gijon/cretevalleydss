@@ -1306,3 +1306,22 @@ Se aplicó localmente y de forma controlada únicamente la migración `0006_geom
 Las pruebas frontend de persistencia, fingerprints, solar, historial, sesión y geometría, `typecheck` y `build` pasaron. Sobre el backend final, `test_solar_*.py` pasó 75 de 81 pruebas; se omitieron 6 al repetir dentro del contenedor sin `API_TEST_BASE_URL` ni el fixture de reinicio, y la suite nueva de carreras pasó 5/5. La ejecución HTTP/PostGIS desechable configurada ejecutó 6 casos de persistencia: 4 aprobados y 2 omitidos por el fixture de reinicio independiente. Esa integración comprobó `available`, `partial_data`, `no_data`, concurrencia e intersección GEO; una integración topográfica real más solar comprobó coexistencia en la misma geometría sintética con raster de solo lectura y manifiestos efímeros. No se completó el descubrimiento backend completo; el intento visual parcial desde navegador devolvió error genérico de procesamiento. No se declara validada la comparación objetiva real.
 
 No se implementaron criterios solares, rendimiento fotovoltaico, Decision Plugin ni publicación solar en DSS. 04C.5 queda pendiente de revisión externa de 04C.4B; no iniciar integración DSS antes de esa aprobación.
+
+
+## 04C.4B.1 — Estabilización de persistencia solar antes de DSS
+
+Este seguimiento no incorpora código de producto DSS, criterios, rendimiento fotovoltaico, Decision Plugins ni publicaciones. La comparación objetiva topográfica existente pasó 2/2 pruebas HTTP/PostGIS en un stack desechable y sigue sin recibir indicadores solares. También pasó la coexistencia de instantáneas solares con un resultado topográfico para una geometría sintética.
+
+El caso parcial reproducido en navegador usó SARAH3 horizontal sintético. El motor GIS devolvía 500 porque la suma de seis intersecciones celulares difería del polígono recortado en `7.99 × 10⁻⁶ m²`; el límite de área era `1 × 10⁻⁶ m²`. La corrección traduce temporalmente la geometría y celdas CEA a un origen local, conserva tolerancias y cobertura parcial, y versiona el algoritmo como `1.0.2`. El POST zonal en navegador ahora devuelve 200, el snapshot parcial se guarda con 201 y vuelve a recuperarse tras recargar. Los snapshots previos `1.0.1` continúan consultables como históricos. Una geometría sin cobertura SARAH3 mostró `no_data`; ERA5 solo se usó después de una selección explícita.
+
+### Criterio propuesto para 04C.5A (sin implementación)
+
+- Identidad del criterio basada en ID estable de producto PVGIS + plano, nunca solo en su nombre de UI.
+- Unidad de comparación `kWh/m²/year`; objetivo de maximización.
+- Producto y plano constantes entre alternativas. Una mezcla SARAH3/ERA5 o plano horizontal/óptimo no es comparable dentro del mismo criterio.
+- Política de cobertura y umbral aprobados antes de habilitar elegibilidad. Guardar por separado cobertura, NoData, área fuera de extensión y representatividad; `single_cell` debe advertirse y su elegibilidad dependerá de la política acordada.
+- Consumir solo el snapshot más reciente de la revisión actual y producto seleccionado. Los históricos pueden consultarse, pero no alimentar un valor DSS vigente.
+- Tratar `no_data`, snapshots ausentes o incompatibles como “no comparable”, sin imputar, promediar productos ni hacer fallback automático.
+- Conservar proveedor, edición y periodo, producto, plano, unidad, revisión geométrica, estado/cobertura, identidad SHA-256 del raster y manifiesto, método y versiones de esquema/algoritmo. La publicación DSS debe congelar el snapshot e identidad usados para que futuras recalculaciones no alteren resultados ya publicados.
+
+La geometría, los umbrales de cobertura y la política para una sola celda requieren revisión externa antes de convertir la propuesta en contrato DSS. Mantener el hito en pausa tras 04C.4B.1; no iniciar 04C.5 hasta recibir aprobación.
