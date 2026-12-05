@@ -1285,3 +1285,13 @@ La ficha ofrece los cuatro productos PVGIS analíticos aprobados. `protectedFetc
 El análisis topográfico real no se disparó en el backend habitual porque una ejecución puede generar rásteres de elevación/derivados y manifiestos persistentes en el volumen GIS, incompatible con la restricción de no tocar los datos/volúmenes habituales. Las pruebas de regresión topográfica sí aprobaron. Para cerrar la comprobación visual end-to-end del terreno se necesita almacenamiento desechable explícito. La ventana conectada no permitió fijar un viewport estrecho; el panel se inspeccionó a su ancho habitual.
 
 No se implementó persistencia solar, migración, criterio DSS, rendimiento fotovoltaico ni cambio de Decision Plugin. No iniciar 04C.4 hasta la revisión externa de este hito.
+
+## 04C.4A — Persistencia backend de análisis solares
+
+GIS implementó `gis.geometry_solar_analyses` en Alembic `0006_geometry_solar_analyses` (`0005_shared_dss_auth` → `0006_geometry_solar_analyses`). La tabla independiente conserva snapshots JSONB completos por geometría/revisión/producto y su procedencia PVGIS, sin reutilizar la tabla de análisis topográficos. El borrado sigue la geometría; las publicaciones objetivas históricas mantienen su almacenamiento independiente.
+
+La API de guardado recalcula del lado servidor desde la geometría PostGIS, revisa acceso y revisión antes de insertar, y usa fingerprints de ejecución/contenido más unicidad PostgreSQL para validar correspondencia e idempotencia. La cabecera `X-Solar-Execution-Fingerprint` del análisis temporal permite a la futura interfaz comparar el recálculo; no constituye prueba de autenticidad del cliente. El historial y detalle devuelven snapshots completos aun si el raster deja de estar instalado, e informan la disponibilidad actual aparte.
+
+Validación ejecutada en PostGIS efímero: upgrade/downgrade/re-upgrade, permisos mínimos, HTTP real con productos PVGIS en solo lectura, `available`/`partial_data`/`no_data`, dos productos, revisión histórica, intersección GEO, concurrencia/idempotencia y lectura idéntica tras recrear el backend sin el raster. Las regresiones topográficas de unidad y persistencia aprobaron; no se ejecutó un job topográfico real porque el almacenamiento raster temporal estaba vacío.
+
+No cambia DSS, Decision Plugins, criterios solares ni publicaciones solares. No se despliega la migración al PostGIS habitual. El contrato de 04C.4B es una acción explícita **Guardar análisis**, recuperación de revisión actual e historial por producto y mensajes de conflicto/recalcular. No empezar 04C.4B hasta revisión externa de este hito.
