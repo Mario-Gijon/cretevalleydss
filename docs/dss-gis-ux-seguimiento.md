@@ -1226,3 +1226,33 @@ El motor se probó solo en contenedores desechables: código y volumen solar mon
 ### Continuidad 04C.3B propuesta, no iniciada
 
 Propuesta: endpoint autenticado `POST /api/solar/zonal-statistics` con `{geometry, product_id}` únicamente; el cliente no envía rutas. Devuelve el contrato interno sin persistir. El adaptador HTTP mapearía geometría inválida a 422, ID desconocido a 404, producto no disponible/no autorizado a 409, presupuesto a 413 y errores internos a 500 sanitizado. No decidir elegibilidad DSS ni crear criterios hasta revisar cobertura y representatividad. Este seguimiento no inicia 04C.3B ni autoriza el siguiente hito; esperar revisión externa.
+
+## 04C.3B.1 — API de estadísticas zonales solares y robustez
+
+### Checkpoint y alcance
+
+Continuación en los repositorios originales y rama `feat/gis-dss-integration`: GIS partió de `3e85118837c4abae2ad9ce2a7a456384da67cd4d`; DSS partió de `1b2384e09391e0ad7de44aaaf10b6ec79ca9c0b7`. Se preservó el cambio local ajeno `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx`, que no se editó ni se incluirá en el commit. GIS publicó `d8c0a0c962a8d4a2e4ec31391ac31d1faffb5ed4`; este commit DSS actualiza solo el seguimiento del hito.
+
+GIS añadió `POST /api/solar/zonal-statistics`, autenticado mediante la sesión compartida DSS y el origen canónico GIS. El cuerpo estricto acepta exclusivamente `geometry` Polygon/MultiPolygon y `product_id`; su esquema OpenAPI documenta ambos campos obligatorios y el modelo de respuesta tipado. El adaptador reutiliza el catálogo y motor existente. Un ID desconocido da 404; un producto conocido no aprobado, no instalado o no verificado da 409; petición inválida, presupuesto excedido, fallo interno y concurrencia se expresan como 422, 413, 500 y 503, respectivamente. Los mensajes no reflejan coordenadas, cuerpos, rutas ni detalles nativos. Se mantiene el límite de 6 MiB/50.000 posiciones para GeoJSON y 8 MiB para el cuerpo API.
+
+El contrato de resultado interno versión 1.0, las estadísticas nulas, la identidad SHA-256 sin ruta y los cuatro únicos productos analíticos permanecen vigentes. No hay persistencia, fuente alternativa, rendimiento fotovoltaico, migración, dependencia nueva, cambio DSS ni modificación de Decision Plugins.
+
+### Robustez del motor y concurrencia
+
+Se reprodujo que el piso de intersección por celda de `max(10⁻⁶ m², 10⁻¹² × área de celda)` podía tratar como `no_data` una parcela completa de área positiva menor que ese piso. Se limita ahora por `10⁻¹² × área total de geometría`; la tolerancia de cobertura/reconciliación es `max(8 × ulp(área de referencia), min(10⁻⁶ m², 5 × 10⁻⁹ × área de referencia))`. Así se conserva la supresión de slivers numéricos sin convertir áreas pequeñas válidas o coberturas fraccionarias en cero; los bordes compartidos siguen aportando cero superficie.
+
+El plazo cooperativo de 15 s se verifica tras las operaciones nativas, lecturas raster, recorridos de celdas, retornos de área vacía y antes de emitir el resultado. Una única operación nativa no se puede cancelar de forma segura. El endpoint síncrono corre en el pool de hilos FastAPI; un lock no bloqueante por proceso rechaza una segunda estadística activa con 503 y se mantiene hasta que termina el worker, incluso ante error. No se crea cola, worker propio, Redis ni gestor global y el lock no coordina procesos distintos.
+
+### Validación efectuada
+
+| Área | Resultado |
+| --- | --- |
+| Motor sintético | `test_solar_zonal_statistics.py`: 30/30 aprobados; nuevas regresiones para parcela positiva subumbral, cobertura parcial de superficie diminuta y vencimiento de presupuesto después de la intersección nativa. |
+| HTTP por ASGI | `test_solar_zonal_api.py`: 7/7 aprobados en `app.main.app`, con sesión/origen de prueba y verificación DSS aislada. Incluye solicitud válida y `no_data` con estadísticas nulas, campos extra/ausentes, desconocido, rendimiento no autorizado, fuente no disponible, errores sanitizados, presupuesto, 401/403/413, lock concurrente y OpenAPI. |
+| Datos GIS reales | Solicitudes ASGI al endpoint autenticado contra el volumen solar instalado y montado en solo lectura: Jaén SARAH3, Creta ERA5, ambos productos de plano óptimo, Santiago ERA5, Santiago SARAH3 (`no_data`), un cruce parcial del borde oeste SARAH3 y geometría derivada de una intersección GEO (`available`). |
+| Regresiones existentes | **194 pruebas ejecutadas; 174 aprobadas y 20 omitidas** por `test_projects_api_integration.py`, que requiere `API_TEST_BASE_URL` y una base PostGIS desechable. Se incluyeron catálogo solar, zonales solares/topográficas, GeoJSON, operaciones geométricas y errores, límite de cuerpo y autenticación compartida. |
+| Publicación y servicios | Tras las pruebas aisladas se reconstruyó/recreó solo el backend GIS (`37f76706ea2b` → `59d22d7b1397`). `/health` y `/health/database`: 200; OpenAPI incluye la ruta y los dos campos; catálogo y POST sin sesión: 401; WMS `GetCapabilities`: 200 y contiene la capa SARAH3. |
+
+El intento de POST autenticado desde la pestaña GIS del navegador no pudo completarse: la evaluación de página disponible opera en modo de solo lectura y no expone `fetch`. No se extrajo ni copió la sesión. La sustitución ejecutada fue la prueba ASGI del `app.main.app`, con JWT de prueba y verificación DSS aislada, contra el volumen real de productos en solo lectura; se considera validación de aplicación, no una llamada del usuario real al backend activo. La llamada con sesión real queda como limitación.
+
+Las pruebas se ejecutaron con 1 CPU/768 MiB, red desconectada, código fuente de solo lectura y volumen `/io/data` de solo lectura; las carpetas temporales se montaron bajo `/tmp`. No se tocaron los datos de trabajo, PostGIS habitual, otros volúmenes o servicios, secretos, `.env`, publicaciones, Decision Plugins ni `DrawingToolbar.tsx`. DSS solo incluye este seguimiento. 04C.3B.2 y el frontend no se iniciaron.
