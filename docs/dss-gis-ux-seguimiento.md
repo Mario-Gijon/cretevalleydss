@@ -1191,3 +1191,38 @@ Se reconstruyó y recreó únicamente `cretevalleygis-backend-1`, para cargar la
 La vista solar es cartográfica y actual; no se añaden análisis zonales ni criterios DSS. Los datos no se alteran y no se cambia ningún Decision Plugin. La limitación de tamaño de chunks se deja registrada; no se ejecutó una suite DSS porque no cambió código DSS.
 
 04C.2B queda publicado y listo para revisión externa. Detenerse aquí; no fusionar con `main` ni iniciar 04C.3 hasta recibir revisión.
+
+## 04C.3A — Motor interno de estadísticas zonales de irradiación
+
+### Checkpoint y alcance
+
+Continuación en los repositorios originales y rama `feat/gis-dss-integration`. GIS parte de `afe5818cfd61b5121da91aef38f37d96705fc419`; DSS parte de `a1c728f84a4618f4385a0b4db0fe63f04418cd9e`. Se preservó el cambio local ajeno `CreteValleyGIS/Frontend/src/components/DrawingToolbar.tsx`; quedó sin editar y excluido. DSS solo incorpora este seguimiento, sin cambios de producto, análisis, alternativas, Decision Plugins o publicaciones.
+
+GIS publicó mediante push normal `3e85118837c4abae2ad9ce2a7a456384da67cd4d` (`feat(gis): add area-weighted solar zonal statistics`); el SHA completo remoto coincide con el local. El commit GIS incluye motor, 27 regresiones y manual. Este commit DSS contiene únicamente el seguimiento del hito.
+
+GIS implementa la función interna `calculate_solar_zonal_statistics(geometry_geojson, product_id)` en `Backend/app/solar_zonal_statistics.py`. No se añadió endpoint, frontend, persistencia solar, migración ni dependencia. La función admite Polygon/MultiPolygon válido WGS84 2D; aplica límites de 6 MiB/50.000 posiciones y mantiene antimeridiano no soportado. Resuelve solo los cuatro IDs de irradiación aprobados mediante el catálogo verificado y lee el GeoTIFF original a resolución nativa. No usa COG, overviews, WMS, RGB, remuestreo, mezcla de fuentes ni rendimiento fotovoltaico.
+
+### Algoritmo y contrato
+
+La ponderación usa intersecciones de área en metros cuadrados en CEA elipsoidal global WGS84 (`lat_ts=0`). Se densifican aristas lon/lat con tolerancia de desviación muestreada 0,10 m; cada límite de celda PVGIS se convierte en rectángulo CEA, cuya altura cambia con la latitud. OGR/GEOS calcula las intersecciones reales; huecos se respetan y una celda de MultiPolygon se cuenta una vez. Intersecciones menores que `max(10⁻⁶ m², 10⁻¹² × área de celda)` se tratan como cero para suprimir slivers de redondeo. La reconciliación de superficies usa `max(0,000001 m² (1 mm²), 5×10⁻⁹ × área de referencia)`.
+
+El contrato interno versión 1.0 identifica algoritmo, producto, original verificado y manifiesto por SHA-256 sin revelar ruta. Devuelve media, mínimo, máximo, varianza y desviación estándar poblacionales ponderadas, cobertura, recuentos, calidad y representatividad. Registra la unidad analítica y la etiqueta realmente observada en la banda; en el original instalado la etiqueta está vacía y la unidad procede de la semántica JRC ya aprobada en catálogo, sin conversión del valor. Áreas se acumulan en Float64 con `math.fsum`; NoData, máscaras inválidas y valores no finitos se excluyen y cero sigue siendo válido. `available`, `partial_data` y `no_data` describen disponibilidad de superficie; `none`, `single_cell` y `multiple_cells` separan representatividad de cobertura.
+
+Presupuestos: 100.000 celdas candidatas, 250.000 vértices proyectados, presupuesto de memoria estimada 256 MiB y 15 s cooperativos. El preflight de memoria reserva 96 MiB de runtime, cuenta 160 bytes por vértice densificado, 128 por celda candidata y 128 por vértice de entrada (≈151 MiB en los máximos configurados). El preflight de ventana sucede antes de densificación/overlay; no se puede interrumpir una única llamada nativa de GDAL/GEOS. El backend se mantiene en 1 CPU/768 MiB y se rechaza el exceso sin resultados parciales.
+
+### Validación efectuada
+
+| Área | Resultado |
+| --- | --- |
+| Casos sintéticos | `test_solar_zonal_statistics.py`: 27/27 aprobados en contenedor desechable sin red. Incluye geometría, áreas/latitudes, huecos, MultiPolygon, bordes y slivers, NoData/máscaras, límites, productos, presupuesto, invariantes y estabilidad. Expectativas de área de rectángulos independientes y analíticas. |
+| Datos instalados | 28 combinaciones reales: cuatro originales × Jaén, Creta, Marrakech, Santiago, Sídney, Atlántico y frontera España–Francia. Referencia separada leyó valores nativos GDAL y derivó áreas con fórmula CEA; recuentos, min/max/media/varianza y superficies coincidieron dentro de tolerancia. |
+| Cobertura | SARAH3 en Santiago/Sídney devuelve `no_data`, sin fallback; Atlántico devuelve `no_data`. Polígono que cruza el borde occidental de SARAH3: 75 % de extensión, `partial_data`, coherente con la referencia. |
+| Operación GEO derivada | `create_overlay("intersection", ...)` produjo una superficie sintética que se analizó directamente con SARAH3 (`available`, dos celdas), sin guardar geometría. |
+| Mediciones 1 CPU/768 MiB | 1 celda: 0,0054 s; región de 100 celdas: 0,0082 s; hueco/64 candidatas: 0,0081 s; polígono/1.000 posiciones: 0,0174 s; región/6.400 candidatas: 0,3432 s; 160.000 celdas rechazadas en 0,0035 s. RSS máximo observado 113,1 MiB; no es prueba de carga. |
+| Regresiones | **146/146** aprobadas en una ejecución aislada: `test_solar_zonal_statistics`, `test_zonal_statistics`, `test_zonal_statistics_validation`, `test_geometry_operations`, `test_geometry_operation_errors`, `test_geojson_validation` y `test_solar_catalog`. Incluye los 27 casos solares. No se repitieron auditorías ajenas ni suites DSS. |
+
+El motor se probó solo en contenedores desechables: código y volumen solar montados en solo lectura, red desconectada, almacenamiento temporal efímero. No se reiniciaron servicios habituales ni se modificaron rásteres, bases, volúmenes, secretos, `.env`, publicaciones o datos de trabajo. El acceso ordinario al socket Docker fue denegado; se obtuvo autorización de ejecución de solo lectura y de los contenedores de prueba sin modificar permisos del host.
+
+### Continuidad 04C.3B propuesta, no iniciada
+
+Propuesta: endpoint autenticado `POST /api/solar/zonal-statistics` con `{geometry, product_id}` únicamente; el cliente no envía rutas. Devuelve el contrato interno sin persistir. El adaptador HTTP mapearía geometría inválida a 422, ID desconocido a 404, producto no disponible/no autorizado a 409, presupuesto a 413 y errores internos a 500 sanitizado. No decidir elegibilidad DSS ni crear criterios hasta revisar cobertura y representatividad. Este seguimiento no inicia 04C.3B ni autoriza el siguiente hito; esperar revisión externa.
