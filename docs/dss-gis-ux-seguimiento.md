@@ -1256,3 +1256,32 @@ El plazo cooperativo de 15 s se verifica tras las operaciones nativas, lecturas 
 El intento de POST autenticado desde la pestaña GIS del navegador no pudo completarse: la evaluación de página disponible opera en modo de solo lectura y no expone `fetch`. No se extrajo ni copió la sesión. La sustitución ejecutada fue la prueba ASGI del `app.main.app`, con JWT de prueba y verificación DSS aislada, contra el volumen real de productos en solo lectura; se considera validación de aplicación, no una llamada del usuario real al backend activo. La llamada con sesión real queda como limitación.
 
 Las pruebas se ejecutaron con 1 CPU/768 MiB, red desconectada, código fuente de solo lectura y volumen `/io/data` de solo lectura; las carpetas temporales se montaron bajo `/tmp`. No se tocaron los datos de trabajo, PostGIS habitual, otros volúmenes o servicios, secretos, `.env`, publicaciones, Decision Plugins ni `DrawingToolbar.tsx`. DSS solo incluye este seguimiento. 04C.3B.2 y el frontend no se iniciaron.
+
+## 04C.3B.2 — Interfaz de análisis zonal solar
+
+### Estado
+
+El hito continuó en `feat/gis-dss-integration` desde GIS `d8c0a0c962a8d4a2e4ec31391ac31d1faffb5ed4` y DSS `594eb0ac2c9e4048b9c8d38ca973d828af6b9936`. GIS incorpora el motor robusto, cliente autenticado, validador de contrato, caché temporal en memoria y panel solar en detalles de geometría. DSS solo registra el avance; no cambió su código de producto.
+
+### Motor y experiencia GIS
+
+El algoritmo solar se identifica como `1.0.1`; el esquema público sigue en `1.0`. La tolerancia de conciliación es `max(64 × ulp(área), min(10⁻⁶ m², 5×10⁻⁹ × área))`. El plazo conserva `budget_exceeded` tras `Intersects`, `Intersection` y medida de área, para que el endpoint devuelva 413; fallos nativos OGR/GEOS mantienen su clasificación de procesamiento.
+
+La ficha ofrece los cuatro productos PVGIS analíticos aprobados. `protectedFetch` envía solo geometría y `product_id`; el frontend valida el contrato y muestra estadísticas ponderadas, cobertura, representatividad y procedencia. La caché temporal se asocia a producto, superficie/revisión, sesión, proyecto e Issue. Se limpia al editar, borrar o cambiar de contexto, no se guarda en el proyecto y no afecta al análisis topográfico.
+
+### Validación y límites
+
+| Área | Evidencia |
+| --- | --- |
+| Backend | 36/36 pruebas del motor, 7/7 API y 22/22 catálogo aprobadas en contenedores/fixtures aislados. `test_projects_api_integration.py` aprobó 20/20 en stack y PostGIS desechables. |
+| Frontend | `test:solar-analysis`, `test:solar-map`, `test:display-preferences`, pruebas seleccionadas de topografía y operaciones geométricas, `typecheck` y `build` aprobados. La build avisa de chunks >500 kB. |
+| Sesión real | El navegador GIS ya autenticado ejecutó el POST contra el backend habitual; se verificaron los estados HTTP 200 en registros filtrados por método/ruta/estado, sin leer cookies, cabeceras ni cuerpos. La respuesta se vio en la ficha. |
+| Jaén | SARAH3 horizontal 1.892,6; ERA5 horizontal 1.833,9; SARAH3 inclinación óptima 2.187,7 kWh/m²/año. La parcela de una celda muestra advertencia de representatividad y cambiar de producto conserva el resultado anterior en memoria. |
+| Creta/GEO | ERA5 en superficie sintética: 1.881,1; intersección GEO de dos áreas produjo polígono temporal de 2,34 km² y 1.879,8 kWh/m²/año, con 100 % de cobertura. |
+| Chile/cobertura | Santiago SARAH3 devolvió `no_data`, sin fallback; ERA5 elegido manualmente devolvió 2.093,4. Una geometría en el borde occidental SARAH3 mostró 50 % de cobertura válida y separó área exterior de NoData. |
+| Ciclo | Edición y eliminación invalidaron resultados; el cambio 2D→3D→2D los conservó en el mismo contexto. Al cambiar a `Test`, no aparecieron resultados solares; se volvió al proyecto QA, que quedó con 0 elementos guardados. Se retiraron las superficies sintéticas no guardadas creadas en ambas pestañas. |
+| Servicios | Solo se reconstruyó/recreó backend GIS y se recreó el frontend GIS por el flujo de desarrollo. Backend `/health`, `/health/database` y OpenAPI verificados. PostGIS y QGIS Server permanecieron activos; no hubo descarga ni escritura raster. |
+
+El análisis topográfico real no se disparó en el backend habitual porque una ejecución puede generar rásteres de elevación/derivados y manifiestos persistentes en el volumen GIS, incompatible con la restricción de no tocar los datos/volúmenes habituales. Las pruebas de regresión topográfica sí aprobaron. Para cerrar la comprobación visual end-to-end del terreno se necesita almacenamiento desechable explícito. La ventana conectada no permitió fijar un viewport estrecho; el panel se inspeccionó a su ancho habitual.
+
+No se implementó persistencia solar, migración, criterio DSS, rendimiento fotovoltaico ni cambio de Decision Plugin. No iniciar 04C.4 hasta la revisión externa de este hito.
