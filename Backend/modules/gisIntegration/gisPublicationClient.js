@@ -1,7 +1,66 @@
+import { validateSolarPublicationSet } from "./solarPublicationContract.js";
+
 export const GIS_PUBLICATION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_PUBLICATION_RESPONSE_BYTES = 6 * 1024 * 1024;
 
 const publicationError = (code, message) => Object.assign(new Error(message), { code });
+const SOLAR_CRITERION_IDS = new Set([
+  "solar-irradiation-mean-pvgis6-era5-horizontal-2014-2024",
+  "solar-irradiation-mean-pvgis6-era5-optimal-2014-2024",
+  "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024",
+  "solar-irradiation-mean-pvgis6-sarah3-optimal-2014-2024",
+]);
+
+function upstreamError(response, payload) {
+  const detail = payload?.detail;
+  const code = typeof detail === "object" && detail !== null && typeof detail.code === "string" ? detail.code : "";
+  const known = {
+    preparation_changed: [409, "GIS_PREPARATION_CHANGED", "La preparación GIS cambió desde la última revisión. Actualiza el preview y revísalo de nuevo."],
+    preparation_fingerprint_conflict: [409, "GIS_PREPARATION_CHANGED", "Esta versión del borrador ya se publicó con otra preparación."],
+    publication_set_conflict: [409, "GIS_PUBLICATION_CONFLICT", "La selección ya tiene una publicación incompatible."],
+    solar_snapshot_changed: [409, "GIS_PREPARATION_CHANGED", "Cambió un análisis solar guardado. Actualiza el preview y revísalo de nuevo."],
+    solar_snapshot_identity_mismatch: [409, "GIS_PREPARATION_CHANGED", "Cambió la identidad de un análisis solar. Actualiza el preview y revísalo de nuevo."],
+    geometry_changed: [412, "GIS_GEOMETRY_CHANGED", "Cambió una geometría seleccionada. Recupera el borrador y revisa la selección."],
+    solar_criteria_not_publishable: [422, "GIS_SOLAR_NOT_PUBLISHABLE", "La selección solar no tiene cobertura y compatibilidad completas para todas las alternativas."],
+  }[code];
+  if (known) return Object.assign(publicationError(known[1], known[2]), { status: known[0] });
+  const fallback = response.status === 413 ? "La publicación GIS supera el límite permitido. Reduce la selección."
+    : response.status === 404 ? "Una geometría o publicación GIS ya no está disponible."
+      : "GIS no pudo verificar la selección. El borrador se conserva.";
+  return Object.assign(publicationError("GIS_PREPARATION_FAILED", fallback), { status: response.status });
+}
+
+export async function previewPreparedGisSelection(draft, actorUserId) {
+  const baseUrl = gisServiceUrl();
+  const token = process.env.GIS_SERVICE_TOKEN;
+  if (!baseUrl || !token || !/^[a-f0-9]{24}$/i.test(String(actorUserId || ""))) {
+    throw publicationError("GIS_NOT_CONFIGURED", "GIS server authentication is not configured.");
+  }
+  const response = await fetch(`${baseUrl}/api/issue-preparation/preview`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-GIS-Service-Token": token,
+      "X-GIS-Actor-User": String(actorUserId),
+    },
+    body: JSON.stringify({
+      alternatives: draft.gis.alternatives.map(({ projectId, geometryId, version }) => ({ projectId, geometryId, version })),
+      criteria: draft.gis.criteria ?? [],
+    }),
+    signal: AbortSignal.timeout(30_000),
+    redirect: "error",
+  });
+  const result = await readJsonWithinLimit(response);
+  if (!response.ok) throw upstreamError(response, result);
+  if (result?.schema_version !== "issue-preparation-preview-1.0.0"
+    || result.preparation_format_version !== "issue-preparation-sha256-v1"
+    || !/^[a-f0-9]{64}$/.test(String(result.preparation_fingerprint || ""))
+    || !Array.isArray(result.alternatives) || !Array.isArray(result.criteria)) {
+    throw publicationError("PUBLICATION_INVALID", "GIS returned an invalid exact preparation preview.");
+  }
+  return result;
+}
 
 const gisServiceUrl = () => {
   try {
@@ -117,6 +176,20 @@ export async function publishPreparedGisSelection(draft, actorUserId) {
   if (!baseUrl || !token || !/^[a-f0-9]{24}$/i.test(String(actorUserId || ""))) {
     throw publicationError("GIS_NOT_CONFIGURED", "GIS server authentication is not configured.");
   }
+  const solarSelected = (draft.gis.criteria ?? []).some((id) => SOLAR_CRITERION_IDS.has(id));
+  const review = draft.gis.reviewedPreparation;
+  if (solarSelected && (!review || review.draftVersion !== draft.version
+    || review.formatVersion !== "issue-preparation-sha256-v1"
+    || !/^[a-f0-9]{64}$/.test(String(review.fingerprint || "")))) {
+    throw Object.assign(publicationError("GIS_PREPARATION_REQUIRED", "Revisa el preview solar exacto antes de generar la selección."), { status: 409 });
+  }
+  const requestBody = {
+    draftId: draft._id,
+    draftVersion: draft.version,
+    alternatives: draft.gis.alternatives.map(({ projectId, geometryId, version }) => ({ projectId, geometryId, version })),
+    criteria: draft.gis.criteria ?? [],
+    ...(solarSelected ? { preparationFingerprint: review.fingerprint } : {}),
+  };
   const response = await fetch(`${baseUrl}/api/issue-preparation/publications`, {
     method: "POST",
     headers: {
@@ -125,20 +198,61 @@ export async function publishPreparedGisSelection(draft, actorUserId) {
       "X-GIS-Service-Token": token,
       "X-GIS-Actor-User": String(actorUserId),
     },
-    body: JSON.stringify({
-      draftId: draft._id,
-      draftVersion: draft.version,
-      alternatives: draft.gis.alternatives.map(({ projectId, geometryId, version }) => ({ projectId, geometryId, version })),
-      criteria: draft.gis.criteria ?? [],
-    }),
+    body: JSON.stringify(requestBody),
     signal: AbortSignal.timeout(30_000),
     redirect: "error",
   });
   const result = await readJsonWithinLimit(response);
-  if (!response.ok) {
-    const message = typeof result?.detail === "string" ? result.detail : "GIS could not verify the selection.";
-    throw Object.assign(publicationError("GIS_PREPARATION_FAILED", message), { status: response.status });
-  }
+  if (!response.ok) throw upstreamError(response, result);
   if (!Array.isArray(result?.publications)) throw publicationError("PUBLICATION_INVALID", "GIS returned an invalid selection.");
-  return result.publications;
+  const full = await Promise.all(result.publications.map(async (summary) => {
+    if (!GIS_PUBLICATION_UUID_RE.test(String(summary?.id || ""))) {
+      throw publicationError("PUBLICATION_INVALID", "GIS returned an invalid publication reference.");
+    }
+    return fetchGisPublication(summary.id, actorUserId);
+  }));
+  const selection = {
+    draftId: draft._id,
+    draftVersion: draft.version,
+    alternatives: draft.gis.alternatives,
+    criteria: draft.gis.criteria ?? [],
+  };
+  const hasSolar = selection.criteria.some((id) => SOLAR_CRITERION_IDS.has(id));
+  let solarSummaryByProject = new Map();
+  if (hasSolar) {
+    const validated = validateSolarPublicationSet({
+      publications: full,
+      selection,
+      ownerUserId: actorUserId,
+      preparationFingerprint: draft.gis.reviewedPreparation?.fingerprint,
+    });
+    solarSummaryByProject = new Map(validated.summaries.map((item) => [item.projectId, item]));
+  }
+  return full.map((publication) => {
+    const schema = publication.publication_schema_version;
+    if (hasSolar ? schema !== "objective-comparison-publication-1.2"
+      : schema !== "objective-comparison-publication-1.1") {
+      throw publicationError("PUBLICATION_INVALID", "GIS returned an unsupported publication version.");
+    }
+    const solarSummary = solarSummaryByProject.get(publication.source?.project_id);
+    return {
+      id: publication.id,
+      projectId: publication.source?.project_id,
+      projectName: publication.source?.project_name,
+      publicationSchemaVersion: schema,
+      ...(solarSummary ? {
+        preparationIdentity: solarSummary.preparationIdentity,
+        solarCompatibility: solarSummary.solarCompatibility,
+        solarCellSources: solarSummary.solarCellSources,
+      } : {}),
+      criteria: publication.criteria,
+      alternatives: publication.comparison.alternatives.map((alternative) => ({
+        geometryId: alternative.geometry_id,
+        name: alternative.name,
+        geometryType: alternative.geometry_type,
+        geometryRevision: alternative.geometry_revision,
+        geometryFingerprint: alternative.geometry_fingerprint,
+      })),
+    };
+  });
 }

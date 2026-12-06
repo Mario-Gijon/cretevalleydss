@@ -152,4 +152,59 @@ describe("normalizeCreateIssueInput", () => {
       )
     ).toThrow(/expressionDomainConfig\.domainsByCriterion is required/);
   });
+
+  it("preserves exact solar cell sources with GIS UUID project identities", () => {
+    const criterionId = "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024";
+    const publicationIds = [
+      "0dd799fc-ded5-5c59-98ae-5fcc83e367df",
+      "07a8ad55-4acd-5428-851d-34fccf63eca5",
+    ];
+    const geometryIds = [
+      "4dfedc2b-8359-4cbc-a30e-e13e7b29c4ff",
+      "fa383c62-b81c-41c8-b097-8e1125c04c15",
+    ];
+    const projectIds = [
+      "e8f4a80c-3b8d-4b72-aae5-e9f7061a705b",
+      "d85d39af-41fe-4b1c-86b4-12a379ac1970",
+    ];
+    const sources = geometryIds.map((geometryId, index) => ({
+      criterionId,
+      geometryId,
+      publicationId: publicationIds[index],
+      preparationFingerprint: "a".repeat(64),
+      snapshotId: index === 0 ? "bfe9367c-6290-4004-9203-b9ac76cc0757" : "27f75bfc-3c7c-4c62-9afd-4306fa611a2f",
+      projectId: projectIds[index],
+      geometryRevision: 1,
+      geometryFingerprintFormat: "sha256-postgis-ewkb-v1",
+      geometryFingerprint: "b".repeat(64),
+      solarGeometryFingerprintFormat: "sha256-solar-canonical-geojson-binary64-v1",
+      solarGeometryFingerprint: "c".repeat(64),
+      executionFingerprint: "d".repeat(64),
+      contentFingerprint: "e".repeat(64),
+      compatibilitySha256: "f".repeat(64),
+      productId: "pvgis6.annual_irradiation.sarah3.horizontal.2014-2024",
+    }));
+    const result = normalizeCreateIssueInput(createValidIssueInfo({
+      alternatives: geometryIds.map((geometryId, index) => ({
+        id: `draft-${index}`,
+        name: `GIS alternative ${index}`,
+        gisSource: { provider: "cretevalley-gis", publicationId: publicationIds[index], geometryId },
+      })),
+      criteria: [{
+        id: criterionId,
+        name: "Solar irradiation",
+        type: "benefit",
+        children: [],
+        gisSource: {
+          provider: "cretevalley-gis",
+          publicationId: publicationIds[0],
+          publicationIds,
+          criterionId,
+          cellSources: sources,
+        },
+      }],
+    }));
+
+    expect(result.criteria[0].gisSource.cellSources).toEqual(sources);
+  });
 });

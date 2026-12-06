@@ -71,6 +71,7 @@ describe("public API route inventory", () => {
       "GET /api/auth/gis/drafts/current",
       "PATCH /api/auth/gis/drafts/:id",
       "POST /api/auth/gis/drafts/:id/generate",
+      "POST /api/auth/gis/drafts/:id/preparation/review",
       "POST /api/auth/gis/drafts/current",
     ]);
   });

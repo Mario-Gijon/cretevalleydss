@@ -347,6 +347,7 @@ export const persistPreparedIssueCreation = async ({
       publicationId: source.publicationId,
       gisCriterionId: source.criterionId,
       publicationIds: source.publicationIds,
+      cellSources: source.cellSources,
       sourceName: source.sourceName,
       sourceDescription: source.sourceDescription,
       unit: source.unit,

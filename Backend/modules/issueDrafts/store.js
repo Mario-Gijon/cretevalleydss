@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { IssueDraft } from "../../models/IssueDrafts.js";
 import { createConflictError, createNotFoundError } from "../../utils/common/errors.js";
 import { DRAFT_ID_PATTERN } from "./input.js";
@@ -10,13 +11,23 @@ export function draftFilter(id, owner) {
   return { _id: id.toLowerCase(), owner };
 }
 
-export function publicDraft(draft) {
+export function publicDraft(draft, sessionId) {
   if (!draft) return null;
   const { _id, state, version, wizard, gis, createdAt, updatedAt } = draft;
+  const safeGis = { ...(gis ?? {}) };
+  const review = safeGis.reviewedPreparation;
+  delete safeGis.reviewedPreparation;
+  const preparationReviewed = state === "active" && review?.state === "reviewed" && review?.draftVersion === version
+    && review?.formatVersion === "issue-preparation-sha256-v1"
+    && /^[a-f0-9]{64}$/.test(String(review?.fingerprint || ""))
+    && review?.sessionBindingHash === createHash("sha256").update(String(sessionId || "")).digest("hex")
+    && JSON.stringify(review?.alternatives) === JSON.stringify((gis?.alternatives ?? []).map(({ projectId, geometryId, version: geometryVersion }) => ({ projectId, geometryId, version: geometryVersion })))
+    && JSON.stringify(review?.criteria) === JSON.stringify(gis?.criteria ?? []);
   return {
-    id: _id, state, version, wizard, gis, createdAt, updatedAt,
+    id: _id, state, version, wizard, gis: safeGis, createdAt, updatedAt,
     hasGeneratedSelection: Boolean(draft.lastGeneration),
     generatedSelectionCurrent: draft.lastGeneration?.version === version - 1,
+    preparationReviewed: Boolean(preparationReviewed),
   };
 }
 
@@ -46,9 +57,19 @@ export async function getDraft(id, owner) {
 
 export async function changeDraft(id, owner, version, fields) {
   const key = draftFilter(id, owner);
+  const nextFields = { ...fields };
+  if (Object.hasOwn(nextFields, "gis")) {
+    nextFields.gis = { ...(nextFields.gis ?? {}) };
+    delete nextFields.gis.reviewedPreparation;
+  }
+  const update = {
+    $set: nextFields,
+    $inc: { version: 1 },
+    ...(!Object.hasOwn(nextFields, "gis") ? { $unset: { "gis.reviewedPreparation": 1 } } : {}),
+  };
   const updated = await IssueDraft.findOneAndUpdate(
     { ...key, state: "active", version },
-    { $set: fields, $inc: { version: 1 } },
+    update,
     { new: true, runValidators: true },
   ).lean();
   if (updated) return updated;

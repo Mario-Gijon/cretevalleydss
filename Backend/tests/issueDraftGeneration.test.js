@@ -331,6 +331,7 @@ function makePublication(id, projectId, projectName, geometryIds, criteria, valu
   }));
   return {
     id,
+    publication_schema_version: "objective-comparison-publication-1.1",
     projectId,
     projectName,
     criteria,

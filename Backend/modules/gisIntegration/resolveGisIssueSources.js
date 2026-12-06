@@ -1,5 +1,6 @@
 import { AppError, createBadRequestError } from "../../utils/common/errors.js";
 import { fetchGisPublication, GIS_PUBLICATION_UUID_RE } from "./gisPublicationClient.js";
+import { SOLAR_CRITERIA, validateSolarPublicationDocument } from "./solarPublicationContract.js";
 
 const MAX_COMBINED_PUBLICATION_BYTES = 8 * 1024 * 1024;
 
@@ -18,6 +19,16 @@ const getCriterionCell = (alternative, criterionId) =>
 const throwIntegrationError = (statusCode, code, message) => {
   throw new AppError(message, { statusCode, code, field: "gisSource" });
 };
+
+const SOLAR_REFERENCE_FIELDS = [
+  "criterionId", "geometryId", "publicationId", "preparationFingerprint", "snapshotId", "projectId",
+  "geometryRevision", "geometryFingerprintFormat", "geometryFingerprint", "solarGeometryFingerprintFormat",
+  "solarGeometryFingerprint", "executionFingerprint", "contentFingerprint", "compatibilitySha256", "productId",
+];
+
+function sameSolarCellReference(supplied, verified) {
+  return SOLAR_REFERENCE_FIELDS.every((field) => supplied?.[field] === verified?.[field]);
+}
 
 export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
   const alternativeSources = input.normalizedAlternatives.filter((alternative) => alternative.gisSource);
@@ -38,6 +49,7 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
   }
 
   const publications = new Map();
+  const solarDocuments = new Map();
   try {
     let combinedBytes = 0;
     for (const id of publicationIds) {
@@ -45,6 +57,16 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
       combinedBytes += Buffer.byteLength(JSON.stringify(publication), "utf8");
       if (combinedBytes > MAX_COMBINED_PUBLICATION_BYTES) {
         throw Object.assign(new Error("Combined GIS publication data exceeds the supported request size."), { code: "PUBLICATIONS_TOO_LARGE" });
+      }
+      const schema = publication.publication_schema_version;
+      if (schema && !["objective-comparison-publication-1.1", "objective-comparison-publication-1.2"].includes(schema)) {
+        throw Object.assign(new Error("Unsupported GIS publication version."), { code: "PUBLICATION_INVALID" });
+      }
+      if (publication.source?.kind === "issue_preparation" && !schema) {
+        throw Object.assign(new Error("GIS Issue publication version is missing."), { code: "PUBLICATION_INVALID" });
+      }
+      if (schema === "objective-comparison-publication-1.2") {
+        solarDocuments.set(id, validateSolarPublicationDocument(publication, ownerUserId));
       }
       publications.set(id, publication);
     }
@@ -88,6 +110,123 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
     const publication = publications.get(criterion.gisSource.publicationId);
     const sourceCriterion = publication.criteria.find((item) => item?.id === criterion.gisSource.criterionId);
     if (!sourceCriterion) throwIntegrationError(422, "GIS_CRITERION_NOT_FOUND", "A selected GIS criterion is missing from its publication.");
+    if (SOLAR_CRITERIA[sourceCriterion.id]) {
+      const solarDefinition = SOLAR_CRITERIA[sourceCriterion.id];
+      const scope = criterion.gisSource.publicationIds ?? [publication.id];
+      if (sourceCriterion.product_id !== solarDefinition.productId || sourceCriterion.unit !== "kWh/m²/year"
+        || !Array.isArray(criterion.gisSource.cellSources)) {
+        throwIntegrationError(422, "GIS_SOLAR_SOURCE_INVALID", "A solar criterion is missing its exact published cell references.");
+      }
+      const cellSources = criterion.gisSource.cellSources;
+      const geometrySourceIds = new Set(alternativeSources.map((item) => item.gisSource.geometryId));
+      const refsByGeometry = new Map();
+      for (const reference of cellSources) {
+        if (reference.criterionId !== sourceCriterion.id || !geometrySourceIds.has(reference.geometryId)
+          || !scope.includes(reference.publicationId) || !publications.has(reference.publicationId)) {
+          throwIntegrationError(422, "GIS_SOLAR_SOURCE_INVALID", "A solar cell reference is outside the verified Issue selection.");
+        }
+        const refs = refsByGeometry.get(reference.geometryId) ?? [];
+        refs.push(reference);
+        refsByGeometry.set(reference.geometryId, refs);
+      }
+      const signatures = new Set();
+      const values = input.normalizedAlternatives.map((alternative) => {
+        if (!alternative.gisSource) {
+          return { draftId: alternative.draftId || null, value: null, status: "missing_source", unit: sourceCriterion.unit };
+        }
+        const geometryId = alternative.gisSource.geometryId;
+        const references = refsByGeometry.get(geometryId) ?? [];
+        if (references.length !== 1) {
+          throwIntegrationError(409, references.length ? "GIS_SOLAR_SOURCE_AMBIGUOUS" : "GIS_SOLAR_CELL_SOURCE_MISSING",
+            "A solar criterion must have one exact frozen source for each GIS alternative.");
+        }
+        const reference = references[0];
+        const alternativePublicationIds = alternative.gisSource.publicationIds
+          ?? [alternative.gisSource.publicationId].filter(Boolean);
+        if (!alternativePublicationIds.includes(reference.publicationId)) {
+          throwIntegrationError(409, "GIS_SOLAR_SOURCE_AMBIGUOUS", "The selected solar publication is not linked to this GIS alternative.");
+        }
+        const candidatePublication = publications.get(reference.publicationId);
+        const verified = solarDocuments.get(reference.publicationId);
+        const exact = verified?.cellSources.find((item) => item.criterionId === sourceCriterion.id
+          && item.geometryId === geometryId && item.publicationId === reference.publicationId);
+        if (!candidatePublication || !exact || !sameSolarCellReference(reference, exact)) {
+          throwIntegrationError(422, "GIS_SOLAR_SOURCE_MISMATCH", "A solar cell reference does not match its immutable GIS publication.");
+        }
+        const candidateAlternative = candidatePublication.comparison.alternatives.find((item) => item?.geometry_id === geometryId);
+        const cell = getCriterionCell(candidateAlternative, sourceCriterion.id);
+        const snapshot = candidatePublication.solar_analyses.find((item) => item?.snapshot_id === reference.snapshotId);
+        if (!cell || !snapshot || cell.value !== cell.evaluation_value
+          || cell.value !== snapshot.result?.statistics?.weighted_mean) {
+          throwIntegrationError(422, "GIS_SOLAR_SOURCE_MISMATCH", "The solar cell value does not match its frozen result snapshot.");
+        }
+        signatures.add(exact.compatibilitySha256);
+        const provenance = cell.provenance ?? {};
+        const snapshotIdentity = snapshot.geometry_identity ?? {};
+        return {
+          draftId: alternative.draftId || null,
+          value: cell.evaluation_value,
+          status: "available",
+          unit: cell.unit,
+          geometryId,
+          publicationId: candidatePublication.id,
+          provenance: {
+            kind: "solar_analysis_snapshot",
+            publicationId: candidatePublication.id,
+            snapshotId: snapshot.snapshot_id,
+            criterionId: sourceCriterion.id,
+            productId: snapshot.product_id,
+            provider: provenance.provider,
+            providerProduct: provenance.provider_product,
+            providerVersion: provenance.provider_version,
+            datasetRelease: provenance.dataset_release,
+            source: snapshot.source,
+            plane: snapshot.plane,
+            period: snapshot.period,
+            unit: snapshot.unit,
+            variable: provenance.variable,
+            rasterResolutionDegrees: snapshot.grid_resolution_degrees,
+            rasterCrs: provenance.raster_crs,
+            coverage: cell.quality?.coverage ?? null,
+            validCellCount: cell.quality?.counts?.valid_cell_count ?? null,
+            representativeness: cell.quality?.representativeness ?? null,
+            warnings: cell.quality?.warnings ?? [],
+            geometryRevision: snapshot.geometry_revision,
+            geometryFingerprintFormat: reference.geometryFingerprintFormat,
+            geometryFingerprint: reference.geometryFingerprint,
+            solarGeometryFingerprintFormat: reference.solarGeometryFingerprintFormat,
+            solarGeometryFingerprint: reference.solarGeometryFingerprint,
+            executionFingerprint: snapshot.execution_fingerprint,
+            contentFingerprint: snapshot.content_fingerprint,
+            compatibilitySha256: exact.compatibilitySha256,
+            preparationFingerprint: candidatePublication.preparation_identity.fingerprint,
+            algorithmVersion: snapshot.algorithm_version,
+            persistenceSchemaVersion: snapshot.persistence_schema_version,
+            resultSchemaVersion: snapshot.result_schema_version,
+            calculatedAt: snapshot.calculated_at,
+            savedAt: snapshot.saved_at,
+            provenanceUrl: provenance.provenance_url,
+            license: provenance.license,
+            attribution: provenance.attribution,
+            geometryIdentity: snapshotIdentity,
+          },
+        };
+      });
+      if (signatures.size > 1) {
+        throwIntegrationError(409, "GIS_SOLAR_COMPATIBILITY_CONFLICT", "Solar cells combine incompatible raster or algorithm identities.");
+      }
+      return {
+        draftId: criterion.id,
+        publicationId: publication.id,
+        criterionId: sourceCriterion.id,
+        publicationIds: scope,
+        sourceName: String(sourceCriterion.name || criterion.name),
+        sourceDescription: String(sourceCriterion.description || ""),
+        unit: String(sourceCriterion.unit || ""),
+        definitionAvailable: sourceCriterion.definition_available !== false,
+        values,
+      };
+    }
     const scope = criterion.gisSource.publicationIds ?? [publication.id];
     const compatible = new Set(scope.map((id) => {
       const candidate = publications.get(id)?.criteria.find((item) => item?.id === sourceCriterion.id);

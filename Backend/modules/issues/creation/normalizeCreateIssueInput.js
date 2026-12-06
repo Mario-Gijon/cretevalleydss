@@ -10,6 +10,7 @@ import {
   ISSUE_NAME_MAX_LENGTH,
 } from "../shared/entityLimits.js";
 import { GIS_PUBLICATION_UUID_RE } from "../../gisIntegration/gisPublicationClient.js";
+import { SOLAR_CRITERIA } from "../../gisIntegration/solarPublicationContract.js";
 const GIS_CRITERION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 const normalizeWhitespace = (value) => value.trim().replace(/\s+/g, " ");
@@ -83,11 +84,61 @@ const normalizeGisSourceOrThrow = ({ value, field, kind }) => {
     || new Set(publicationIds).size !== publicationIds.length)) {
     throw createBadRequestError("GIS publication reference list is invalid", { field });
   }
+  let cellSources;
+  if (value.cellSources !== undefined) {
+    if (kind !== "criterion" || !SOLAR_CRITERIA[referenceId] || !Array.isArray(value.cellSources)
+      || value.cellSources.length > 200) {
+      throw createBadRequestError("Solar cell source references are invalid", { field });
+    }
+    const seenGeometryIds = new Set();
+    cellSources = value.cellSources.map((source) => {
+      if (!isPlainObject(source) || source.criterionId !== referenceId
+        || !GIS_PUBLICATION_UUID_RE.test(String(source.geometryId || ""))
+        || !GIS_PUBLICATION_UUID_RE.test(String(source.publicationId || ""))
+        || !GIS_PUBLICATION_UUID_RE.test(String(source.snapshotId || ""))
+        || !GIS_PUBLICATION_UUID_RE.test(String(source.projectId || ""))
+        || !Number.isSafeInteger(source.geometryRevision) || source.geometryRevision < 1
+        || source.productId !== SOLAR_CRITERIA[referenceId].productId
+        || source.geometryFingerprintFormat !== "sha256-postgis-ewkb-v1"
+        || source.solarGeometryFingerprintFormat !== "sha256-solar-canonical-geojson-binary64-v1"
+        || !/^[a-f0-9]{64}$/.test(String(source.preparationFingerprint || ""))
+        || !/^[a-f0-9]{64}$/.test(String(source.geometryFingerprint || ""))
+        || !/^[a-f0-9]{64}$/.test(String(source.solarGeometryFingerprint || ""))
+        || !/^[a-f0-9]{64}$/.test(String(source.executionFingerprint || ""))
+        || !/^[a-f0-9]{64}$/.test(String(source.contentFingerprint || ""))
+        || !/^[a-f0-9]{64}$/.test(String(source.compatibilitySha256 || ""))
+        || seenGeometryIds.has(source.geometryId)) {
+        throw createBadRequestError("Solar cell source references are invalid", { field });
+      }
+      seenGeometryIds.add(source.geometryId);
+      if (publicationIds && !publicationIds.includes(source.publicationId)) {
+        throw createBadRequestError("Solar cell source publication is outside the criterion scope", { field });
+      }
+      return {
+        criterionId: source.criterionId,
+        geometryId: source.geometryId,
+        publicationId: source.publicationId,
+        preparationFingerprint: source.preparationFingerprint,
+        snapshotId: source.snapshotId,
+        projectId: source.projectId,
+        geometryRevision: source.geometryRevision,
+        geometryFingerprintFormat: source.geometryFingerprintFormat,
+        geometryFingerprint: source.geometryFingerprint,
+        solarGeometryFingerprintFormat: source.solarGeometryFingerprintFormat,
+        solarGeometryFingerprint: source.solarGeometryFingerprint,
+        executionFingerprint: source.executionFingerprint,
+        contentFingerprint: source.contentFingerprint,
+        compatibilitySha256: source.compatibilitySha256,
+        productId: source.productId,
+      };
+    });
+  }
   return {
     provider: "cretevalley-gis",
     publicationId: value.publicationId,
     ...(kind === "alternative" ? { geometryId: value.geometryId } : { criterionId: value.criterionId }),
     ...(publicationIds ? { publicationIds } : {}),
+    ...(cellSources ? { cellSources } : {}),
   };
 };
 

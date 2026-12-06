@@ -8,10 +8,19 @@ import {
 } from "../gisIntegration/gisPublicationClient.js";
 import { AppError, createBadRequestError } from "../../utils/common/errors.js";
 import { draftConflict, draftFilter, getDraft } from "./store.js";
+import { isCurrentPreparationReview } from "./reviewPreparation.js";
+import { SOLAR_CRITERIA, validateSolarPublicationDocument } from "../gisIntegration/solarPublicationContract.js";
 
 const provider = "cretevalley-gis";
 const managed = (item) => item?.gisSource?.provider === provider && item.gisSource.draftManaged === true;
 const GEOMETRY_FINGERPRINT_RE = /^[a-f0-9]{64}$/;
+const MAX_RETAINED_PUBLICATION_BYTES = 8 * 1024 * 1024;
+const SOLAR_CRITERION_IDS = new Set([
+  "solar-irradiation-mean-pvgis6-era5-horizontal-2014-2024",
+  "solar-irradiation-mean-pvgis6-era5-optimal-2014-2024",
+  "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024",
+  "solar-irradiation-mean-pvgis6-sarah3-optimal-2014-2024",
+]);
 
 function verifiedGeometrySnapshot(alternative) {
   return Number.isInteger(alternative?.geometry_revision) && alternative.geometry_revision > 0
@@ -48,7 +57,82 @@ async function hydratePreviousGeometrySnapshots(wizard, selection, ownerUserId) 
     changed = true;
     return { ...alternative, gisSource: { ...source, ...snapshot } };
   }));
-  return changed ? { ...wizard, alternatives } : wizard;
+  return { wizard: changed ? { ...wizard, alternatives } : wizard, publications };
+}
+
+const SOLAR_REFERENCE_FIELDS = [
+  "criterionId", "geometryId", "publicationId", "preparationFingerprint", "snapshotId", "projectId",
+  "geometryRevision", "geometryFingerprintFormat", "geometryFingerprint", "solarGeometryFingerprintFormat",
+  "solarGeometryFingerprint", "executionFingerprint", "contentFingerprint", "compatibilitySha256", "productId",
+];
+
+function exactSolarReference(supplied, archived) {
+  return SOLAR_REFERENCE_FIELDS.every((field) => supplied?.[field] === archived?.[field]);
+}
+
+async function validateRetainedSolarSources(wizard, ownerUserId, publicationCache = new Map()) {
+  const solarCriteria = criterionLeaves(wizard.criteria ?? [])
+    .filter((criterion) => SOLAR_CRITERIA[criterion.gisSource?.criterionId]);
+  const gisAlternatives = (wizard.alternatives ?? []).filter((alternative) => alternative.gisSource?.provider === provider);
+  if (!solarCriteria.length || !gisAlternatives.length) return;
+  const validatedByPublication = new Map();
+  let totalBytes = 0;
+  for (const criterion of solarCriteria) {
+    const criterionId = criterion.gisSource.criterionId;
+    const sources = criterion.gisSource.cellSources;
+    const sourceByGeometry = new Map();
+    if (!Array.isArray(sources)) {
+      throw new AppError("A retained solar criterion has no exact frozen source references.", {
+        statusCode: 409, code: "GIS_SOLAR_CELL_SOURCE_MISSING",
+      });
+    }
+    for (const source of sources) {
+      if (source?.criterionId !== criterionId || sourceByGeometry.has(source.geometryId)) {
+        throw new AppError("A retained solar criterion has ambiguous frozen source references.", {
+          statusCode: 409, code: "GIS_SOLAR_SOURCE_AMBIGUOUS",
+        });
+      }
+      sourceByGeometry.set(source.geometryId, source);
+    }
+    if (sourceByGeometry.size !== gisAlternatives.length) {
+      throw new AppError("A retained solar criterion has sources outside the exact GIS alternative set.", {
+        statusCode: 409, code: "GIS_SOLAR_SOURCE_AMBIGUOUS",
+      });
+    }
+    const criterionScope = criterion.gisSource.publicationIds ?? [criterion.gisSource.publicationId];
+    for (const alternative of gisAlternatives) {
+      const source = sourceByGeometry.get(alternative.gisSource.geometryId);
+      const alternativeScope = alternative.gisSource.publicationIds ?? [alternative.gisSource.publicationId];
+      if (!source || !criterionScope.includes(source.publicationId) || !alternativeScope.includes(source.publicationId)) {
+        throw new AppError("A retained solar value is not linked to its selected alternative and criterion.", {
+          statusCode: 409, code: "GIS_SOLAR_CELL_SOURCE_MISSING",
+        });
+      }
+      let verified = validatedByPublication.get(source.publicationId);
+      if (!verified) {
+        let publication = publicationCache.get(source.publicationId);
+        if (!publication) {
+          publication = await fetchGisPublication(source.publicationId, ownerUserId);
+          publicationCache.set(source.publicationId, publication);
+        }
+        totalBytes += Buffer.byteLength(JSON.stringify(publication), "utf8");
+        if (totalBytes > MAX_RETAINED_PUBLICATION_BYTES) {
+          throw new AppError("Retained GIS publication data exceeds the supported size limit.", {
+            statusCode: 413, code: "GIS_PUBLICATIONS_TOO_LARGE",
+          });
+        }
+        verified = validateSolarPublicationDocument(publication, ownerUserId);
+        validatedByPublication.set(source.publicationId, verified);
+      }
+      const archived = verified.cellSources.find((item) => item.criterionId === criterionId
+        && item.geometryId === alternative.gisSource.geometryId && item.publicationId === source.publicationId);
+      if (!archived || !exactSolarReference(source, archived)) {
+        throw new AppError("A retained solar source does not match its immutable GIS publication.", {
+          statusCode: 409, code: "GIS_SOLAR_SOURCE_MISMATCH",
+        });
+      }
+    }
+  }
 }
 
 export async function findDefaultGisModel() {
@@ -86,6 +170,7 @@ const GIS_CATEGORY_NAMES = {
   elevation: "Elevación",
   slope: "Pendientes",
   aspect: "Orientación de laderas",
+  solar: "Energía solar",
 };
 
 function parentWeightingAvailable(criteria) {
@@ -183,6 +268,7 @@ function publicationMap(publications, selection) {
   const items = new Map();
   const definitions = new Map();
   const projects = new Set();
+  const solarCellSources = new Map();
   for (const publication of publications) {
     if (!GIS_PUBLICATION_UUID_RE.test(publication.id) || !GIS_PUBLICATION_UUID_RE.test(publication.projectId)
       || projects.has(publication.projectId) || !Array.isArray(publication.alternatives)
@@ -206,17 +292,84 @@ function publicationMap(publications, selection) {
     for (const criterion of publication.criteria) {
       const previous = definitions.get(criterion.id);
       if (previous && (previous.definition.unit !== criterion.unit || previous.definition.definition_version !== criterion.definition_version
-        || previous.definition.method !== criterion.method || previous.definition.category !== criterion.category)) throw new Error("The published criterion definitions disagree across projects.");
+        || previous.definition.method !== criterion.method || previous.definition.category !== criterion.category
+        || previous.definition.product_id !== criterion.product_id
+        || previous.solarCompatibility?.compatibility_sha256 !== publication.solarCompatibility?.[criterion.id]?.compatibility_sha256)) {
+        throw new AppError("The published criterion definitions or solar compatibility signatures disagree across projects.", {
+          statusCode: 409, code: "GIS_SOLAR_COMPATIBILITY_CONFLICT",
+        });
+      }
       if (previous) previous.publicationIds.push(publication.id);
-      else definitions.set(criterion.id, { definition: criterion, publicationIds: [publication.id] });
+      else definitions.set(criterion.id, {
+        definition: criterion,
+        publicationIds: [publication.id],
+        solarCompatibility: publication.solarCompatibility?.[criterion.id] ?? null,
+      });
+    }
+    for (const source of publication.solarCellSources ?? []) {
+      const key = `${source.criterionId}:${source.geometryId}`;
+      if (!SOLAR_CRITERIA[source.criterionId] || solarCellSources.has(key)) {
+        throw new AppError("GIS returned ambiguous solar cell references.", { statusCode: 409, code: "GIS_SOLAR_SOURCE_AMBIGUOUS" });
+      }
+      solarCellSources.set(key, source);
     }
   }
   if (items.size !== selection.alternatives.length) throw new Error("GIS returned a different alternative selection.");
-  return { items, definitions };
+  return { items, definitions, solarCellSources };
+}
+
+function uniqueSolarCellSources(existing, additions, criterionId) {
+  const byGeometry = new Map((existing ?? []).filter((item) => item?.criterionId === criterionId)
+    .map((item) => [item.geometryId, item]));
+  for (const item of additions) {
+    if (item.criterionId === criterionId && !byGeometry.has(item.geometryId)) byGeometry.set(item.geometryId, item);
+  }
+  return [...byGeometry.values()];
+}
+
+function assertSolarWizardCompatibility(alternatives, criteria) {
+  const solarCriteria = criterionLeaves(criteria).filter((criterion) => SOLAR_CRITERIA[criterion.gisSource?.criterionId]);
+  const gisAlternatives = alternatives.filter((alternative) => alternative.gisSource?.provider === provider);
+  for (const criterion of solarCriteria) {
+    const sources = criterion.gisSource.cellSources ?? [];
+    const seen = new Set();
+    const signatures = new Set();
+    for (const alternative of gisAlternatives) {
+      const geometryId = alternative.gisSource.geometryId;
+      const matches = sources.filter((source) => source.geometryId === geometryId);
+      if (matches.length !== 1) {
+        throw new AppError("The resulting GIS selection lacks one exact solar source for an alternative. Re-select or replace the solar criterion.", {
+          statusCode: 409, code: "GIS_SOLAR_CELL_SOURCE_MISSING",
+        });
+      }
+      const source = matches[0];
+      const alternativePublications = alternative.gisSource.publicationIds ?? [alternative.gisSource.publicationId];
+      const criterionPublications = criterion.gisSource.publicationIds ?? [criterion.gisSource.publicationId];
+      if (!alternativePublications.includes(source.publicationId) || !criterionPublications.includes(source.publicationId)
+        || source.productId !== SOLAR_CRITERIA[criterion.gisSource.criterionId].productId
+        || !GEOMETRY_FINGERPRINT_RE.test(source.geometryFingerprint || "")
+        || !GEOMETRY_FINGERPRINT_RE.test(source.solarGeometryFingerprint || "")
+        || !GEOMETRY_FINGERPRINT_RE.test(source.executionFingerprint || "")
+        || !GEOMETRY_FINGERPRINT_RE.test(source.contentFingerprint || "")
+        || !GEOMETRY_FINGERPRINT_RE.test(source.compatibilitySha256 || "")
+        || seen.has(geometryId)) {
+        throw new AppError("The resulting GIS selection contains an incompatible or ambiguous solar source.", {
+          statusCode: 409, code: "GIS_SOLAR_COMPATIBILITY_CONFLICT",
+        });
+      }
+      seen.add(geometryId);
+      signatures.add(source.compatibilitySha256);
+    }
+    if (signatures.size > 1) {
+      throw new AppError("The resulting GIS selection combines incompatible solar products or raster identities.", {
+        statusCode: 409, code: "GIS_SOLAR_COMPATIBILITY_CONFLICT",
+      });
+    }
+  }
 }
 
 export function mergePreparedGisSelection(wizard, selection, publications, mode) {
-  const { items, definitions } = publicationMap(publications, selection);
+  const { items, definitions, solarCellSources } = publicationMap(publications, selection);
   const oldAlternatives = wizard.alternatives ?? [];
   const oldCriteria = wizard.criteria ?? [];
   const oldGeneratedAlternatives = new Map(oldAlternatives.filter(managed).map((item) => [item.gisSource.geometryId, item]));
@@ -319,6 +472,11 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
           [item.gisSource.publicationId, ...retainedPublications],
           additions,
         ),
+        ...(SOLAR_CRITERIA[id] ? { cellSources: uniqueSolarCellSources(
+          item.gisSource.cellSources,
+          selection.alternatives.map((reference) => solarCellSources.get(`${id}:${reference.geometryId}`)).filter(Boolean),
+          id,
+        ) } : {}),
       },
     };
   });
@@ -339,6 +497,8 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
       gisSource: {
         provider, draftManaged: true, publicationId: publicationIds[0], publicationIds, criterionId: id,
         categoryId: definition.category,
+        ...(SOLAR_CRITERIA[id] ? { cellSources: selection.alternatives
+          .map((reference) => solarCellSources.get(`${id}:${reference.geometryId}`)).filter(Boolean) } : {}),
       },
     });
   }
@@ -349,6 +509,7 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
   if (wizard.selectedModel?.isMultiCriteria === false && criterionLeaves(criteria).length > 1) {
     throw createBadRequestError("The selected model supports one criterion. Reduce the criteria or change the model in DSS.");
   }
+  assertSolarWizardCompatibility(alternatives, criteria);
   const activeStep = wizard.selectedModel && (!wizard.activeStep || wizard.activeStep <= 1) ? 1 : (wizard.activeStep ?? 0);
   return {
     wizard: { draftVersion: 1, ...wizard, activeStep, alternatives, criteria },
@@ -356,7 +517,7 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
   };
 }
 
-export async function generateIssueDraft({ id, owner, version, mode, publish = publishPreparedGisSelection }) {
+export async function generateIssueDraft({ id, owner, version, mode, sessionId, publish = publishPreparedGisSelection }) {
   const draft = await getDraft(id, owner);
   if (draft.state !== "active") throw draftConflict();
   if (draft.version === version + 1 && draft.lastGeneration?.version === version && draft.lastGeneration?.mode === mode) return draft;
@@ -364,6 +525,35 @@ export async function generateIssueDraft({ id, owner, version, mode, publish = p
   const selection = { ...draft.gis, criteria: draft.gis?.criteria ?? [] };
   if (selection.step !== 2 || !selection.alternatives?.length) throw createBadRequestError("Review at least one GIS alternative before generating.");
   if (!["append", "replace"].includes(mode)) throw createBadRequestError("Choose how to apply the GIS selection.");
+  const solarSelected = selection.criteria.some((criterionId) => SOLAR_CRITERION_IDS.has(criterionId));
+  if (solarSelected && !isCurrentPreparationReview(draft, sessionId)) {
+    throw new AppError("Review the exact GIS preview again before generating this solar selection.", {
+      statusCode: 409, code: "GIS_PREPARATION_NOT_REVIEWED",
+    });
+  }
+  if (solarSelected && draft.gis.reviewedPreparation?.solarEligibility?.eligible !== true) {
+    throw new AppError("The selected solar criteria are not publishable for every GIS alternative.", {
+      statusCode: 422, code: "GIS_SOLAR_NOT_PUBLISHABLE",
+    });
+  }
+  let preparedWizard = draft.wizard;
+  const retainedPublications = new Map();
+  if (mode === "append") {
+    try {
+      const hydrated = await hydratePreviousGeometrySnapshots(draft.wizard, selection, owner);
+      preparedWizard = hydrated.wizard;
+      for (const [publicationId, publication] of hydrated.publications) retainedPublications.set(publicationId, publication);
+      await validateRetainedSolarSources(preparedWizard, owner, retainedPublications);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      const code = error?.code || "GIS_UNAVAILABLE";
+      const statusCode = code === "PUBLICATION_NOT_FOUND" ? 412 : 502;
+      throw new AppError(statusCode === 412
+        ? "The existing GIS publication could not be verified. Replace the GIS selection before continuing."
+        : "The GIS service could not verify the retained GIS sources. Retry the same draft.",
+      { statusCode, code: statusCode === 412 ? "GIS_GEOMETRY_SNAPSHOT_UNVERIFIED" : code });
+    }
+  }
   let published;
   try {
     published = await publish(draft, owner);
@@ -371,20 +561,6 @@ export async function generateIssueDraft({ id, owner, version, mode, publish = p
     const statusCode = [404, 409, 412, 413, 422].includes(error.status) ? error.status : 502;
     throw new AppError(statusCode === 502 ? "The GIS service could not publish the selection. Retry the same draft." : error.message,
       { statusCode, code: error.code || "GIS_UNAVAILABLE" });
-  }
-  let preparedWizard;
-  try {
-    preparedWizard = mode === "append"
-      ? await hydratePreviousGeometrySnapshots(draft.wizard, selection, owner)
-      : draft.wizard;
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    const code = error?.code || "GIS_UNAVAILABLE";
-    const statusCode = code === "PUBLICATION_NOT_FOUND" ? 412 : 502;
-    throw new AppError(statusCode === 412
-      ? "The existing GIS publication could not be verified. Replace the GIS selection before continuing."
-      : "The GIS service could not verify the existing geometry snapshot. Retry the same draft.",
-    { statusCode, code: statusCode === 412 ? "GIS_GEOMETRY_SNAPSHOT_UNVERIFIED" : code });
   }
   const { wizard, gis } = mergePreparedGisSelection(preparedWizard, selection, published, mode);
   if (Buffer.byteLength(JSON.stringify(wizard), "utf8") > 70_000) {

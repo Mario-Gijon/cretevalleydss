@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { User } from "../models/Users.js";
+import { IssueDraft } from "../models/IssueDrafts.js";
 import { createAuthenticatedSession } from "../services/authSession.service.js";
 import { createIssueFromDraft } from "../modules/issueDrafts/finalize.js";
 import { activeDraft, changeDraft, getDraft, startDraft } from "../modules/issueDrafts/store.js";
@@ -44,6 +45,8 @@ beforeEach(async () => {
   }
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("private Issue drafts", () => {
   it("uses the same draft from DSS bearer and the GIS session, with CAS and retry", async () => {
     const initial = await request(app).post(`${path}/current`).set("Authorization", bearer(alice)).send({});
@@ -78,6 +81,79 @@ describe("private Issue drafts", () => {
     expect(new Set(drafts.map((draft) => String(draft._id))).size).toBe(1);
     const other = await startDraft(bob);
     expect(other._id).not.toBe(drafts[0]._id);
+  });
+
+  it("stores an exact preparation at the current draft version and binds it to the reviewing session", async () => {
+    vi.stubEnv("GIS_SERVICE_URL", "http://gis.test");
+    vi.stubEnv("GIS_SERVICE_TOKEN", "c".repeat(64));
+    const criterion = "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024";
+    const projectId = "a3000000-0000-0000-0000-000000000001";
+    const geometryId = "a4000000-0000-0000-0000-000000000001";
+    const preview = {
+      schema_version: "issue-preparation-preview-1.0.0",
+      preparation_format_version: "issue-preparation-sha256-v1",
+      preparation_fingerprint: "f".repeat(64),
+      criteria: [criterion],
+      solar_publication_eligibility: { state: "eligible", eligible: true, reasons: [] },
+      compatibility: { [criterion]: { state: "compatible", evaluation_eligible: true } },
+      alternatives: [{
+        projectId, geometryId, geometryRevision: 1,
+        cells: [{
+          criterion_id: criterion, status: "available", value: 0,
+          evaluation_value: 0, evaluation_eligible: true,
+        }],
+      }],
+    };
+    const upstream = vi.fn(async (_url, options) => {
+      expect(options.headers["X-GIS-Actor-User"]).toBe(alice);
+      expect(JSON.parse(options.body)).toEqual({
+        alternatives: [{ projectId, geometryId, version: "e".repeat(64) }],
+        criteria: [criterion],
+      });
+      return Response.json(preview);
+    });
+    vi.stubGlobal("fetch", upstream);
+
+    const opened = await request(app).post(`${path}/current`).set("Authorization", bearer(alice)).send({});
+    const draftId = opened.body.data.id;
+    const selected = await request(app).patch(`${path}/${draftId}`).set("Authorization", bearer(alice)).send({
+      version: opened.body.data.version,
+      operationId: randomUUID(),
+      gis: {
+        step: 2,
+        alternatives: [{ projectId, geometryId, version: "e".repeat(64), name: "Solar fixture", type: "Polygon" }],
+        criteria: [criterion],
+      },
+    });
+    expect(selected.status).toBe(200);
+    const reviewed = await request(app).post(`${path}/${draftId}/preparation/review`)
+      .set("Authorization", bearer(alice)).send({ version: selected.body.data.version });
+    expect(reviewed.status).toBe(200);
+    expect(reviewed.body.data.draft).toMatchObject({ version: selected.body.data.version, preparationReviewed: true });
+    expect(reviewed.body.data.preview.preparation_fingerprint).toBe("f".repeat(64));
+    expect(upstream).toHaveBeenCalledTimes(1);
+
+    const stored = await IssueDraft.findById(draftId).lean();
+    expect(stored.version).toBe(selected.body.data.version);
+    expect(stored.gis.reviewedPreparation).toMatchObject({
+      state: "reviewed", draftVersion: selected.body.data.version,
+      formatVersion: "issue-preparation-sha256-v1", fingerprint: "f".repeat(64),
+    });
+    const secondSession = await createAuthenticatedSession({
+      userId: new mongoose.Types.ObjectId(alice), role: "user", authVersion: 0,
+    });
+    const otherSessionView = await request(app).get(`${path}/${draftId}`)
+      .set("Authorization", `Bearer ${secondSession.accessToken}`);
+    expect(otherSessionView.body.data.preparationReviewed).toBe(false);
+
+    const changed = await request(app).patch(`${path}/${draftId}`).set("Authorization", bearer(alice)).send({
+      version: selected.body.data.version,
+      operationId: randomUUID(),
+      gis: { ...selected.body.data.gis, criteria: ["geometry-area-ha", criterion] },
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.body.data.preparationReviewed).toBe(false);
+    expect((await IssueDraft.findById(draftId).lean()).gis.reviewedPreparation).toBeUndefined();
   });
 
   it("consumes the exact version in the Issue transaction and returns the same result on replay", async () => {

@@ -74,8 +74,16 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       });
       sessionTokens.set(String(user._id), session.accessToken);
     }
-    const model = await createIssueModel({ apiModelKey: "topsis" });
-    const domain = await createExpressionDomainFixture({ userId: owner._id });
+    const model = await createIssueModel({
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+      supportedExpressionDomains: [{ typeKey: "numericContinuous", constraints: {} }],
+    });
+    const domain = await createExpressionDomainFixture({
+      userId: owner._id,
+      typeKey: "numericContinuous",
+      definition: { min: 0, max: 4000 },
+    });
     const dss = (method, path, actor = owner) => request(listener)[method](path).set("Authorization", `Bearer ${accessToken(actor)}`);
     const fromGis = (method, path, actor = owner) => request(listener)[method](path)
       .set("Cookie", `dssAccessToken=${accessToken(actor)}`).set("Origin", origin);
@@ -105,6 +113,27 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       geometries.push(await requireGis(owner, `/api/projects/${project.body.id}/geometries`,
         { method: "POST", data: { name: "Parcel", geometry: polygon(24.6 + index * 0.03) } }, 201));
     }
+    const solarCriterion = "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024";
+    const solarProduct = "pvgis6.annual_irradiation.sarah3.horizontal.2014-2024";
+    const savedSolar = [];
+    for (const [index, geometry] of geometries.entries()) {
+      const calculation = await requireGis(owner, "/api/solar/zonal-statistics", {
+        method: "POST", data: { geometry: geometry.body.geometry, product_id: solarProduct },
+      }, 200);
+      const executionFingerprint = calculation.headers.get("x-solar-execution-fingerprint");
+      expect(executionFingerprint).toMatch(/^[a-f0-9]{64}$/);
+      const snapshot = await requireGis(owner,
+        `/api/projects/${projects[index].body.id}/geometries/${geometry.body.id}/solar-analyses`, {
+          method: "POST",
+          data: {
+            geometry_revision: geometry.body.geometry_revision,
+            product_id: solarProduct,
+            execution_fingerprint: executionFingerprint,
+          },
+        }, 201);
+      expect(snapshot.body.result).toEqual(calculation.body);
+      savedSolar.push(snapshot.body);
+    }
     const firstProject = `/api/projects/${projects[0].body.id}`;
     const discardedPoint = await requireGis(owner, `${firstProject}/geometries`,
       { method: "POST", data: { name: "Discarded", geometry: { type: "Point", coordinates: [24.7, 35.1] } } }, 201);
@@ -126,13 +155,28 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       expect.objectContaining({ unit: "ha", status: "available", value: expect.any(Number) }),
       expect.objectContaining({ unit: "m", status: "pending", value: null }),
     ]);
-    const gisSelection = { step: 2, alternatives: [...geometries].reverse().map(reference), criteria: ["geometry-area-ha", "elevation-mean-m"] };
+    const gisSelection = {
+      step: 2, alternatives: [...geometries].reverse().map(reference),
+      criteria: ["geometry-area-ha", "elevation-mean-m", solarCriterion],
+    };
     const selection = await fromGis("patch", `${drafts}/${draftId}`).send({
       version: save.body.data.version, operationId: randomUUID(), gis: gisSelection,
     }).expect(200);
     expect((await fromGis("get", `${drafts}/${draftId}`).expect(200)).body.data.gis).toEqual(gisSelection);
+    const exactReview = await fromGis("post", `${drafts}/${draftId}/preparation/review`)
+      .send({ version: selection.body.data.version }).expect(200);
+    expect(exactReview.body.data.draft.preparationReviewed).toBe(true);
+    expect(exactReview.body.data.preview.criteria).toEqual(gisSelection.criteria);
+    expect(exactReview.body.data.preview.solar_publication_eligibility).toMatchObject({ state: "eligible", eligible: true });
+    const reviewedSolar = exactReview.body.data.preview.alternatives.flatMap(({ cells }) => cells)
+      .filter((cell) => cell.criterion_id === solarCriterion);
+    expect(reviewedSolar).toHaveLength(2);
+    expect(reviewedSolar.every((cell) => cell.evaluation_eligible && cell.value === cell.evaluation_value)).toBe(true);
+    expect(reviewedSolar.map((cell) => cell.evaluation_value).sort((a, b) => a - b))
+      .toEqual(savedSolar.map(({ result }) => result.statistics.weighted_mean).sort((a, b) => a - b));
     const transfer = () => fromGis("post", `${drafts}/${draftId}/generate`).send({ version: selection.body.data.version, mode: "append" });
-    const generated = await transfer().expect(200);
+    const generated = await transfer();
+    expect(generated.status, JSON.stringify(generated.body)).toBe(200);
     expect((await transfer().expect(200)).body.data).toEqual(generated.body.data);
     expect(generated.body.data.generatedSelectionCurrent).toBe(true);
     expect(await Issue.countDocuments()).toBe(0);
@@ -141,7 +185,11 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     const result = (await dss("get", `${drafts}/${draftId}`).expect(200)).body.data;
     expect(result.wizard.alternatives.map(({ name }) => name)).toEqual(["Manual alternative", "Parcel", "Parcel (East)"]);
     expect(result.wizard.selectedModel).toEqual(wizard.selectedModel);
-    expect(result.wizard.criteria).toHaveLength(3);
+    expect(result.wizard.criteria).toHaveLength(4);
+    const solarWizardCriterion = result.wizard.criteria.find((item) => item.gisSource?.criterionId === solarCriterion);
+    expect(solarWizardCriterion).toBeDefined();
+    expect(solarWizardCriterion.gisSource.cellSources).toHaveLength(2);
+    expect(result.wizard.alternatives.filter(({ gisSource }) => gisSource?.provider === "cretevalley-gis")).toHaveLength(2);
     const independent = await requireGis(owner, `${firstProject}/objective-comparison/publications`, {}, 200);
     expect(independent.body.items).toEqual([]);
 
@@ -157,17 +205,33 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     }).expect(200);
     expect(prepared.body.data.generatedSelectionCurrent).toBe(false);
     const finish = () => dss("post", "/api/issues").send({ draftId, draftVersion: prepared.body.data.version });
-    const created = await finish().expect(201);
+    const created = await finish();
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect((await finish().expect(201)).body.data).toEqual(created.body.data);
     expect(await Issue.countDocuments()).toBe(1);
     expect(await Notification.countDocuments({ type: "invitation" })).toBe(1);
     const issueId = created.body.data.issueId;
+    const issue = await Issue.findById(issueId).lean();
+    const persistedSolar = issue.gisIntegration.criteria.find((item) => item.gisCriterionId === solarCriterion);
+    expect(persistedSolar.values).toHaveLength(3);
+    expect(persistedSolar.values.filter((item) => item.autoEvaluation)).toHaveLength(2);
+    expect(persistedSolar.values.find((item) => !item.autoEvaluation)).toMatchObject({ alternative: expect.anything(), value: null });
+    expect(persistedSolar.values.filter((item) => item.autoEvaluation).map((item) => item.value).sort((a, b) => a - b))
+      .toEqual(savedSolar.map(({ result }) => result.statistics.weighted_mean).sort((a, b) => a - b));
+    expect(persistedSolar.values.filter((item) => item.autoEvaluation).every((item) => item.provenance.rasterResolutionDegrees > 0)).toBe(true);
+    expect(persistedSolar.values.filter((item) => item.autoEvaluation).every((item) => !Object.hasOwn(item.provenance, "resolutionM"))).toBe(true);
     const viewPath = `/api/dss/issues/${issueId}/alternatives`;
     const frozen = await requireGis(owner, viewPath, {}, 200);
     const snapshot = frozen.body;
     expect(snapshot.alternatives.map((item) => item.geometry)).toEqual([geometries[1].body.geometry, geometries[0].body.geometry]);
     expect(snapshot.criteria.find((item) => item.criterionId === "elevation-mean-m").values.every((item) => item.value === null)).toBe(true);
     expect(snapshot.criteria.find((item) => item.criterionId === "geometry-area-ha").values.every((item) => item.value > 0 && item.unit === "ha")).toBe(true);
+    const frozenSolarDetails = await Promise.all(snapshot.alternatives.map(({ id }) =>
+      requireGis(owner, `${viewPath}/${id}`, {}, 200)));
+    const frozenSolarSnapshots = frozenSolarDetails.flatMap(({ body }) => body.solarAnalysisSnapshots);
+    expect(frozenSolarSnapshots).toHaveLength(2);
+    expect(frozenSolarSnapshots.map((item) => item.result.statistics.weighted_mean).sort((a, b) => a - b))
+      .toEqual(savedSolar.map(({ result }) => result.statistics.weighted_mean).sort((a, b) => a - b));
     await requireGis(expert, viewPath, {}, 403);
     await requireGis(stranger, viewPath, {}, 403);
     const firstAlternative = `${viewPath}/${snapshot.alternatives[0].id}`;
@@ -186,6 +250,12 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     }
     await requireGis(owner, firstProject, { method: "DELETE", headers: { "If-Match": projects[0].headers.get("etag") } }, 204);
     expect((await requireGis(owner, viewPath, {}, 200)).body).toEqual(snapshot);
+    const deletedAlternativeIndex = snapshot.alternatives.findIndex((item) => item.geometryId === geometries[0].body.id);
+    expect(deletedAlternativeIndex).toBeGreaterThanOrEqual(0);
+    const frozenAfterDelete = await requireGis(owner, `${viewPath}/${snapshot.alternatives[deletedAlternativeIndex].id}`, {}, 200);
+    expect(frozenAfterDelete.body.solarAnalysisSnapshots).toEqual(
+      frozenSolarDetails[deletedAlternativeIndex].body.solarAnalysisSnapshots,
+    );
 
     const newFromGis = (await fromGis("post", `${drafts}/current`).expect(200)).body.data;
     expect(newFromGis.id).not.toBe(draftId);

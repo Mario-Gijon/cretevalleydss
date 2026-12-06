@@ -4,6 +4,7 @@ import { findDefaultGisModel, generateIssueDraft } from "../modules/issueDrafts/
 import { parseDraftPatch, requireDraftVersion } from "../modules/issueDrafts/input.js";
 import { activeDraft, changeDraft, getDraft, publicDraft, startDraft } from "../modules/issueDrafts/store.js";
 import { isConfirmedGisUser } from "../modules/gisIntegration/sessionAccess.js";
+import { reviewIssueDraftPreparation } from "../modules/issueDrafts/reviewPreparation.js";
 
 export const ensureDraftAccount = async (req, _res, next) => {
   if (!await isConfirmedGisUser(req.uid)) {
@@ -13,7 +14,7 @@ export const ensureDraftAccount = async (req, _res, next) => {
 };
 
 function readForClient(draft, req) {
-  const view = publicDraft(draft);
+  const view = publicDraft(draft, req.sid);
   if (!view || !req.gisDraftSession) return view;
   const { wizard: _wizard, ...gisView } = view;
   return gisView;
@@ -46,8 +47,22 @@ export const generateGisIssueDraft = async (req, res) => {
     throw new AppError("GIS transfer is not configured.", { statusCode: 503, code: "GIS_NOT_CONFIGURED" });
   }
   const version = requireDraftVersion(req.body?.version);
-  const draft = await generateIssueDraft({ id: req.params.id, owner: req.uid, version, mode: req.body?.mode });
+  const draft = await generateIssueDraft({ id: req.params.id, owner: req.uid, version, mode: req.body?.mode, sessionId: req.sid });
   return sendSuccess(res, "GIS selection added to the Issue draft.", readForClient(draft, req));
+};
+
+export const reviewGisIssueDraftPreparation = async (req, res) => {
+  if (Object.keys(req.body ?? {}).some((key) => key !== "version")) {
+    throw new AppError("The preparation review request contains unsupported fields.", { statusCode: 400, code: "DRAFT_INPUT_INVALID" });
+  }
+  const version = requireDraftVersion(req.body?.version);
+  const result = await reviewIssueDraftPreparation({
+    id: req.params.id, owner: req.uid, version, sessionId: req.sid,
+  });
+  return sendSuccess(res, "Exact GIS preparation reviewed.", {
+    draft: readForClient(result.draft, req),
+    preview: result.preview,
+  });
 };
 
 export const discardIssueDraft = async (req, res) => {

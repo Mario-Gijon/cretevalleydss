@@ -2,6 +2,12 @@ import { createBadRequestError } from "../../utils/common/errors.js";
 import { isPlainObject } from "../../utils/common/objects.js";
 
 export const DRAFT_ID_PATTERN = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const SOLAR_CRITERION_IDS = new Set([
+  "solar-irradiation-mean-pvgis6-era5-horizontal-2014-2024",
+  "solar-irradiation-mean-pvgis6-era5-optimal-2014-2024",
+  "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024",
+  "solar-irradiation-mean-pvgis6-sarah3-optimal-2014-2024",
+]);
 
 const wizardFields = new Set([
   "draftVersion", "activeStep", "completed", "selectedModel", "showConsensusModels",
@@ -53,6 +59,7 @@ function validateGis(data) {
   if (step !== undefined && (!Number.isInteger(step) || step < 0 || step > 2)) throw invalid("Invalid GIS selection step.");
   if (criteria !== undefined && (!Array.isArray(criteria) || criteria.length > 100
     || criteria.some((key) => typeof key !== "string" || !/^[a-z0-9_.:-]{1,128}$/i.test(key))
+    || criteria.some((key) => key.toLowerCase().startsWith("solar-") && !SOLAR_CRITERION_IDS.has(key))
     || new Set(criteria).size !== criteria.length)) throw invalid("Invalid GIS criteria selection.");
   if (alternatives === undefined) return;
   if (!Array.isArray(alternatives) || alternatives.length > 200) throw invalid("Invalid GIS alternatives selection.");
