@@ -170,7 +170,7 @@ export const buildGisPublicationPreview = (publication) => {
   };
 };
 
-export async function publishPreparedGisSelection(draft, actorUserId) {
+export async function publishPreparedGisSelection(draft, actorUserId, preparationFingerprint) {
   const baseUrl = gisServiceUrl();
   const token = process.env.GIS_SERVICE_TOKEN;
   if (!baseUrl || !token || !/^[a-f0-9]{24}$/i.test(String(actorUserId || ""))) {
@@ -180,7 +180,9 @@ export async function publishPreparedGisSelection(draft, actorUserId) {
   const review = draft.gis.reviewedPreparation;
   if (solarSelected && (!review || review.draftVersion !== draft.version
     || review.formatVersion !== "issue-preparation-sha256-v1"
-    || !/^[a-f0-9]{64}$/.test(String(review.fingerprint || "")))) {
+    || !/^[a-f0-9]{64}$/.test(String(review.fingerprint || ""))
+    || !/^[a-f0-9]{64}$/.test(String(preparationFingerprint || ""))
+    || preparationFingerprint !== review.fingerprint)) {
     throw Object.assign(publicationError("GIS_PREPARATION_REQUIRED", "Revisa el preview solar exacto antes de generar la selección."), { status: 409 });
   }
   const requestBody = {
@@ -188,7 +190,7 @@ export async function publishPreparedGisSelection(draft, actorUserId) {
     draftVersion: draft.version,
     alternatives: draft.gis.alternatives.map(({ projectId, geometryId, version }) => ({ projectId, geometryId, version })),
     criteria: draft.gis.criteria ?? [],
-    ...(solarSelected ? { preparationFingerprint: review.fingerprint } : {}),
+    ...(solarSelected ? { preparationFingerprint } : {}),
   };
   const response = await fetch(`${baseUrl}/api/issue-preparation/publications`, {
     method: "POST",
@@ -224,7 +226,7 @@ export async function publishPreparedGisSelection(draft, actorUserId) {
       publications: full,
       selection,
       ownerUserId: actorUserId,
-      preparationFingerprint: draft.gis.reviewedPreparation?.fingerprint,
+      preparationFingerprint,
     });
     solarSummaryByProject = new Map(validated.summaries.map((item) => [item.projectId, item]));
   }

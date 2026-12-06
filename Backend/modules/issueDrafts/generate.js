@@ -6,6 +6,7 @@ import { getAvailableIssueModelsPayload } from "../issues/catalog/index.js";
 import {
   fetchGisPublication, GIS_PUBLICATION_UUID_RE, publishPreparedGisSelection,
 } from "../gisIntegration/gisPublicationClient.js";
+import { createHash } from "node:crypto";
 import { AppError, createBadRequestError } from "../../utils/common/errors.js";
 import { draftConflict, draftFilter, getDraft } from "./store.js";
 import { isCurrentPreparationReview } from "./reviewPreparation.js";
@@ -14,6 +15,7 @@ import { SOLAR_CRITERIA, validateSolarPublicationDocument } from "../gisIntegrat
 const provider = "cretevalley-gis";
 const managed = (item) => item?.gisSource?.provider === provider && item.gisSource.draftManaged === true;
 const GEOMETRY_FINGERPRINT_RE = /^[a-f0-9]{64}$/;
+const PREPARATION_FINGERPRINT_RE = /^[a-f0-9]{64}$/;
 const MAX_RETAINED_PUBLICATION_BYTES = 8 * 1024 * 1024;
 const SOLAR_CRITERION_IDS = new Set([
   "solar-irradiation-mean-pvgis6-era5-horizontal-2014-2024",
@@ -517,18 +519,34 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
   };
 }
 
-export async function generateIssueDraft({ id, owner, version, mode, sessionId, publish = publishPreparedGisSelection }) {
+export async function generateIssueDraft({
+  id, owner, version, mode, sessionId, preparationFingerprint, publish = publishPreparedGisSelection,
+}) {
   const draft = await getDraft(id, owner);
   if (draft.state !== "active") throw draftConflict();
-  if (draft.version === version + 1 && draft.lastGeneration?.version === version && draft.lastGeneration?.mode === mode) return draft;
+  const idempotentSolarMatch = !draft.lastGeneration?.preparationFingerprint
+    ? preparationFingerprint === undefined
+    : preparationFingerprint === draft.lastGeneration.preparationFingerprint;
+  if (draft.version === version + 1 && draft.lastGeneration?.version === version
+    && draft.lastGeneration?.mode === mode && idempotentSolarMatch) return draft;
   if (draft.version !== version) throw draftConflict();
   const selection = { ...draft.gis, criteria: draft.gis?.criteria ?? [] };
   if (selection.step !== 2 || !selection.alternatives?.length) throw createBadRequestError("Review at least one GIS alternative before generating.");
   if (!["append", "replace"].includes(mode)) throw createBadRequestError("Choose how to apply the GIS selection.");
   const solarSelected = selection.criteria.some((criterionId) => SOLAR_CRITERION_IDS.has(criterionId));
+  if (solarSelected && !PREPARATION_FINGERPRINT_RE.test(String(preparationFingerprint || ""))) {
+    throw new AppError("The exact reviewed GIS preparation fingerprint is required.", {
+      statusCode: 400, code: "GIS_PREPARATION_FINGERPRINT_INVALID",
+    });
+  }
   if (solarSelected && !isCurrentPreparationReview(draft, sessionId)) {
     throw new AppError("Review the exact GIS preview again before generating this solar selection.", {
       statusCode: 409, code: "GIS_PREPARATION_NOT_REVIEWED",
+    });
+  }
+  if (solarSelected && draft.gis.reviewedPreparation.fingerprint !== preparationFingerprint) {
+    throw new AppError("The reviewed GIS preparation changed. Refresh and review the exact preview again.", {
+      statusCode: 409, code: "GIS_PREPARATION_CHANGED",
     });
   }
   if (solarSelected && draft.gis.reviewedPreparation?.solarEligibility?.eligible !== true) {
@@ -556,7 +574,7 @@ export async function generateIssueDraft({ id, owner, version, mode, sessionId, 
   }
   let published;
   try {
-    published = await publish(draft, owner);
+    published = await publish(draft, owner, solarSelected ? preparationFingerprint : undefined);
   } catch (error) {
     const statusCode = [404, 409, 412, 413, 422].includes(error.status) ? error.status : 502;
     throw new AppError(statusCode === 502 ? "The GIS service could not publish the selection. Retry the same draft." : error.message,
@@ -566,14 +584,22 @@ export async function generateIssueDraft({ id, owner, version, mode, sessionId, 
   if (Buffer.byteLength(JSON.stringify(wizard), "utf8") > 70_000) {
     throw new AppError("The resulting wizard exceeds its supported size.", { statusCode: 413, code: "DRAFT_RESULT_TOO_LARGE" });
   }
+  const compareAndSet = { ...draftFilter(id, owner), state: "active", version };
+  if (solarSelected) {
+    compareAndSet["gis.reviewedPreparation.fingerprint"] = preparationFingerprint;
+    compareAndSet["gis.reviewedPreparation.draftVersion"] = version;
+    compareAndSet["gis.reviewedPreparation.sessionBindingHash"] = createHash("sha256").update(String(sessionId || "")).digest("hex");
+  }
+  const lastGeneration = { version, mode, ...(solarSelected ? { preparationFingerprint } : {}) };
   const updated = await IssueDraft.findOneAndUpdate(
-    { ...draftFilter(id, owner), state: "active", version },
-    { $set: { wizard, gis, submission: null, lastGeneration: { version, mode } }, $inc: { version: 1 } },
+    compareAndSet,
+    { $set: { wizard, gis, submission: null, lastGeneration }, $inc: { version: 1 } },
     { new: true },
   ).lean();
   if (updated) return updated;
   const latest = await getDraft(id, owner);
   if (latest.state === "active" && latest.version === version + 1
-    && latest.lastGeneration?.version === version && latest.lastGeneration?.mode === mode) return latest;
+    && latest.lastGeneration?.version === version && latest.lastGeneration?.mode === mode
+    && (!solarSelected || latest.lastGeneration?.preparationFingerprint === preparationFingerprint)) return latest;
   throw draftConflict();
 }

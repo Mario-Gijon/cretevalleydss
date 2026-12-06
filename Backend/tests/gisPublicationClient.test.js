@@ -43,7 +43,7 @@ describe("authenticated GIS preparation client", () => {
       detail: { code: "preparation_changed", message: "Internal database details must not be shown", reasons: [{ secret: "hidden" }] },
     }), { status: 409, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetch);
-    await expect(publishPreparedGisSelection(makeDraft(), owner)).rejects.toMatchObject({
+    await expect(publishPreparedGisSelection(makeDraft(), owner, fingerprint)).rejects.toMatchObject({
       status: 409, code: "GIS_PREPARATION_CHANGED",
       message: "La preparación GIS cambió desde la última revisión. Actualiza el preview y revísalo de nuevo.",
     });
@@ -65,7 +65,7 @@ describe("authenticated GIS preparation client", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       detail: { code, message: "private SQL and filesystem path", reasons: ["internal"] },
     }), { status, headers: { "content-type": "application/json" } })));
-    await expect(publishPreparedGisSelection(makeDraft(), owner)).rejects.toMatchObject({ status, code: publicCode });
+    await expect(publishPreparedGisSelection(makeDraft(), owner, fingerprint)).rejects.toMatchObject({ status, code: publicCode });
   });
 
   it("retries a lost response with the identical frozen request body", async () => {
@@ -77,11 +77,19 @@ describe("authenticated GIS preparation client", () => {
     });
     vi.stubGlobal("fetch", fetch);
     const draft = makeDraft();
-    await expect(publishPreparedGisSelection(draft, owner)).rejects.toThrow("synthetic response lost");
-    await expect(publishPreparedGisSelection(draft, owner)).rejects.toThrow("synthetic response lost");
+    await expect(publishPreparedGisSelection(draft, owner, fingerprint)).rejects.toThrow("synthetic response lost");
+    await expect(publishPreparedGisSelection(draft, owner, fingerprint)).rejects.toThrow("synthetic response lost");
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).toBe(bodies[0]);
     expect(draft.gis.reviewedPreparation.fingerprint).toBe(fingerprint);
+  });
+
+  it("requires the exact reviewed identity from the caller", async () => {
+    configure();
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(publishPreparedGisSelection(makeDraft(), owner)).rejects.toMatchObject({ status: 409 });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("requests an exact server preview using only the persisted selection", async () => {

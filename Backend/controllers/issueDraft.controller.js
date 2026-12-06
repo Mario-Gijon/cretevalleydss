@@ -46,8 +46,15 @@ export const generateGisIssueDraft = async (req, res) => {
   if (process.env.GIS_INTEGRATION_ENABLED !== "true") {
     throw new AppError("GIS transfer is not configured.", { statusCode: 503, code: "GIS_NOT_CONFIGURED" });
   }
+  if (req.body?.preparationFingerprint !== undefined
+    && (typeof req.body.preparationFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(req.body.preparationFingerprint))) {
+    throw new AppError("The preparation fingerprint is invalid.", { statusCode: 400, code: "GIS_PREPARATION_FINGERPRINT_INVALID" });
+  }
   const version = requireDraftVersion(req.body?.version);
-  const draft = await generateIssueDraft({ id: req.params.id, owner: req.uid, version, mode: req.body?.mode, sessionId: req.sid });
+  const draft = await generateIssueDraft({
+    id: req.params.id, owner: req.uid, version, mode: req.body?.mode,
+    preparationFingerprint: req.body?.preparationFingerprint, sessionId: req.sid,
+  });
   return sendSuccess(res, "GIS selection added to the Issue draft.", readForClient(draft, req));
 };
 
