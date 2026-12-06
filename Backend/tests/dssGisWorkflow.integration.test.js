@@ -10,6 +10,8 @@ import { IssueStageResult } from "../models/IssueStageResults.js";
 import { IssueDraft } from "../models/IssueDrafts.js";
 import { Notification } from "../models/Notifications.js";
 import { Participation } from "../models/Participations.js";
+import { fetchModelManifest } from "../services/modelApi/modelManifestClient.js";
+import { buildTechnicalPayload } from "../services/modelApi/modelManifest.mapper.js";
 import { setupMongoDbTestHooks } from "./setup/database.js";
 import { createAuthenticatedSession } from "../services/authSession.service.js";
 import { buildCreateIssueInfo, createConfirmedUser, createExpressionDomainFixture, createIssueModel } from "./setup/fixtures.js";
@@ -21,6 +23,29 @@ const enabled = Boolean(gisBase && dssPort);
 const drafts = "/api/auth/gis/drafts";
 const origin = process.env.GIS_FRONTEND_URL;
 const sessionTokens = new Map();
+
+function independentArasReference(matrix, weights, directions) {
+  const transformed = matrix.map((row) => [...row]);
+  const ideal = directions.map((direction, column) => {
+    const values = matrix.map((row) => row[column]);
+    if (direction === "min") {
+      const minimum = Math.min(...values);
+      if (minimum <= 0) throw new Error("ARAS cost reference requires positive values.");
+      transformed.forEach((row) => { row[column] = 1 / row[column]; });
+      return 1 / minimum;
+    }
+    return Math.max(...values);
+  });
+  const denominators = ideal.map((value, column) =>
+    value + transformed.reduce((sum, row) => sum + row[column], 0));
+  const weightedIdeal = ideal.map((value, column) => value / denominators[column] * weights[column]);
+  const referenceScore = weightedIdeal.reduce((sum, value) => sum + value, 0);
+  const weightedNormalizedMatrix = transformed.map((row) => row.map((value, column) =>
+    value / denominators[column] * weights[column]));
+  const scores = weightedNormalizedMatrix.map((row) =>
+    row.reduce((sum, value) => sum + value, 0) / referenceScore);
+  return { scores, weightedNormalizedMatrix, weightedIdeal, referenceScore };
+}
 
 function accessToken(user) {
   return sessionTokens.get(String(user._id));
@@ -354,6 +379,30 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     const persistedMatrix = alternativesForEvaluation.map((alternative) =>
       criteriaForEvaluation.map((criterion) => stage.result.standardResult.collectiveEvaluations[String(alternative._id)][String(criterion._id)]));
     expect(stage.result.rawOutput.collective_matrix).toEqual(persistedMatrix);
+    const collectiveMatrix = stage.result.rawOutput.collective_matrix;
+    const objectiveColumns = criteriaForEvaluation.map((criterion, column) => ({ criterion, column }))
+      .filter(({ column }) => collectiveMatrix.some((row) => row[column] !== collectiveMatrix[0][column]));
+    const allColumnsConstant = objectiveColumns.length === 0;
+    const effectiveCriteria = allColumnsConstant
+      ? criteriaForEvaluation.map((criterion, column) => ({ criterion, column }))
+      : objectiveColumns;
+    const effectiveMatrix = stage.result.rawOutput.matrix_used;
+    expect(effectiveMatrix).toHaveLength(alternativesForEvaluation.length);
+    expect(effectiveMatrix[0]).toHaveLength(effectiveCriteria.length);
+    for (const [alternativeIndex, alternative] of alternativesForEvaluation.entries()) {
+      for (const [criterionIndex, criterion] of criteriaForEvaluation.entries()) {
+        const gisCriterion = issue.gisIntegration.criteria.find((item) => String(item.criterion) === String(criterion._id));
+        const gisCell = gisCriterion?.values.find((item) => String(item.alternative) === String(alternative._id));
+        const submittedValue = objectivePayload[String(alternative._id)][String(criterion._id)];
+        const expectedValue = gisCell?.autoEvaluation === true ? gisCell.value : submittedValue;
+        expect(collectiveMatrix[alternativeIndex][criterionIndex]).toBe(expectedValue);
+        const effectiveColumn = effectiveCriteria.findIndex(({ column }) => column === criterionIndex);
+        if (effectiveColumn >= 0) expect(effectiveMatrix[alternativeIndex][effectiveColumn]).toBe(expectedValue);
+        if (gisCell?.autoEvaluation === true) {
+          expect(gisCell.value).not.toBe(submittedValue);
+        }
+      }
+    }
     const issueAfterCompute = await Issue.findById(issueId).lean();
     const exactWeights = criteriaForEvaluation.map((criterion) => issueAfterCompute.modelParameters.weights[String(criterion._id)]);
     const directions = criteriaForEvaluation.map((criterion) => criterion.type === "cost" ? "min" : "max");
@@ -525,4 +574,262 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       }, null, 2));
     }
   }, 120_000);
+
+  it("runs a manual ARAS Issue with immutable solar references through the active model service", async () => {
+    const owner = await createConfirmedUser();
+    const expert = await createConfirmedUser();
+    sessionTokens.clear();
+    for (const user of [owner, expert]) {
+      const session = await createAuthenticatedSession({
+        userId: user._id,
+        role: user.role ?? "user",
+        authVersion: Number(user.authVersion ?? 0),
+      });
+      sessionTokens.set(String(user._id), session.accessToken);
+    }
+    const dss = (method, path, actor = owner) => request(listener)[method](path)
+      .set("Authorization", `Bearer ${accessToken(actor)}`);
+    const fromGis = (method, path, actor = owner) => request(listener)[method](path)
+      .set("Cookie", `dssAccessToken=${accessToken(actor)}`).set("Origin", origin);
+
+    const manifest = await fetchModelManifest({ decisionModelsServiceBaseUrl: decisionModelsBase });
+    const arasDefinition = manifest.models.find((item) => item.apiModelKey === "aras");
+    expect(arasDefinition).toMatchObject({
+      apiModelKey: "aras",
+      modelKind: "issue",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+      apiEndpoint: { method: "POST", path: "/aras" },
+      implementationStatus: "ready",
+      publicUsable: true,
+      usesCriteriaWeights: true,
+      usesCriterionTypes: true,
+      isMultiCriteria: true,
+    });
+    const arasModel = await createIssueModel(buildTechnicalPayload({
+      manifest,
+      manifestModel: arasDefinition,
+      now: new Date(),
+    }));
+    const domain = await createExpressionDomainFixture({
+      userId: owner._id,
+      typeKey: "numericContinuous",
+      definition: { min: 0, max: 5000 },
+    });
+    const initialDraft = await dss("post", `${drafts}/current`).send({}).expect(200);
+    const draftId = initialDraft.body.data.id;
+    const manualAlternative = { id: randomUUID(), name: "Manual alternative", description: "Synthetic ARAS fixture." };
+    const manualCriterion = { id: randomUUID(), name: "Permitting readiness", type: "benefit", children: [] };
+    const wizard = {
+      draftVersion: 1,
+      selectedModel: { _id: String(arasModel._id), apiModelKey: arasDefinition.apiModelKey, isMultiCriteria: arasDefinition.isMultiCriteria },
+      alternatives: [manualAlternative],
+      criteria: [manualCriterion],
+      addedExperts: [expert.email],
+    };
+    const savedDraft = await dss("patch", `${drafts}/${draftId}`).send({
+      version: initialDraft.body.data.version,
+      operationId: randomUUID(),
+      wizard,
+    }).expect(200);
+
+    const polygon = (x) => ({
+      type: "Polygon",
+      coordinates: [[[x, 35.195], [x + 0.01, 35.195], [x + 0.01, 35.205], [x, 35.205], [x, 35.195]]],
+    });
+    const projects = await Promise.all(["ARAS East synthetic", "ARAS West synthetic"].map((name) =>
+      requireGis(owner, "/api/projects", { method: "POST", data: { name } }, 201)));
+    const solarCriterionId = "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024";
+    const solarProduct = "pvgis6.annual_irradiation.sarah3.horizontal.2014-2024";
+    const geometries = [];
+    const solarSnapshots = [];
+    for (const [index, project] of projects.entries()) {
+      const geometry = await requireGis(owner, `/api/projects/${project.body.id}/geometries`, {
+        method: "POST",
+        data: { name: `ARAS parcel ${index + 1}`, geometry: polygon(24.795 + index * 0.02) },
+      }, 201);
+      geometries.push(geometry);
+      const analysis = await requireGis(owner, "/api/solar/zonal-statistics", {
+        method: "POST", data: { geometry: geometry.body.geometry, product_id: solarProduct },
+      }, 200);
+      const saved = await requireGis(owner,
+        `/api/projects/${project.body.id}/geometries/${geometry.body.id}/solar-analyses`, {
+          method: "POST",
+          data: {
+            geometry_revision: geometry.body.geometry_revision,
+            product_id: solarProduct,
+            execution_fingerprint: analysis.headers.get("x-solar-execution-fingerprint"),
+          },
+        }, 201);
+      expect(saved.body.result).toEqual(analysis.body);
+      solarSnapshots.push(saved.body);
+    }
+    const references = geometries.map((geometry) => ({
+      projectId: geometry.body.project_id,
+      geometryId: geometry.body.id,
+      version: geometry.body.version,
+      name: geometry.body.name,
+      type: geometry.body.geometry.type,
+    }));
+    const selection = {
+      step: 2,
+      alternatives: references,
+      criteria: [solarCriterionId, "geometry-area-ha"],
+    };
+    const selectedDraft = await fromGis("patch", `${drafts}/${draftId}`).send({
+      version: savedDraft.body.data.version,
+      operationId: randomUUID(),
+      gis: selection,
+    }).expect(200);
+    const review = await fromGis("post", `${drafts}/${draftId}/preparation/review`)
+      .send({ version: selectedDraft.body.data.version }).expect(200);
+    expect(review.body.data.preview.solar_publication_eligibility).toMatchObject({ state: "eligible", eligible: true });
+    const preparationFingerprint = review.body.data.preview.preparation_fingerprint;
+    expect(preparationFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    await fromGis("post", `${drafts}/${draftId}/generate`).send({
+      version: selectedDraft.body.data.version,
+      mode: "append",
+      preparationFingerprint,
+    }).expect(200);
+    const generatedDraft = (await dss("get", `${drafts}/${draftId}`).expect(200)).body.data;
+    expect(generatedDraft.wizard.alternatives).toHaveLength(3);
+    expect(generatedDraft.wizard.alternatives.filter(({ gisSource }) => gisSource?.provider === "cretevalley-gis")).toHaveLength(2);
+
+    const solarCriterion = generatedDraft.wizard.criteria.find((item) => item.gisSource?.criterionId === solarCriterionId);
+    const areaCriterion = generatedDraft.wizard.criteria.find((item) => item.gisSource?.criterionId === "geometry-area-ha");
+    const manualWeightCriterion = generatedDraft.wizard.criteria.find((item) => item.id === manualCriterion.id);
+    expect(solarCriterion).toBeDefined();
+    expect(areaCriterion).toBeDefined();
+    expect(manualWeightCriterion).toBeDefined();
+    const criteria = generatedDraft.wizard.criteria.map((criterion) => ({
+      ...criterion,
+      type: criterion.id === solarCriterion.id ? "benefit"
+        : criterion.id === areaCriterion.id ? "cost" : "benefit",
+    }));
+    const weightByCriterion = {
+      [solarCriterion.id]: 0.5,
+      [areaCriterion.id]: 0.3,
+      [manualWeightCriterion.id]: 0.2,
+    };
+    const submission = buildCreateIssueInfo({
+      selectedModelId: arasModel._id,
+      globalDomainId: domain._id,
+      addedExperts: [expert.email],
+      alternatives: generatedDraft.wizard.alternatives,
+      criteria,
+      criteriaWeightingConfig: {
+        mode: "creatorManual",
+        payload: { weightsByCriterion: weightByCriterion },
+      },
+    });
+    const prepared = await dss("patch", `${drafts}/${draftId}`).send({
+      version: generatedDraft.version,
+      operationId: randomUUID(),
+      submission,
+    }).expect(200);
+    const created = await dss("post", "/api/issues").send({
+      draftId,
+      draftVersion: prepared.body.data.version,
+    }).expect(201);
+    const issueId = created.body.data.issueId;
+    const issue = await Issue.findById(issueId).lean();
+    expect(issue.apiModelKey).toBe("aras");
+    const persistedSolar = issue.gisIntegration.criteria.find((item) => item.gisCriterionId === solarCriterionId);
+    expect(persistedSolar.values).toHaveLength(3);
+    expect(persistedSolar.values.every((item) => item.autoEvaluation === false)).toBe(true);
+    const manualAlternativeDocument = await Alternative.findOne({ issue: issueId, name: manualAlternative.name }).lean();
+    const manualSolarReference = persistedSolar.values.find((item) => String(item.alternative) === String(manualAlternativeDocument._id));
+    expect(manualSolarReference).toMatchObject({ value: null, autoEvaluation: false });
+    expect(manualSolarReference.provenance ?? null).toBeNull();
+    const gisSolarReferences = persistedSolar.values.filter((item) => String(item.alternative) !== String(manualAlternativeDocument._id));
+    expect(gisSolarReferences.map((item) => item.value).sort((a, b) => a - b))
+      .toEqual(solarSnapshots.map(({ result }) => result.statistics.weighted_mean).sort((a, b) => a - b));
+    expect(gisSolarReferences.every((item) => item.provenance?.kind === "solar_analysis_snapshot")).toBe(true);
+    expect(gisSolarReferences.every((item) => item.provenance?.snapshotId)).toBe(true);
+
+    const viewPath = `/api/dss/issues/${issueId}/alternatives`;
+    const historyBeforeEvaluation = await requireGis(owner, viewPath, {}, 200);
+    const historicalSolar = historyBeforeEvaluation.body.criteria.find((item) => item.criterionId === solarCriterionId);
+    expect(historicalSolar.values.map((item) => item.value).sort((a, b) => a - b))
+      .toEqual(solarSnapshots.map(({ result }) => result.statistics.weighted_mean).sort((a, b) => a - b));
+
+    await Participation.updateOne({ issue: issueId, expert: expert._id }, { $set: { invitationStatus: "accepted" } });
+    const alternatives = await Alternative.find({ issue: issueId }).sort({ position: 1, _id: 1 }).lean();
+    const criteriaForEvaluation = await Criterion.find({ issue: issueId, isLeaf: true }).sort({ position: 1, _id: 1 }).lean();
+    const manualValues = new Map([
+      [solarCriterion.name, [2300, 2500, 2700]],
+      [areaCriterion.name, [400, 300, 200]],
+      [manualWeightCriterion.name, [3, 5, 7]],
+    ]);
+    const submittedMatrix = Object.fromEntries(alternatives.map((alternative, row) => [
+      String(alternative._id),
+      Object.fromEntries(criteriaForEvaluation.map((criterion) => {
+        const values = manualValues.get(criterion.name);
+        expect(values, `Synthetic expert values are defined for ${criterion.name}.`).toBeDefined();
+        return [String(criterion._id), values[row]];
+      })),
+    ]));
+    const evalPath = `/api/issues/${issueId}/evaluations/alternativeEvaluation`;
+    const evaluationView = await dss("get", evalPath, expert).expect(200);
+    expect(evaluationView.body.data.payload).toBeDefined();
+    const evaluationSubmitted = await dss("post", `${evalPath}/submit`, expert)
+      .send({ payload: submittedMatrix }).expect(200);
+    expect(evaluationSubmitted.body.data.completed).toBe(true);
+    const computed = await dss("post", `${evalPath}/compute`).send({}).expect(200);
+    expect(computed.body.data.result.rankedAlternatives).toHaveLength(3);
+    const stage = await IssueStageResult.findOne({ issue: issueId, stage: "alternativeEvaluation", consensusPhase: 0 }).lean();
+    expect(stage.result.modelExecution).toMatchObject({
+      kind: "decisionModelsService", apiModelKey: "aras", apiEndpointPath: "/aras",
+    });
+    expect(stage.result.rawOutput.collective_matrix).toEqual(alternatives.map((alternative) =>
+      criteriaForEvaluation.map((criterion) => submittedMatrix[String(alternative._id)][String(criterion._id)])));
+    expect(stage.result.rawOutput.matrix_used).toEqual(stage.result.rawOutput.collective_matrix);
+    const persistedIssue = await Issue.findById(issueId).lean();
+    const weights = criteriaForEvaluation.map((criterion) => persistedIssue.modelParameters.weights[String(criterion._id)]);
+    const directions = criteriaForEvaluation.map((criterion) => criterion.type === "cost" ? "min" : "max");
+    expect(weights.reduce((sum, weight) => sum + weight, 0)).toBeCloseTo(1, 12);
+    const independent = independentArasReference(stage.result.rawOutput.matrix_used, weights, directions);
+    const modelScores = stage.result.rawOutput.collective_scores;
+    expect(modelScores).toHaveLength(independent.scores.length);
+    modelScores.forEach((score, index) => expect(score).toBeCloseTo(independent.scores[index], 10));
+    const expectedRanking = [...independent.scores.keys()].sort((left, right) => independent.scores[right] - independent.scores[left]);
+    expect(stage.result.rawOutput.collective_ranking).toEqual(expectedRanking);
+    expect(stage.result.standardResult.rankedAlternatives.map(({ alternativeId }) => alternativeId))
+      .toEqual(expectedRanking.map((index) => String(alternatives[index]._id)));
+
+    const historyAfterEvaluation = await requireGis(owner, viewPath, {}, 200);
+    const historicalSolarAfter = historyAfterEvaluation.body.criteria.find((item) => item.criterionId === solarCriterionId);
+    expect(historicalSolarAfter.values.map((item) => item.value).sort((a, b) => a - b))
+      .toEqual(solarSnapshots.map(({ result }) => result.statistics.weighted_mean).sort((a, b) => a - b));
+    const solarHistoryDetails = await Promise.all(historyAfterEvaluation.body.alternatives.map(({ id }) =>
+      requireGis(owner, `${viewPath}/${id}`, {}, 200)));
+    expect(solarHistoryDetails.flatMap(({ body }) => body.solarAnalysisSnapshots).map((snapshot) => snapshot.snapshot_id).sort())
+      .toEqual(solarSnapshots.map(({ id }) => id).sort());
+
+    if (process.env.C61_ARAS_EVIDENCE_FILE) {
+      writeFileSync(process.env.C61_ARAS_EVIDENCE_FILE, JSON.stringify({
+        model: {
+          apiModelKey: arasDefinition.apiModelKey,
+          endpoint: arasDefinition.apiEndpoint,
+          structure: arasDefinition.evaluationStructureKey,
+          status: arasDefinition.implementationStatus,
+          expressionDomains: arasDefinition.supportedExpressionDomains.map(({ typeKey }) => typeKey),
+        },
+        criteria: criteriaForEvaluation.map((criterion, index) => ({
+          name: criterion.name,
+          direction: directions[index],
+          weight: weights[index],
+        })),
+        frozenSolarReferences: gisSolarReferences.map((item) => ({
+          value: item.value,
+          autoEvaluation: item.autoEvaluation,
+          snapshotId: item.provenance.snapshotId,
+        })),
+        manualSolarReference: { value: manualSolarReference.value, autoEvaluation: manualSolarReference.autoEvaluation },
+        submittedMatrix: stage.result.rawOutput.collective_matrix,
+        arasScores: modelScores,
+        independentScores: independent.scores,
+        rankedAlternativeNames: stage.result.standardResult.rankedAlternatives.map(({ name }) => name),
+      }, null, 2));
+    }
+  }, 180_000);
 });
