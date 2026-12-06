@@ -190,6 +190,25 @@ describe("frozen solar publication contract", () => {
   });
 
   it.each([
+    ["coherent partial coverage", {
+      total_geometry_area_m2: 100, within_raster_area_m2: 80, valid_surface_area_m2: 80,
+      nodata_area_m2: 0, outside_raster_area_m2: 20, raster_extent_percent: 80,
+      valid_surface_percent: 80, valid_within_extent_percent: 100,
+    }],
+    ["inconsistent partial coverage", {
+      total_geometry_area_m2: 100, within_raster_area_m2: 80, valid_surface_area_m2: 70,
+      nodata_area_m2: 5, outside_raster_area_m2: 20, raster_extent_percent: 80,
+      valid_surface_percent: 70, valid_within_extent_percent: 87.5,
+    }],
+  ])("rejects an available, evaluation-eligible cell with %s", (_label, coverage) => {
+    const publication = makeDocument({
+      "solar_analyses.0.result.coverage": coverage,
+      "comparison.alternatives.0.cells.0.quality.coverage": coverage,
+    });
+    expect(() => validateSolarPublicationDocument(publication, ownerUserId)).toThrow();
+  });
+
+  it.each([
     ["boolean", true], ["numeric string", "0"], ["null", null], ["infinity", Number.POSITIVE_INFINITY],
   ])("rejects a %s as a solar evaluation value", (_label, invalidValue) => {
     const publication = makeDocument({ "comparison.alternatives.0.cells.0.value": invalidValue });

@@ -30,6 +30,19 @@ function sameSolarCellReference(supplied, verified) {
   return SOLAR_REFERENCE_FIELDS.every((field) => supplied?.[field] === verified?.[field]);
 }
 
+export function solarReferenceMatchesFrozenGeometry({ reference, expectedSnapshot, publication, alternative }) {
+  return Boolean(expectedSnapshot && publication && alternative
+    && reference?.projectId === expectedSnapshot.projectId
+    && reference?.geometryId === expectedSnapshot.geometryId
+    && reference?.geometryRevision === expectedSnapshot.geometryRevision
+    && reference?.geometryFingerprintFormat === "sha256-postgis-ewkb-v1"
+    && reference?.geometryFingerprint === expectedSnapshot.geometryFingerprint
+    && publication.source?.project_id === expectedSnapshot.projectId
+    && alternative.geometry_id === expectedSnapshot.geometryId
+    && alternative.geometry_revision === expectedSnapshot.geometryRevision
+    && alternative.geometry_fingerprint === expectedSnapshot.geometryFingerprint);
+}
+
 export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
   const alternativeSources = input.normalizedAlternatives.filter((alternative) => alternative.gisSource);
   const criterionSources = flattenCriterionLeaves(input.criteria).filter((criterion) => criterion.gisSource);
@@ -141,6 +154,7 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
             "A solar criterion must have one exact frozen source for each GIS alternative.");
         }
         const reference = references[0];
+        const expectedSnapshot = alternativeSnapshotByDraftId.get(alternative.draftId);
         const alternativePublicationIds = alternative.gisSource.publicationIds
           ?? [alternative.gisSource.publicationId].filter(Boolean);
         if (!alternativePublicationIds.includes(reference.publicationId)) {
@@ -148,12 +162,18 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
         }
         const candidatePublication = publications.get(reference.publicationId);
         const verified = solarDocuments.get(reference.publicationId);
+        const candidateAlternative = candidatePublication?.comparison.alternatives
+          .find((item) => item?.geometry_id === geometryId);
+        if (!solarReferenceMatchesFrozenGeometry({
+          reference, expectedSnapshot, publication: candidatePublication, alternative: candidateAlternative,
+        })) {
+          throwIntegrationError(422, "GIS_SOLAR_GEOMETRY_MISMATCH", "A solar publication does not match the frozen Issue geometry revision.");
+        }
         const exact = verified?.cellSources.find((item) => item.criterionId === sourceCriterion.id
           && item.geometryId === geometryId && item.publicationId === reference.publicationId);
         if (!candidatePublication || !exact || !sameSolarCellReference(reference, exact)) {
           throwIntegrationError(422, "GIS_SOLAR_SOURCE_MISMATCH", "A solar cell reference does not match its immutable GIS publication.");
         }
-        const candidateAlternative = candidatePublication.comparison.alternatives.find((item) => item?.geometry_id === geometryId);
         const cell = getCriterionCell(candidateAlternative, sourceCriterion.id);
         const snapshot = candidatePublication.solar_analyses.find((item) => item?.snapshot_id === reference.snapshotId);
         if (!cell || !snapshot || cell.value !== cell.evaluation_value
@@ -176,6 +196,7 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
             snapshotId: snapshot.snapshot_id,
             criterionId: sourceCriterion.id,
             productId: snapshot.product_id,
+            projectId: exact.projectId,
             provider: provenance.provider,
             providerProduct: provenance.provider_product,
             providerVersion: provenance.provider_version,

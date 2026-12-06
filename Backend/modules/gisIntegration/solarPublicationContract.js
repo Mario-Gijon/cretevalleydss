@@ -76,8 +76,39 @@ function validCoverage(value) {
   if (!isRecord(value)) return false;
   const areas = ["total_geometry_area_m2", "within_raster_area_m2", "valid_surface_area_m2", "nodata_area_m2", "outside_raster_area_m2"];
   const percentages = ["raster_extent_percent", "valid_surface_percent", "valid_within_extent_percent"];
-  return areas.every((key) => finiteNonnegative(value[key])) && value.total_geometry_area_m2 > 0
-    && percentages.every((key) => finiteNonnegative(value[key]) && value[key] <= 100);
+  if (!areas.every((key) => finiteNonnegative(value[key])) || value.total_geometry_area_m2 <= 0
+    || !percentages.every((key) => finiteNonnegative(value[key]) && value[key] <= 100)) return false;
+
+  const total = value.total_geometry_area_m2;
+  const within = value.within_raster_area_m2;
+  const valid = value.valid_surface_area_m2;
+  const nodata = value.nodata_area_m2;
+  const outside = value.outside_raster_area_m2;
+  const ulp = total < 2 ** -1022 ? Number.MIN_VALUE : 2 ** (Math.floor(Math.log2(total)) - 52);
+  const tolerance = Math.max(Math.min(1e-6, total * 5e-9), ulp * 64);
+  if (Math.abs(within + outside - total) > tolerance
+    || Math.abs(valid + nodata - within) > tolerance
+    || Math.abs(valid + nodata + outside - total) > tolerance) return false;
+
+  const percentage = (numerator, denominator) => {
+    if (denominator <= 0 || numerator < -tolerance || numerator > denominator + tolerance) return null;
+    if (Math.abs(numerator) <= tolerance) return 0;
+    if (Math.abs(denominator - numerator) <= tolerance) return 100;
+    return 100 * numerator / denominator;
+  };
+  const matches = (actual, expected) => expected !== null
+    && Math.abs(actual - expected) <= Math.max(1e-9, Math.abs(expected) * 1e-12);
+  const expectedRaster = percentage(within, total);
+  const expectedValid = percentage(valid, total);
+  const expectedWithin = percentage(valid, within);
+  if (!matches(value.raster_extent_percent, expectedRaster)
+    || !matches(value.valid_surface_percent, expectedValid)
+    || !matches(value.valid_within_extent_percent, expectedWithin)) return false;
+
+  // An evaluable 1.2 solar cell must have complete area coverage. Partial
+  // surfaces remain informative in GIS but cannot enter an objective Issue.
+  return Math.abs(total - within) <= tolerance && Math.abs(total - valid) <= tolerance
+    && nodata <= tolerance && outside <= tolerance;
 }
 
 function compatibilityMethodIdentity(method) {
@@ -137,6 +168,7 @@ function snapshotProvenanceMatches(snapshot, cell, compatibility) {
   };
   const counts = result?.quality;
   const coverage = result?.coverage;
+  const representativeness = result?.representativeness;
   return result?.status === "available" && isRecord(product) && product.id === snapshot.product_id
     && product.source === snapshot.source && product.plane === snapshot.plane
     && product.period === snapshot.period && product.unit === snapshot.unit
@@ -163,6 +195,10 @@ function snapshotProvenanceMatches(snapshot, cell, compatibility) {
     && Number.isInteger(counts.intersected_unique_cell_count) && counts.intersected_unique_cell_count >= counts.valid_cell_count
     && Number.isInteger(counts.candidate_cell_count) && counts.candidate_cell_count >= counts.intersected_unique_cell_count
     && Number.isInteger(counts.nodata_cell_count) && counts.nodata_cell_count + counts.valid_cell_count === counts.intersected_unique_cell_count
+    && isRecord(representativeness)
+    && representativeness.state === (counts.valid_cell_count === 1 ? "single_cell" : "multiple_cells")
+    && representativeness.native_grid_resolution_degrees === product.resolution_degrees
+    && Array.isArray(representativeness.warnings)
     && validCoverage(coverage) && structurallyEqual(cell.quality?.coverage, coverage)
     && structurallyEqual(cell.quality?.counts, counts)
     && structurallyEqual(cell.quality?.representativeness, result.representativeness)

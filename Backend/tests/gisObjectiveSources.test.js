@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveGisIssueSourcesOrThrow } from "../modules/gisIntegration/resolveGisIssueSources.js";
+import {
+  resolveGisIssueSourcesOrThrow, solarReferenceMatchesFrozenGeometry,
+} from "../modules/gisIntegration/resolveGisIssueSources.js";
 import { resolveGisObjectiveCellCompatibility } from "../modules/gisIntegration/resolveGisObjectiveCellCompatibility.js";
 import { buildGisPublicationPreview } from "../modules/gisIntegration/gisPublicationClient.js";
 import { normalizeCreateIssueInput } from "../modules/issues/creation/normalizeCreateIssueInput.js";
@@ -36,6 +38,39 @@ afterEach(() => {
 });
 
 describe("verified GIS Issue sources", () => {
+  it("binds every solar publication to the primary Issue geometry revision", () => {
+    const expectedSnapshot = {
+      projectId: "12345678-1234-4234-8234-123456789012",
+      geometryId: geometryA,
+      geometryRevision: 1,
+      geometryFingerprint: "a".repeat(64),
+    };
+    const reference = {
+      projectId: expectedSnapshot.projectId,
+      geometryId: geometryA,
+      geometryRevision: 1,
+      geometryFingerprintFormat: "sha256-postgis-ewkb-v1",
+      geometryFingerprint: expectedSnapshot.geometryFingerprint,
+    };
+    const publication = { source: { project_id: expectedSnapshot.projectId } };
+    const alternative = {
+      geometry_id: geometryA, geometry_revision: 1, geometry_fingerprint: expectedSnapshot.geometryFingerprint,
+    };
+    const matches = (nextReference = reference, nextPublication = publication, nextAlternative = alternative) =>
+      solarReferenceMatchesFrozenGeometry({
+        reference: nextReference, expectedSnapshot, publication: nextPublication, alternative: nextAlternative,
+      });
+
+    expect(matches()).toBe(true);
+    expect(matches({ ...reference, geometryRevision: 2 })).toBe(false);
+    expect(matches({ ...reference, geometryFingerprint: "b".repeat(64) })).toBe(false);
+    expect(matches({ ...reference, projectId: "22345678-1234-4234-8234-123456789012" })).toBe(false);
+    expect(matches({ ...reference, geometryFingerprintFormat: "sha256-solar-canonical-geojson-binary64-v1" })).toBe(false);
+    expect(matches(reference, { source: { project_id: "22345678-1234-4234-8234-123456789012" } })).toBe(false);
+    expect(matches(reference, publication, { ...alternative, geometry_revision: 2 })).toBe(false);
+    expect(matches(reference, publication, { ...alternative, geometry_fingerprint: "b".repeat(64) })).toBe(false);
+  });
+
   it("marks compatible GIS measurements per cell, preserving zero and leaving missing or incompatible values manual", () => {
     const resolved = resolveGisObjectiveCellCompatibility({
       source: {
