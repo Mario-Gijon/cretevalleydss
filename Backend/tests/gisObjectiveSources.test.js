@@ -138,13 +138,27 @@ describe("verified GIS Issue sources", () => {
   });
 
   it("keeps all cells as references when the model or expression domain is incompatible", () => {
-    const source = { values: [{ value: 2, status: "available", unit: "m" }] };
-    expect(resolveGisObjectiveCellCompatibility({
+    const criterionId = "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024";
+    const provenance = {
+      kind: "solar_analysis_snapshot",
+      snapshotId: "synthetic-snapshot",
+      productId: "pvgis6.annual_irradiation.sarah3.horizontal.2014-2024",
+    };
+    const source = { criterionId, values: [{
+      value: 1958.4970703125, status: "available", unit: "kWh/m²/year", provenance,
+    }] };
+    // `aras` is an enabled model key in the inspected Decision Models Service manifest.
+    const manualModelCell = resolveGisObjectiveCellCompatibility({
       source,
-      domain: { typeKey: "numericContinuous", definition: { min: 0, max: 10 } },
-      apiModelKey: "other-model",
+      domain: { typeKey: "numericContinuous", definition: { min: 0, max: 5000 } },
+      apiModelKey: "aras",
       evaluationStructureKey: "alternativeCriteriaMatrix",
-    }).values[0]).toMatchObject({ autoEvaluation: false, reason: "unsupported_model_or_structure" });
+    }).values[0];
+    expect(manualModelCell).toMatchObject({
+      value: 1958.4970703125, status: "available", unit: "kWh/m²/year",
+      autoEvaluation: false, reason: "unsupported_model_or_structure",
+    });
+    expect(manualModelCell.provenance).toEqual(provenance);
     expect(resolveGisObjectiveCellCompatibility({
       source,
       domain: { typeKey: "linguisticOrdinal", definition: { labels: [] } },
