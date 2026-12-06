@@ -1384,3 +1384,48 @@ Este hito añade en GIS un preview exacto versionado y prepara `objective-compar
 La implementación GIS no activa el catálogo para publicación normal: `publication_available` sigue en `false`, el asistente GIS no persiste criterios solares en el draft DSS y «Generar» permanece bloqueado. La validación 04C.5C.1 aprobó en GIS 74/74 pruebas unitarias focalizadas y 3/3 pruebas HTTP/PostGIS desechables, incluida una publicación mixta multiproyecto con cuatro productos PVGIS, su reintento, conflicto por snapshot nuevo, lectura tras editar/eliminar geometrías y una regresión de publicación tradicional 1.1 con la identidad UUIDv5 anterior. El preview de dos alternativas y cinco criterios tardó 46,5–110,3 ms en dos ejecuciones locales de QA; los documentos multiproyecto ocuparon 78.325 y 80.854 bytes canónicos. Los detalles y el ejemplo capturado están en `CreteValleyGIS/docs/manual-desarrollo.md`.
 
 No se modificó código de producto DSS ni frontend, no se creó ni finalizó ningún Issue y no se aplicaron migraciones o escrituras en las bases habituales. Las suites HTTP tradicionales que lanzan análisis topográficos se omitieron después de detener un runner temporal al encontrar el volumen raster en solo lectura; no se cuentan como aprobadas. Esperar la revisión externa de 04C.5C.1 antes de modificar producto DSS o iniciar 04C.5C.2.
+
+## 04C.5C.2 — Integración definitiva de criterios solares en DSS, evaluación y consulta histórica
+
+### Selección y preparación revisada
+
+`IssueDraft` acepta los cuatro IDs solares autorizados junto con criterios tradicionales, manteniendo los límites, validación de referencias, propietario y control optimista existentes. El draft persiste selección y orden; no almacena matrices ni documentos de publicación completos. Un cambio del wizard invalida la revisión interna. La respuesta pública solo expone `preparationReviewed` cuando coinciden versión, selección y sesión.
+
+`POST /api/auth/gis/drafts/:id/preparation/review` solicita a GIS un preview con los valores exactos de alternativas y criterios del draft. Guarda con CAS el formato `issue-preparation-sha256-v1`, fingerprint, versión, identidad ordenada de selección y contexto de sesión. Registrar la revisión no incrementa la versión, así no invalida el resultado que acaba de aprobarse. La generación vuelve a comprobar pertenencia, versión, selección, sesión, elegibilidad y fingerprint vigente; ocultar el botón en frontend no sustituye este control.
+
+En el paso final, GIS presenta ese preview exacto, permite actualizarlo explícitamente y no considera revisada una respuesta obsoleta. `AbortController` y la identidad de borrador/sesión/selección protegen las consultas concurrentes. El frontend transmite el fingerprint emitido por GIS sin intentar reconstruir su canonicalización. Ante 409/412/422 conserva el draft y solicita revisar los valores actualizados; los reintentos de red reutilizan el mismo cuerpo y versión.
+
+### Validación y merge de publicaciones
+
+`solarPublicationContract.js` valida de forma estricta documentos 1.2 y conserva las versiones tradicionales soportadas, incluida 1.1. Rechaza versiones desconocidas, datos incompletos/duplicados, fuentes solares ambiguas, identidades incoherentes, snapshots o celdas que no correspondan, cobertura/elegibilidad no aceptable y diferencias entre el valor evaluable y el resultado archivado. Recupera los documentos congelados completos mediante el API de GIS después de recibir los resúmenes de publicación. GIS es autoridad del hash canónico; DSS comprueba formatos e igualdad de identidad/correspondencia entre documentos, sin reimplementar en JavaScript el hash Python. La normalización del contrato elimina únicamente la fórmula textual explicativa de tolerancia antes de comparar la identidad que GIS firma con parámetros numéricos.
+
+La referencia de cada celda identifica publicación, proyecto GIS (UUID), alternativa, geometría/revisión, criterio, producto y snapshot exacto. Solo `evaluation_value` con elegibilidad positiva llega a evaluación objetiva. `append` comprueba compatibilidad entre nuevas fuentes y las ya retenidas en el wizard final; `replace` es explícito. No hay fallback a otra publicación solar. Los criterios y alternativas manuales se conservan; una alternativa manual no recibe valor solar y un modelo sin soporte de dominio numérico conserva su flujo de evaluación manual. No se modifican Decision Plugins ni la implementación TOPSIS.
+
+La procedencia tipada se conserva en `Issues` y en sus campos de integración: snapshot, criterio/producto, versión, fuente, periodo/unidad, cobertura, representatividad, avisos, geometría, algoritmo e identidades/fingerprints. El normalizador de Issue reconoce correctamente el ID GIS de proyecto como UUID y no lo confunde con un ObjectId DSS. Las publicaciones 1.1, Issues sin datos solares y flujos tradicionales no requieren el fingerprint solar.
+
+El botón existente «Ver en GIS» sigue siendo único. El detalle de alternativa recupera `solar_analyses.result` congelado desde GIS; no recalcula ni depende de la geometría/raster actual. La lectura no habilita guardar o editar desde el Issue y respeta autorización de owner y expertos.
+
+### Evidencia de pruebas y limitaciones
+
+| Área | Resultado |
+| --- | --- |
+| DSS backend | Suite completa aprobada: 116 archivos, 1.145 pruebas aprobadas y 1 omitida. |
+| Regresiones DSS focalizadas | 9 archivos, 62 pruebas aprobadas para contrato solar, cliente GIS, generación/merge, fuentes y finalización. |
+| Integración HTTP real desechable | 1/1 aprobada contra GIS/PostGIS con PVGIS real y DSS/MongoDB replicaset efímero. Publicó y leyó el resultado, generó el wizard, finalizó el Issue sintético idempotentemente, verificó TOPSIS `numericContinuous`, procedencia en MongoDB, alternativa manual sin valor solar, acceso de owner/expert/stranger y lectura idéntica tras eliminar la geometría. Se desactivaron correos; ninguna cuenta o dato habitual participó. |
+| HTTP/PostGIS GIS adicional | `test_projects_api_integration.py` 20/20 y `test_objective_comparison_api_integration.py` 2/2 aprobadas en la pila temporal con directorios de resultados topográficos escribibles. |
+| Frontend GIS | Cliente de preparación 4/4, typecheck y build aprobados. |
+| Inspección visual | Se inspeccionó el panel solar en el navegador autenticado sobre un proyecto QA existente. No se realizó la secuencia visual de preview exacto y publicación porque no había snapshot en esa revisión y la sesión apunta a los almacenes locales habituales. No se modificaron datos para completar esa secuencia. La integración HTTP sintética sí verificó la transferencia funcional de extremo a extremo. |
+
+La integración finaliza el Issue sintético en la base MongoDB efímera y comprueba la matriz objetiva persistida; no ejecuta la evaluación matemática normal. El valor GIS solo aparece en las dos alternativas respaldadas por snapshot, y la alternativa manual mantiene `null`. El correo y las notificaciones externas están desactivados; las notificaciones de prueba quedan confinadas a la base efímera.
+
+Los HEAD iniciales fueron GIS `1d65cfca86f11facb417b7b7cf9ffbeeb8c53ca4` y DSS `e7cd57345481d34d1898e67c934f94282efd152b`, ambos en `feat/gis-dss-integration`. No se modificó TOPSIS, Decision Plugins, secretos, `.env`, migraciones PostgreSQL ni datos existentes; tampoco se generaron Issues o correos habituales.
+
+### Despliegue local coordinado
+
+Se reconstruyeron y recrearon DSS `backend`/`frontend` desde `docker-compose.dev.yml`; luego GIS `backend`/`frontend` desde `compose.yaml`. Se limitaron ambas operaciones a esos servicios con `--no-deps`; DSS se reinició primero y GIS después. Los servicios habituales de MongoDB, PostGIS, QGIS/QWC2 y modelos permanecieron activos. GET de salud posteriores: DSS `/api/health` 200; GIS `/health` y `/health/database` 200; frontends GIS 5177 y DSS 5173 200. No había migraciones requeridas.
+
+La pila HTTP integrada fue temporal y separada: DSS usó MongoDB efímero de test y GIS/PostGIS un proyecto Compose con PostGIS `tmpfs`; los productos PVGIS se montaron solo en lectura. Tras aprobar 1/1, se pararon y retiraron los contenedores temporales GIS/PostGIS. No se eliminó ningún volumen, no se usó `down -v` y no se tocó una base habitual.
+
+Tras revisar los diffs, los commits de implementación y documentación de 04C.5C.2 se publican por push normal en `feat/gis-dss-integration`; el informe de cierre registra los SHA completos.
+
+04C.5C.2 está listo para revisión externa. La validación integral y cierre del bloque quedan reservados para 04C.6, que no se iniciará antes de esa revisión.
