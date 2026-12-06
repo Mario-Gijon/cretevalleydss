@@ -1429,3 +1429,50 @@ La pila HTTP integrada fue temporal y separada: DSS usó MongoDB efímero de tes
 Tras revisar los diffs, los commits de implementación y documentación de 04C.5C.2 se publican por push normal en `feat/gis-dss-integration`; el informe de cierre registra los SHA completos.
 
 04C.5C.2 está listo para revisión externa. La validación integral y cierre del bloque quedan reservados para 04C.6, que no se iniciará antes de esa revisión.
+
+
+## 04C.6 — Estabilización final y contraste TOPSIS real
+
+### Preparación exacta y fuentes archivadas
+
+La generación solar exige el fingerprint exacto de la revisión visible en el navegador. DSS valida su formato, lo compara con `gis.reviewedPreparation`, comprueba draft, versión y sesión, y manda esa misma identidad a GIS. Al confirmar el wizard, el CAS Mongo vuelve a exigir fingerprint, versión y sesión. Una pestaña cuya revisión fue reemplazada por otra recibe 409 `GIS_PREPARATION_CHANGED`; la generación no cambia el wizard y el fingerprint nuevo sigue almacenado. Las respuestas de revisión que llegan tarde no sustituyen una generación autorizada con otra identidad. Los reintentos idempotentes solo recuperan una publicación de la misma selección/preparación. La publicación PostgreSQL ya aceptada se conserva si un CAS posterior entra en conflicto; no se afirma atomicidad distribuida.
+
+La validación de fuentes solares comprueba que proyecto, geometría, revisión y formato/fingerprint EWKB de cada snapshot coinciden con la geometría principal congelada del Issue. Mantiene independiente el fingerprint de geometría solar. La lectura «Ver en GIS» sigue referencias exactas de cada celda hasta sus snapshots publicados; funciona con el análisis solar incorporado mediante `append` aunque la geometría original proceda de una publicación 1.1. La respuesta GIS añade el UUID relacional que PostgreSQL no almacena dentro del JSON publicado. Lecturas históricas continúan después de renombrar, editar o eliminar datos de trabajo; `replace` quita criterios GIS administrados y mantiene las alternativas y criterios manuales.
+
+El contrato solar 1.2 verifica valores, identificadores de proyecto/publicación, fingerprints, cobertura reconciliada y elegibilidad. Los catálogos se leyeron con la sesión sintética autenticada: API de productos 200 y catálogo de preparación 200 con cuatro criterios solares publicables. Se mantienen los cuatro productos PVGIS aprobados; rendimiento fotovoltaico, Global Solar Atlas y nuevas capas no forman parte del contrato.
+
+### Evaluación matemática normal con TOPSIS
+
+La integración creó un Issue solo sintético con cuatro alternativas y cuatro criterios en el stack efímero. Se utilizó el modelo TOPSIS instalado en Decision Models Service y su endpoint real `/topsis`; la integración confirma `modelExecution.kind=decisionModelsService`. El cálculo independiente reprodujo la normalización vectorial euclidiana por columna, la multiplicación por pesos, los ideales según dirección, las distancias euclidianas y el coeficiente `d−/(d+ + d−)`. Cada score del plugin se contrastó con la referencia independiente a 10 decimales; en esta ejecución las representaciones numéricas observadas fueron iguales.
+
+| Alternativa | Criterio manual (beneficio, 0,15) | Superficie ha (beneficio, 0,20) | Elevación media m (coste, 0,15) | PVGIS SARAH3 horizontal 2014–2024 kWh/m²/año (beneficio, 0,50) | Score TOPSIS / independiente | Puesto |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Manual alternative | 6 | 10 | 8 | 1800 | 0,1921190147689951 / 0,1921190147689951 | 4 |
+| Parcel West 2 | 7 | 50,63830128985396 | 9 | 1958,4970703125 | 0,8188117570337505 / 0,8188117570337505 | 2 |
+| Parcel West | 8 | 50,63830128985396 | 10 | 1957,2708740234375 | 0,8391030797817046 / 0,8391030797817046 | 1 |
+| Parcel East | 9 | 50,63830128985396 | 11 | 1957,2708740234375 | 0,8078252847241016 / 0,8078252847241016 | 3 |
+
+Orden final: **Parcel West → Parcel West 2 → Parcel East → Manual alternative**. Las tres alternativas GIS reciben las celdas solares y de superficie archivadas; elevación quedó `pending` en GIS y se evaluó con valores de entrada sintéticos para la prueba. La alternativa manual no tiene fuente ni evaluación solar GIS automática. Su 1800 de la matriz TOPSIS es una entrada explícitamente sintética del experto para completar la evaluación objetiva, no un valor atribuido por GIS. El criterio manual 6–9 también procede de la matriz sintética. Los pesos configurados suman 1 y el test verifica la matriz colectiva persistida que recibió el modelo y su ranking.
+
+### Regresiones, builds, operación y límites
+
+| Comprobación 04C.6 | Resultado |
+| --- | --- |
+| DSS backend | 42/42 pruebas en generación, contrato solar, cliente GIS, fuentes GIS y merge. |
+| Integración HTTP GIS–DSS | 1/1 aprobada; dos proyectos, tres parcelas GIS, tres snapshots SARAH3, preview exacto, publication 1.2, generación/reintento, Issue, evaluación TOPSIS real, historial, owner/expert/stranger/revocación, conflicto de pestañas y flujos `append`/`replace`. Bases MongoDB/PostGIS desechables, salida de correo deshabilitada. |
+| GIS Python | 124/124 pruebas `unittest` en ocho módulos focalizados. Se observaron avisos GDAL de área para geometrías de punto en pruebas; la suite finalizó correctamente. |
+| DSS frontend | 37/37 pruebas en cinco archivos: retorno de login GIS, estado de draft, autosave, importación GIS y paso de criterios. La suite global de frontend quedó omitida en 04C.5C.2 y no se ejecutó completa aquí; no existe prueba específica del envío de fingerprint dentro de `IssueDraftSelector`. |
+| Builds | GIS TypeScript + Vite y DSS Vite aprobadas. DSS escribió el resultado en `/tmp/cv-dss-frontend-c6-build`; ambos muestran avisos de chunks mayores de 500 kB. |
+| Endpoints habituales | DSS health, GIS health y health de PostGIS, GIS OpenAPI, frontends y QGIS/WMS solar `GetCapabilities`: HTTP 200. Catálogos con sesión: HTTP 200 en la integración autenticada. |
+
+Una ejecución acotada midió: preview exacto **30,3 ms**; publicación/transferencia **53,4 ms**; lectura documental de dos publicaciones **11,0 ms y 68.271 bytes JSON**; finalización del Issue **83,0 ms**; resolución de fuentes congeladas **13,4 ms**; lectura histórica de tres snapshots **22,3 ms**. Son datos de una sola ejecución local, no carga representativa.
+
+La inspección visual usó una cuenta y datos sintéticos en navegador sobre el GIS local desechable. Se creó un área y se guardó SARAH3 horizontal; GIS mostró 48 celdas, cobertura 100 %, media ponderada 1899,9 kWh/m²/año, desviación 6,66 y mínimo/máximo 1880,3/1913,5. El panel advirtió que la cantidad de celdas no basta para decidir sobre una instalación. La integración HTTP validó el flujo completo, pero el retorno al wizard DSS y su revisión/publicación no se completó visualmente en navegador; esa parte visual sigue pendiente.
+
+El PostGIS de QA estaba respaldado por `tmpfs`; los productos PVGIS y el código GIS se montaron solo en lectura. No hubo migraciones sobre la base habitual ni cambios en publicaciones o Issues habituales. Las builds y servicios activos permanecen locales; no se usó `down -v`, no se borró volumen ni se cambió `.env`, secretos o Decision Plugins. `DrawingToolbar.tsx` sigue siendo un cambio ajeno y queda fuera de los commits.
+
+### Propuesta de 04D — energía eólica, sin iniciar
+
+04D debe comenzar con una decisión semántica sobre la variable y unidad (por ejemplo, velocidad o densidad de potencia), altura de referencia, periodo, estadística zonal y nivel de inferencia permitido. Después debe elegirse y aprobarse fuente/licencia/resolución, diseñarse catálogo y procedencia, fijarse reglas de cobertura/representatividad y versionarse snapshot y contrato de elegibilidad DSS. Las primeras regresiones deben usar datos sintéticos; no estimar producción de turbina sin modelo y supuestos aprobados. No se descargan datos ni se implementan criterios eólicos en 04C.6.
+
+04C.6 queda preparado para revisión externa en `feat/gis-dss-integration`. El cierre definitivo del bloque solar sigue pendiente de completar o aceptar formalmente la limitación visual descrita; 04D no ha comenzado.
