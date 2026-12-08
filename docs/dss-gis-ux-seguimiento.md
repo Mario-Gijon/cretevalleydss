@@ -1517,3 +1517,7 @@ Las capturas de navegador y artefactos JSON se conservan en `/tmp/cvsolarqa61`, 
 ### Propuesta de 04D — energía eólica, sin iniciar
 
 04D debe comenzar con una decisión semántica sobre la variable y unidad (por ejemplo, velocidad o densidad de potencia), altura de referencia, periodo, estadística zonal y nivel de inferencia permitido. Después debe elegirse y aprobarse fuente/licencia/resolución, diseñarse catálogo y procedencia, fijarse reglas de cobertura/representatividad y versionarse snapshot y contrato de elegibilidad DSS. Las primeras regresiones deben usar datos sintéticos; no estimar producción de turbina sin modelo y supuestos aprobados. No se descargan datos ni se implementan criterios eólicos en 04C.6.
+
+## UX.06 — Simplificación del flujo de preparación GIS
+
+El asistente GIS mantiene tres pasos visibles y presenta la revisión exacta con terminología de usuario; las identidades, fingerprints, versiones, control de concurrencia e idempotencia permanecen intactos. `append` y `replace` se describen como operaciones sobre la selección GIS y preservan alternativas y criterios manuales. En DSS, la consulta publicada sigue siendo de solo lectura: primero muestra el resumen y las estadísticas zonales quedan disponibles en el detalle, con la procedencia separada. La acción «Ver en GIS» continúa siendo única. Las capas coloreadas de elevación, pendiente y orientación en el globo global siguen pendientes como ampliación independiente.
