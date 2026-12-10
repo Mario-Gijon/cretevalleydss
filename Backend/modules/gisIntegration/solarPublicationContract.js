@@ -20,7 +20,9 @@ const GIS_PUBLICATION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 const SOLAR_GEOMETRY_FORMAT = "sha256-solar-canonical-geojson-binary64-v1";
 const EWKB_GEOMETRY_FORMAT = "sha256-postgis-ewkb-v1";
 const CONTENT_FINGERPRINT_FORMAT = "solar-persistence-content-v1";
-const PREPARATION_FORMAT = "issue-preparation-sha256-v1";
+const LEGACY_PREPARATION_FORMAT = "issue-preparation-sha256-v1";
+const PREPARATION_FORMAT = "issue-preparation-sha256-v2";
+const OBJECTIVE_POLICY_VERSION = "objective-evaluation-policy-1.0.0";
 const ALGORITHM_VERSIONS = new Set(["1.0.1", "1.0.2"]);
 const RESULT_SCHEMA_VERSIONS = new Set(["1.0"]);
 const PERSISTENCE_SCHEMA_VERSIONS = new Set(["1.0"]);
@@ -299,13 +301,15 @@ function verifyCell(publication, alternative, cell, snapshotById, prepIdentity, 
 }
 
 export function validateSolarPublicationDocument(publication, ownerUserId) {
+  const isCurrentPublication = publication?.publication_schema_version === "objective-comparison-publication-1.3";
+  const expectedPreparationFormat = isCurrentPublication ? PREPARATION_FORMAT : LEGACY_PREPARATION_FORMAT;
   const identity = publication?.preparation_identity;
   const projectId = publication?.source?.project_id;
   const selectedCriteria = Array.isArray(identity?.selection?.criteria)
     ? identity.selection.criteria.map((item) => item?.id) : [];
   const solarIds = (selectedCriteria ?? []).filter((id) => Object.hasOwn(SOLAR_CRITERIA, id));
   if (!solarIds.length || !GIS_PUBLICATION_UUID_RE.test(String(publication?.id || ""))
-    || publication.publication_schema_version !== "objective-comparison-publication-1.2"
+    || !["objective-comparison-publication-1.2", "objective-comparison-publication-1.3"].includes(publication.publication_schema_version)
     || publication.source?.kind !== "issue_preparation"
     || !GIS_PUBLICATION_UUID_RE.test(String(projectId || ""))
     || !GIS_PUBLICATION_UUID_RE.test(String(publication.source?.comparison_id || ""))
@@ -314,12 +318,14 @@ export function validateSolarPublicationDocument(publication, ownerUserId) {
     || !SHA_RE.test(String(publication.content_fingerprint || ""))
     || publication.source?.comparison_fingerprint !== publication.comparison?.content_fingerprint
     || !SHA_RE.test(String(publication.source?.comparison_fingerprint || ""))
-    || !isRecord(identity) || identity.format_version !== PREPARATION_FORMAT
+    || !isRecord(identity) || identity.format_version !== expectedPreparationFormat
     || identity.algorithm !== "sha256-canonical-json-v1"
     || !SHA_RE.test(String(identity.fingerprint || ""))
     || String(identity.actor_user_id).toLowerCase() !== String(ownerUserId).toLowerCase()
     || identity.solar_policy_id !== "solar-objective-eligibility-1.0"
     || identity.catalog_versions?.solar !== "solar-objective-criteria-1.0.0"
+    || (isCurrentPublication && (identity.objective_policy_version !== OBJECTIVE_POLICY_VERSION
+      || identity.catalog_versions?.objective !== "objective-criteria-1.1.0"))
     || publication.comparison?.solar_catalog_version !== "solar-objective-criteria-1.0.0"
     || !Array.isArray(identity.selection?.alternatives) || !Array.isArray(identity.selection?.criteria)
     || new Set(selectedCriteria).size !== selectedCriteria.length
@@ -407,8 +413,10 @@ export function validateSolarPublicationSet({ publications, selection, ownerUser
   let sharedPreparation = null;
   const summaries = [];
   for (const publication of publications) {
+    const isCurrentPublication = publication?.publication_schema_version === "objective-comparison-publication-1.3";
+    const expectedPreparationFormat = isCurrentPublication ? PREPARATION_FORMAT : LEGACY_PREPARATION_FORMAT;
     if (!GIS_PUBLICATION_UUID_RE.test(String(publication?.id || ""))
-      || publication.publication_schema_version !== "objective-comparison-publication-1.2"
+      || !["objective-comparison-publication-1.2", "objective-comparison-publication-1.3"].includes(publication.publication_schema_version)
       || publication.source?.kind !== "issue_preparation"
       || publication.source?.comparison_id !== selection.draftId
       || publication.source?.comparison_version !== selection.draftVersion
@@ -420,11 +428,13 @@ export function validateSolarPublicationSet({ publications, selection, ownerUser
     }
     validateSolarPublicationDocument(publication, ownerUserId);
     const identity = publication.preparation_identity;
-    if (!isRecord(identity) || identity.format_version !== PREPARATION_FORMAT
+    if (!isRecord(identity) || identity.format_version !== expectedPreparationFormat
       || identity.algorithm !== "sha256-canonical-json-v1"
       || identity.fingerprint !== preparationFingerprint || !SHA_RE.test(String(identity.fingerprint || ""))
       || String(identity.actor_user_id).toLowerCase() !== String(ownerUserId).toLowerCase()
       || identity.solar_policy_id !== "solar-objective-eligibility-1.0"
+      || (isCurrentPublication && (identity.objective_policy_version !== OBJECTIVE_POLICY_VERSION
+        || identity.catalog_versions?.objective !== "objective-criteria-1.1.0"))
       || !Array.isArray(identity.selection?.alternatives)
       || !Array.isArray(identity.selection?.criteria)
       || !structurallyEqual(identity.selection.alternatives.map((item) => `${item.project_id}:${item.geometry_id}`), [...expected.keys()])

@@ -270,7 +270,7 @@ const ActiveIssueCard = ({ issue, onOpenIssue }) => {
   const accent = alpha(resolveActiveIssuesToneColor(tone).dot, 0.9);
 
   return (
-    <Grid item xs={12} md={6} xl={4} key={issue.id}>
+    <Grid size={{ xs: 12, md: 6, xl: 4 }} key={issue.id}>
       <IssuesGridCard elevation={0} sx={{ height: { xs: "auto", md: ISSUES_GRID_CARD_HEIGHT } }}>
         <Box
           onClick={() => onOpenIssue?.(issue)}

@@ -3,6 +3,33 @@ import { fetchGisPublication, GIS_PUBLICATION_UUID_RE } from "./gisPublicationCl
 import { SOLAR_CRITERIA, validateSolarPublicationDocument } from "./solarPublicationContract.js";
 
 const MAX_COMBINED_PUBLICATION_BYTES = 8 * 1024 * 1024;
+const SHA_RE = /^[a-f0-9]{64}$/;
+const OBJECTIVE_PUBLICATION_SCHEMA = "objective-comparison-publication-1.3";
+const OBJECTIVE_CATALOG_VERSION = "objective-criteria-1.1.0";
+const OBJECTIVE_POLICY_VERSION = "objective-evaluation-policy-1.0.0";
+const OBJECTIVE_POLICIES = Object.freeze({
+  "geometry-area-ha": ["geometry-area-geometry-only-v1", false, false, 0, false],
+  "geometry-perimeter-m": ["geometry-perimeter-geometry-only-v1", false, false, 0, false],
+  "elevation-minimum-m": ["elevation-observed-extrema-v1", true, true, 2, false],
+  "elevation-maximum-m": ["elevation-observed-extrema-v1", true, true, 2, false],
+  "elevation-mean-m": ["elevation-mean-native-resolution-v1", true, true, 1, false],
+  "elevation-standard-deviation-m": ["elevation-variability-v1", true, true, 2, false],
+  "elevation-maximum-relief-m": ["elevation-relief-v1", true, true, 2, false],
+  "slope-minimum-percent": ["slope-observed-extrema-v1", true, true, 2, false],
+  "slope-maximum-percent": ["slope-observed-extrema-v1", true, true, 2, false],
+  "slope-mean-percent": ["slope-mean-native-resolution-v1", true, true, 1, false],
+  "slope-standard-deviation-percent": ["slope-variability-v1", true, true, 2, false],
+  "slope-up-to-5-percent": ["slope-distribution-v1", true, true, 2, false],
+  "slope-up-to-15-percent": ["slope-distribution-v1", true, true, 2, false],
+  "slope-up-to-30-percent": ["slope-distribution-v1", true, true, 2, false],
+  "slope-over-60-percent": ["slope-distribution-v1", true, true, 2, false],
+  "aspect-north-percent": ["aspect-directional-distribution-v1", true, true, 2, true],
+  "aspect-east-percent": ["aspect-directional-distribution-v1", true, true, 2, true],
+  "aspect-south-percent": ["aspect-directional-distribution-v1", true, true, 2, true],
+  "aspect-west-percent": ["aspect-directional-distribution-v1", true, true, 2, true],
+  "aspect-southern-quadrants-percent": ["aspect-directional-distribution-v1", true, true, 2, true],
+  "aspect-flat-percent": ["aspect-flat-proportion-v1", true, true, 2, false],
+});
 
 const flattenCriterionLeaves = (nodes, result = []) => {
   for (const node of nodes || []) {
@@ -19,6 +46,69 @@ const getCriterionCell = (alternative, criterionId) =>
 const throwIntegrationError = (statusCode, code, message) => {
   throw new AppError(message, { statusCode, code, field: "gisSource" });
 };
+
+const isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function validateObjectivePolicyPublication(publication, ownerUserId) {
+  if (publication?.publication_schema_version !== OBJECTIVE_PUBLICATION_SCHEMA) return;
+  const identity = publication.preparation_identity;
+  if (publication.source?.kind === "issue_preparation" && (!identity
+    || identity.format_version !== "issue-preparation-sha256-v2"
+    || identity.algorithm !== "sha256-canonical-json-v1"
+    || identity.objective_policy_version !== OBJECTIVE_POLICY_VERSION
+    || identity.catalog_versions?.objective !== OBJECTIVE_CATALOG_VERSION
+    || String(identity.actor_user_id).toLowerCase() !== String(ownerUserId).toLowerCase()
+    || !SHA_RE.test(String(identity.fingerprint || "")))) {
+    throw Object.assign(new Error("GIS publication policy identity is invalid."), { code: "PUBLICATION_INVALID" });
+  }
+  if (publication.comparison?.catalog_version !== OBJECTIVE_CATALOG_VERSION
+    || !Array.isArray(publication.criteria) || !Array.isArray(publication.comparison?.alternatives)) {
+    throw Object.assign(new Error("GIS publication objective policy is missing."), { code: "PUBLICATION_INVALID" });
+  }
+  for (const criterion of publication.criteria) {
+    const policy = criterion?.eligibility_policy;
+    if (!policy && Object.hasOwn(SOLAR_CRITERIA, criterion?.id)) continue; // Solar uses its separate immutable snapshot contract.
+    const expected = OBJECTIVE_POLICIES[criterion.id];
+    if (!expected || typeof criterion.unit !== "string"
+      || policy.policy_id !== expected[0] || policy.policy_version !== OBJECTIVE_POLICY_VERSION
+      || policy.requires_analysis !== expected[1] || policy.requires_complete_valid_footprint !== expected[2]
+      || policy.minimum_valid_samples !== expected[3] || policy.requires_directional_samples !== expected[4]
+      || criterion.definition_version !== "1.0.0") {
+      throw Object.assign(new Error("GIS objective policy definition is invalid."), { code: "PUBLICATION_INVALID" });
+    }
+    for (const alternative of publication.comparison.alternatives) {
+      const cell = getCriterionCell(alternative, criterion.id);
+      const referenceValue = cell?.reference_value;
+      if (!cell || cell.eligibility_policy_id !== policy.policy_id
+        || cell.eligibility_policy_version !== OBJECTIVE_POLICY_VERSION
+        || cell.unit !== criterion.unit || cell.value !== referenceValue
+        || !(referenceValue === null || isFiniteNumber(referenceValue))
+        || typeof cell.evaluation_eligible !== "boolean"
+        || !(cell.evaluation_value === null || isFiniteNumber(cell.evaluation_value))
+        || typeof cell.evaluation_reason !== "string" && cell.evaluation_reason !== null
+        || !["available", "partial_data", "pending", "insufficient_data", "incompatible", "not_applicable"].includes(cell.status)
+        || typeof cell.data_status !== "string"
+        || !["comparable", "incompatible", "not_assessed"].includes(cell.comparability?.state)
+        || (cell.evaluation_eligible && (cell.status !== "available" || cell.data_status !== "available"
+          || cell.comparability.state !== "comparable" || !isFiniteNumber(cell.evaluation_value)
+          || cell.evaluation_value !== referenceValue))
+        || (!cell.evaluation_eligible && cell.evaluation_value !== null)) {
+        throw Object.assign(new Error("GIS objective cell is inconsistent with its published policy."), { code: "PUBLICATION_INVALID" });
+      }
+      if (cell.evaluation_eligible) {
+        const samples = cell.representativeness?.sample_count;
+        const quality = cell.quality;
+        if (policy.requires_analysis && (!isRecord(quality) || quality.coverage_state !== "complete"
+          || !Number.isSafeInteger(samples) || samples < policy.minimum_valid_samples
+          || (policy.requires_directional_samples && (!Number.isSafeInteger(quality.direction_pixel_count)
+            || quality.direction_pixel_count < 1)))) {
+          throw Object.assign(new Error("GIS objective eligibility lacks sufficient coverage or samples."), { code: "PUBLICATION_INVALID" });
+        }
+      }
+    }
+  }
+}
 
 const SOLAR_REFERENCE_FIELDS = [
   "criterionId", "geometryId", "publicationId", "preparationFingerprint", "snapshotId", "projectId",
@@ -72,15 +162,17 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
         throw Object.assign(new Error("Combined GIS publication data exceeds the supported request size."), { code: "PUBLICATIONS_TOO_LARGE" });
       }
       const schema = publication.publication_schema_version;
-      if (schema && !["objective-comparison-publication-1.1", "objective-comparison-publication-1.2"].includes(schema)) {
+      if (schema && !["objective-comparison-publication-1.1", "objective-comparison-publication-1.2", OBJECTIVE_PUBLICATION_SCHEMA].includes(schema)) {
         throw Object.assign(new Error("Unsupported GIS publication version."), { code: "PUBLICATION_INVALID" });
       }
       if (publication.source?.kind === "issue_preparation" && !schema) {
         throw Object.assign(new Error("GIS Issue publication version is missing."), { code: "PUBLICATION_INVALID" });
       }
-      if (schema === "objective-comparison-publication-1.2") {
+      const hasSolarCriteria = publication.criteria?.some((item) => Object.hasOwn(SOLAR_CRITERIA, item?.id));
+      if (schema === "objective-comparison-publication-1.2" || (schema === OBJECTIVE_PUBLICATION_SCHEMA && hasSolarCriteria)) {
         solarDocuments.set(id, validateSolarPublicationDocument(publication, ownerUserId));
       }
+      validateObjectivePolicyPublication(publication, ownerUserId);
       publications.set(id, publication);
     }
   } catch (error) {
@@ -252,7 +344,9 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
     const compatible = new Set(scope.map((id) => {
       const candidate = publications.get(id)?.criteria.find((item) => item?.id === sourceCriterion.id);
       if (!candidate || candidate.unit !== sourceCriterion.unit || candidate.definition_version !== sourceCriterion.definition_version
-        || candidate.method !== sourceCriterion.method) {
+        || candidate.method !== sourceCriterion.method
+        || candidate.eligibility_policy?.policy_id !== sourceCriterion.eligibility_policy?.policy_id
+        || candidate.eligibility_policy?.policy_version !== sourceCriterion.eligibility_policy?.policy_version) {
         throwIntegrationError(422, "GIS_CRITERION_SCOPE_MISMATCH", "GIS criterion definitions disagree across the selected publications.");
       }
       return id;
@@ -288,8 +382,12 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
           fallbackPublication = candidatePublication;
           fallbackAlternative = candidateAlternative;
         }
+        const hasPolicyContract = candidatePublication.publication_schema_version === OBJECTIVE_PUBLICATION_SCHEMA;
         const available = candidateCell?.status === "available"
-          && typeof candidateCell.value === "number" && Number.isFinite(candidateCell.value);
+          && (hasPolicyContract
+            ? candidateCell.evaluation_eligible === true && isFiniteNumber(candidateCell.evaluation_value)
+              && candidateCell.evaluation_value === candidateCell.reference_value
+            : isFiniteNumber(candidateCell?.value));
         if (available) {
           selectedCell = candidateCell;
           selectedPublication = candidatePublication;
@@ -300,12 +398,28 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
       const cell = selectedCell ?? fallbackCell;
       const alternativePublication = selectedPublication ?? fallbackPublication;
       const sourceAlternative = selectedAlternative ?? fallbackAlternative;
-      const isAvailable = cell?.status === "available" && typeof cell.value === "number" && Number.isFinite(cell.value);
+      const hasPolicyContract = alternativePublication?.publication_schema_version === OBJECTIVE_PUBLICATION_SCHEMA;
+      const referenceValue = cell?.reference_value ?? cell?.value;
+      const isAvailable = cell?.status === "available" && (hasPolicyContract
+        ? cell.evaluation_eligible === true && isFiniteNumber(cell.evaluation_value)
+          && cell.evaluation_value === referenceValue
+        : isFiniteNumber(cell?.value));
       const retainNumericReference = ["available", "partial_data"].includes(cell?.status)
-        && typeof cell.value === "number" && Number.isFinite(cell.value);
+        && isFiniteNumber(referenceValue);
       return {
         draftId: alternative.draftId || null,
-        value: retainNumericReference ? cell.value : null,
+        value: retainNumericReference ? referenceValue : null,
+        referenceValue: retainNumericReference ? referenceValue : null,
+        ...(hasPolicyContract ? {
+          evaluationValue: cell?.evaluation_eligible === true ? cell.evaluation_value : null,
+          evaluationEligible: cell?.evaluation_eligible === true,
+          evaluationReason: cell?.evaluation_reason ?? null,
+          eligibilityPolicyId: cell?.eligibility_policy_id ?? null,
+          eligibilityPolicyVersion: cell?.eligibility_policy_version ?? null,
+          dataStatus: cell?.data_status ?? null,
+          representativeness: cell?.representativeness ?? null,
+          comparability: cell?.comparability ?? null,
+        } : {}),
         status: isAvailable ? "available" : (cell?.status || "missing_source"),
         unit: String(cell?.unit || sourceCriterion.unit || ""),
         geometryId: sourceAlternative?.geometry_id || null,
@@ -327,6 +441,17 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
           quality: cell.provenance.quality,
           warnings: cell.provenance.warnings,
           comparability: cell.provenance.comparability,
+          referenceValue: retainNumericReference ? referenceValue : null,
+          ...(hasPolicyContract ? {
+            evaluationValue: cell?.evaluation_eligible === true ? cell.evaluation_value : null,
+            evaluationEligible: cell?.evaluation_eligible === true,
+            evaluationReason: cell?.evaluation_reason ?? null,
+            eligibilityPolicyId: cell?.eligibility_policy_id ?? null,
+            eligibilityPolicyVersion: cell?.eligibility_policy_version ?? null,
+            dataStatus: cell?.data_status ?? null,
+            representativeness: cell?.representativeness ?? null,
+            comparability: cell?.comparability ?? null,
+          } : {}),
         } }),
       };
     });

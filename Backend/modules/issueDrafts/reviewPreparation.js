@@ -21,9 +21,10 @@ function exactSelection(draft, preview) {
 }
 
 function validateExactPreview(draft, preview) {
-  if (preview?.schema_version !== "issue-preparation-preview-1.0.0"
-    || preview.preparation_format_version !== "issue-preparation-sha256-v1"
+  if (preview?.schema_version !== "issue-preparation-preview-1.1.0"
+    || preview.preparation_format_version !== "issue-preparation-sha256-v2"
     || !FINGERPRINT_RE.test(String(preview.preparation_fingerprint || ""))
+    || typeof preview.objective_policy_version !== "string"
     || !Array.isArray(preview.alternatives) || !Array.isArray(preview.criteria)
     || !exactSelection(draft, preview)) {
     throw new AppError("GIS returned a preview that does not match the saved draft selection.", {
@@ -31,6 +32,25 @@ function validateExactPreview(draft, preview) {
     });
   }
   const solarIds = (draft.gis.criteria ?? []).filter((id) => SOLAR_CRITERIA.has(id));
+  const objectiveIds = (draft.gis.criteria ?? []).filter((id) => !SOLAR_CRITERIA.has(id));
+  const objectiveCells = preview.alternatives.flatMap((alternative) => (alternative.cells ?? [])
+    .filter((cell) => objectiveIds.includes(cell.criterion_id)));
+  if (objectiveCells.length !== objectiveIds.length * draft.gis.alternatives.length
+    || objectiveCells.some((cell) => typeof cell.evaluation_eligible !== "boolean"
+      || !(cell.reference_value === null || (typeof cell.reference_value === "number" && Number.isFinite(cell.reference_value)))
+      || !(cell.evaluation_value === null || (typeof cell.evaluation_value === "number" && Number.isFinite(cell.evaluation_value)))
+      || (cell.evaluation_eligible ? cell.evaluation_value !== cell.reference_value : cell.evaluation_value !== null))) {
+    throw new AppError("GIS returned inconsistent objective eligibility for the reviewed selection.", {
+      statusCode: 502, code: "GIS_PREVIEW_INVALID",
+    });
+  }
+  const objectiveEligibility = preview.objective_publication_eligibility;
+  if (!objectiveEligibility || typeof objectiveEligibility.eligible !== "boolean"
+    || (objectiveIds.length > 0 && objectiveEligibility.eligible !== objectiveCells.every((cell) => cell.evaluation_eligible === true))) {
+    throw new AppError("GIS returned inconsistent objective publication eligibility.", {
+      statusCode: 502, code: "GIS_PREVIEW_INVALID",
+    });
+  }
   if (solarIds.length) {
     const eligibility = preview.solar_publication_eligibility;
     const compatibility = preview.compatibility;
@@ -83,6 +103,7 @@ export async function reviewIssueDraftPreparation({ id, owner, version, sessionI
     alternatives: draft.gis.alternatives.map(({ projectId, geometryId, version: geometryVersion }) => ({ projectId, geometryId, version: geometryVersion })),
     criteria: [...(draft.gis.criteria ?? [])],
     solarEligibility: preview.solar_publication_eligibility,
+    objectiveEligibility: preview.objective_publication_eligibility,
     reviewedAt: new Date(),
     sessionBindingHash: createHash("sha256").update(String(sessionId || "")).digest("hex"),
   };
@@ -105,7 +126,7 @@ export async function reviewIssueDraftPreparation({ id, owner, version, sessionI
 
 export function isCurrentPreparationReview(draft, sessionId) {
   const review = draft?.gis?.reviewedPreparation;
-  if (!review || review.state !== "reviewed" || review.draftVersion !== draft.version || review.formatVersion !== "issue-preparation-sha256-v1"
+  if (!review || review.state !== "reviewed" || review.draftVersion !== draft.version || review.formatVersion !== "issue-preparation-sha256-v2"
     || !FINGERPRINT_RE.test(String(review.fingerprint || ""))) return false;
   if (JSON.stringify(review.criteria) !== JSON.stringify(draft.gis.criteria ?? [])) return false;
   const alternatives = (draft.gis.alternatives ?? []).map(({ projectId, geometryId, version }) => ({ projectId, geometryId, version }));

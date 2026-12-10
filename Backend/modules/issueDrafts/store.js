@@ -18,7 +18,7 @@ export function publicDraft(draft, sessionId) {
   const review = safeGis.reviewedPreparation;
   delete safeGis.reviewedPreparation;
   const preparationReviewed = state === "active" && review?.state === "reviewed" && review?.draftVersion === version
-    && review?.formatVersion === "issue-preparation-sha256-v1"
+    && review?.formatVersion === "issue-preparation-sha256-v2"
     && /^[a-f0-9]{64}$/.test(String(review?.fingerprint || ""))
     && review?.sessionBindingHash === createHash("sha256").update(String(sessionId || "")).digest("hex")
     && JSON.stringify(review?.alternatives) === JSON.stringify((gis?.alternatives ?? []).map(({ projectId, geometryId, version: geometryVersion }) => ({ projectId, geometryId, version: geometryVersion })))

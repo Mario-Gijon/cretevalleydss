@@ -152,6 +152,7 @@ services:
     ports:
       - "127.0.0.1:15172:7200"
     volumes:
+      - ../CreteValleyGIS/Backend/app:/app/app:ro
       - ../CreteValleyGIS/QGIS/scripts:/io/scripts:ro
       - qgis_world_data:/io/data:ro
       - fix04a_artifacts:/e2e-data

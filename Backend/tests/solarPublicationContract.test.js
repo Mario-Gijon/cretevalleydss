@@ -223,7 +223,20 @@ describe("frozen solar publication contract", () => {
   it("rejects absent snapshots, incompatible products, and unknown publication versions", () => {
     expect(() => validateSolarPublicationDocument(makeDocument({ solar_analyses: [] }), ownerUserId)).toThrow();
     expect(() => validateSolarPublicationDocument(makeDocument({ "solar_analyses.0.product_id": "other-product" }), ownerUserId)).toThrow();
-    expect(() => validateSolarPublicationDocument(makeDocument({ publication_schema_version: "objective-comparison-publication-1.3" }), ownerUserId)).toThrow();
+    expect(() => validateSolarPublicationDocument(makeDocument({ publication_schema_version: "objective-comparison-publication-1.4" }), ownerUserId)).toThrow();
+  });
+
+  it("accepts the current objective publication and preparation identity while retaining the historical solar contract", () => {
+    const publication = makeDocument({
+      publication_schema_version: "objective-comparison-publication-1.3",
+      "source.comparison_schema_version": "objective-comparison-1.2",
+      "comparison.schema_version": "objective-comparison-1.2",
+      "comparison.catalog_version": "objective-criteria-1.1.0",
+      "preparation_identity.format_version": "issue-preparation-sha256-v2",
+      "preparation_identity.objective_policy_version": "objective-evaluation-policy-1.0.0",
+      "preparation_identity.catalog_versions.objective": "objective-criteria-1.1.0",
+    });
+    expect(validateSolarPublicationDocument(publication, ownerUserId).cellSources).toHaveLength(1);
   });
 
   it("rejects a publication set that omits a requested project", () => {

@@ -14,26 +14,38 @@ export const resolveGisObjectiveCellCompatibility = ({
   const hasNumericContinuousDomain = domain?.typeKey === "numericContinuous";
   const values = (Array.isArray(source?.values) ? source.values : []).map((item) => {
     let reason = null;
+    const hasPolicyContract = typeof item?.eligibilityPolicyId === "string"
+      || typeof item?.evaluationEligible === "boolean";
+    const authorizedValue = hasPolicyContract ? item?.evaluationValue : item?.value;
 
     if (!supportsAutomation) {
       reason = "unsupported_model_or_structure";
     } else if (!hasNumericContinuousDomain) {
       reason = "numeric_continuous_domain_required";
+    } else if (hasPolicyContract && item?.evaluationEligible !== true) {
+      reason = item?.evaluationReason || "policy_ineligible";
     } else if (item?.status === "partial_data") {
       reason = "partial_data";
-    } else if (item?.status !== "available" || typeof item?.value !== "number" || !Number.isFinite(item.value)) {
+    } else if (item?.status !== "available" || typeof authorizedValue !== "number" || !Number.isFinite(authorizedValue)) {
       reason = "missing_values";
     } else if (source.unit && item.unit && source.unit !== item.unit) {
       reason = "incompatible_units";
     } else {
       try {
-        validateExpressionDomainEvaluationOrThrow({ value: item.value, expressionDomain: domain.toObject?.() || domain });
+        validateExpressionDomainEvaluationOrThrow({ value: authorizedValue, expressionDomain: domain.toObject?.() || domain });
       } catch {
         reason = "value_outside_domain";
       }
     }
 
-    return { ...item, autoEvaluation: reason === null, reason };
+    return {
+      ...item,
+      referenceValue: item?.referenceValue ?? item?.value ?? null,
+      evaluationValue: item?.evaluationValue ?? null,
+      evaluationEligible: hasPolicyContract ? item?.evaluationEligible === true : item?.status === "available",
+      autoEvaluation: reason === null,
+      reason,
+    };
   });
   const autoEvaluation = values.length > 0 && values.every((item) => item.autoEvaluation);
   const reason = autoEvaluation

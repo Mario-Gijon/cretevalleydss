@@ -415,7 +415,7 @@ const ActiveIssueOverview = ({
         </Stack>
 
         <Grid container spacing={2} alignItems="stretch">
-          <Grid item xs={12} md={5}>
+          <Grid size={{ xs: 12, md: 5 }}>
             <Stack
               sx={{
                 borderRadius: 3,
@@ -438,7 +438,7 @@ const ActiveIssueOverview = ({
             </Stack>
           </Grid>
 
-          <Grid item xs={12} md={7}>
+          <Grid size={{ xs: 12, md: 7 }}>
             <Box
               sx={{
                 borderRadius: 3,

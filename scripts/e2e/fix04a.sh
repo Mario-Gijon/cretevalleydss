@@ -125,6 +125,9 @@ run_tests() {
   local gis_container="$(compose ps -q gis-backend-e2e)"
   docker cp "$GIS_DIR/Backend/tests/test_terrain_processing.py" "$gis_container:/tmp/fix04a-test_terrain_processing.py"
   docker cp "$GIS_DIR/Backend/tests/test_zonal_statistics.py" "$gis_container:/tmp/fix04a-test_zonal_statistics.py"
+  docker cp "$GIS_DIR/Backend/tests/test_objective_criteria.py" "$gis_container:/tmp/fix04a-test_objective_criteria.py"
+  docker cp "$GIS_DIR/Backend/tests/test_issue_preparation.py" "$gis_container:/tmp/fix04a-test_issue_preparation.py"
+  docker cp "$GIS_DIR/Backend/tests/fixtures" "$gis_container:/tmp/fixtures"
   docker exec -e PYTHONPATH=/app:/io/scripts -e TERRAIN_TEST_SCRIPTS=/io/scripts \
     "$gis_container" /opt/backend-venv/bin/python /tmp/fix04a-test_terrain_processing.py \
     TerrainProcessingTests.test_flat_surface_keeps_orientation_undefined_and_cache_is_versioned
@@ -132,11 +135,11 @@ run_tests() {
     "$gis_container" /opt/backend-venv/bin/python /tmp/fix04a-test_terrain_processing.py \
     TerrainProcessingTests.test_source_mosaic_rejects_gaps_and_mixed_nodata_semantics
   docker exec -e PYTHONPATH=/app:/io/scripts -e TERRAIN_TEST_SCRIPTS=/io/scripts \
-    "$gis_container" /opt/backend-venv/bin/python /tmp/fix04a-test_zonal_statistics.py \
-    ZonalStatisticsTests.test_one_pixel_sample_is_partial_without_a_percentage_cutoff
+    "$gis_container" /opt/backend-venv/bin/python /tmp/fix04a-test_zonal_statistics.py ZonalStatisticsTests
   docker exec -e PYTHONPATH=/app:/io/scripts -e TERRAIN_TEST_SCRIPTS=/io/scripts \
-    "$gis_container" /opt/backend-venv/bin/python /tmp/fix04a-test_zonal_statistics.py \
-    ZonalStatisticsTests.test_polygon_hole_and_multipolygon_use_center_inclusion
+    "$gis_container" /opt/backend-venv/bin/python /tmp/fix04a-test_objective_criteria.py ObjectiveCriteriaTests
+  docker exec -e PYTHONPATH=/app:/io/scripts -e TERRAIN_TEST_SCRIPTS=/io/scripts \
+    "$gis_container" /opt/backend-venv/bin/python /tmp/fix04a-test_issue_preparation.py
   mkdir -p "$RUNTIME_DIR/evidence"
   local container="$(compose ps -q backend-e2e)"
   for file in fix04a-topsis-evidence.json fix04a-aras-evidence.json fix04a-eligibility-matrix.json; do

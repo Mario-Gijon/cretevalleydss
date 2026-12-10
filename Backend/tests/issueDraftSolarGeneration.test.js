@@ -37,7 +37,7 @@ function makeDraft(reviewedPreparation = null) {
 function validReview(overrides = {}) {
   return {
     state: "reviewed",
-    formatVersion: "issue-preparation-sha256-v1",
+    formatVersion: "issue-preparation-sha256-v2",
     fingerprint: preparationFingerprint,
     draftVersion: 3,
     alternatives: [{ ...alternative }],

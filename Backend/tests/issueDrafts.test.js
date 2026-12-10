@@ -90,11 +90,13 @@ describe("private Issue drafts", () => {
     const projectId = "a3000000-0000-0000-0000-000000000001";
     const geometryId = "a4000000-0000-0000-0000-000000000001";
     const preview = {
-      schema_version: "issue-preparation-preview-1.0.0",
-      preparation_format_version: "issue-preparation-sha256-v1",
+      schema_version: "issue-preparation-preview-1.1.0",
+      preparation_format_version: "issue-preparation-sha256-v2",
       preparation_fingerprint: "f".repeat(64),
+      objective_policy_version: "objective-evaluation-policy-1.0.0",
       criteria: [criterion],
       solar_publication_eligibility: { state: "eligible", eligible: true, reasons: [] },
+      objective_publication_eligibility: { state: "not_requested", eligible: true, reasons: [] },
       compatibility: { [criterion]: { state: "compatible", evaluation_eligible: true } },
       alternatives: [{
         projectId, geometryId, geometryRevision: 1,
@@ -137,7 +139,7 @@ describe("private Issue drafts", () => {
     expect(stored.version).toBe(selected.body.data.version);
     expect(stored.gis.reviewedPreparation).toMatchObject({
       state: "reviewed", draftVersion: selected.body.data.version,
-      formatVersion: "issue-preparation-sha256-v1", fingerprint: "f".repeat(64),
+      formatVersion: "issue-preparation-sha256-v2", fingerprint: "f".repeat(64),
     });
     const secondSession = await createAuthenticatedSession({
       userId: new mongoose.Types.ObjectId(alice), role: "user", authVersion: 0,

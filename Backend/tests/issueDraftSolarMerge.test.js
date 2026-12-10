@@ -33,7 +33,7 @@ function solarPublication(id, projectId, geometryIds, compatibilitySha = sha("2"
   }));
   return {
     id, projectId, projectName: projectId === projectA ? "Project A" : "Project B",
-    publicationSchemaVersion: "objective-comparison-publication-1.2",
+    publicationSchemaVersion: "objective-comparison-publication-1.3",
     criteria: [definition],
     alternatives,
     solarCompatibility: { [solarId]: { state: "compatible", evaluation_eligible: true, compatibility_sha256: compatibilitySha } },

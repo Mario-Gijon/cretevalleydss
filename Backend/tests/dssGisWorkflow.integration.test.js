@@ -211,8 +211,10 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     const geometries = [];
     const geometryProjectIndexes = [0, 1, 1];
     for (const [index, projectIndex] of geometryProjectIndexes.entries()) {
-      const sourceGeometry = polygon(24.6 + index * 0.03);
-      const operation = index === 2
+      const sourceGeometry = index === 2
+        ? { type: "Polygon", coordinates: [[[25.135179227346937, 35.335899159052205], [25.135279227346937, 35.335899159052205], [25.135279227346937, 35.335999159052205], [25.135179227346937, 35.335999159052205], [25.135179227346937, 35.335899159052205]]] }
+        : polygon(24.6 + index * 0.03);
+      const operation = index === 1
         ? await requireGis(owner, "/api/geometry/buffer", {
           method: "POST", data: { geometry: sourceGeometry, distance_m: 100 },
         }, 200)
@@ -229,7 +231,7 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       }
       geometries.push(await requireGis(owner, `/api/projects/${projects[projectIndex].body.id}/geometries`, {
         method: "POST", data: {
-          name: ["Parcel East", "Parcel West", "Parcel West 2"][index],
+          name: ["Parcel East", "Parcel West", "Area 6 single sample"][index],
           geometry: savedGeometry,
         },
       }, 201));
@@ -325,8 +327,13 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       version: save.body.data.version, operationId: randomUUID(), gis: traditionalSelection,
     }).expect(200);
     expect((await fromGis("get", `${drafts}/${draftId}`).expect(200)).body.data.gis).toEqual(traditionalSelection);
+    const traditionalReview = await fromGis("post", `${drafts}/${draftId}/preparation/review`)
+      .send({ version: selection.body.data.version }).expect(200);
+    expect(traditionalReview.body.data.preview.objective_publication_eligibility)
+      .toMatchObject({ state: "eligible", eligible: true });
     const traditionalGenerated = await fromGis("post", `${drafts}/${draftId}/generate`).send({
       version: selection.body.data.version, mode: "append",
+      preparationFingerprint: traditionalReview.body.data.preview.preparation_fingerprint,
     });
     expect(traditionalGenerated.status, JSON.stringify(traditionalGenerated.body)).toBe(200);
     expect(traditionalGenerated.body.data.gis.criteria).toEqual(traditionalSelection.criteria);
@@ -354,6 +361,14 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     expect(reviewedTerrain.filter(({ criterion_id }) => criterion_id === "slope-mean-percent")
       .map(({ value }) => value).sort((a, b) => a - b))
       .toEqual(terrainSnapshots.map(({ result }) => result.result.slope.statistics.mean).sort((a, b) => a - b));
+    const area6Cells = exactReview.body.data.preview.alternatives
+      .find(({ geometryId }) => geometryId === geometries[2].body.id).cells;
+    const area6Means = area6Cells.filter(({ criterion_id }) => ["elevation-mean-m", "slope-mean-percent"].includes(criterion_id));
+    expect(area6Means).toHaveLength(2);
+    expect(area6Means.every((cell) => cell.status === "available" && cell.evaluation_eligible
+      && cell.representativeness?.state === "single_sample"
+      && cell.representativeness?.sample_count === 1 && Number.isFinite(cell.evaluation_value)),
+    JSON.stringify(area6Means)).toBe(true);
     const reviewedSolar = exactReview.body.data.preview.alternatives.flatMap(({ cells }) => cells)
       .filter((cell) => cell.criterion_id === solarCriterion);
     expect(reviewedSolar).toHaveLength(3);
@@ -898,6 +913,14 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
         criterionId: "solar-irradiation-mean-pvgis6-era5-horizontal-2014-2024",
         productId: "pvgis6.annual_irradiation.era5.horizontal.2014-2024",
       },
+      {
+        criterionId: "solar-irradiation-mean-pvgis6-sarah3-optimal-2014-2024",
+        productId: "pvgis6.annual_irradiation.sarah3.optimal_surface_tilt.2014-2024",
+      },
+      {
+        criterionId: "solar-irradiation-mean-pvgis6-era5-optimal-2014-2024",
+        productId: "pvgis6.annual_irradiation.era5.optimal_surface_tilt.2014-2024",
+      },
     ];
     const solarSnapshots = [];
     for (const surface of [surfaces[0], surfaces[2], singleSolarCellSurface, maskEdgeSurface]) {
@@ -921,8 +944,12 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     const smallSolar = solarSnapshots.find((item) => item.surface.key === "singleSolarCell" && item.productId.includes("sarah3"));
     const area5Sarah3 = solarSnapshots.find((item) => item.surface.key === "area5" && item.productId.includes("sarah3"));
     const area5Era5 = solarSnapshots.find((item) => item.surface.key === "area5" && item.productId.includes("era5"));
+    const area5Sarah3Optimal = solarSnapshots.find((item) => item.surface.key === "area5" && item.productId.includes("sarah3.optimal"));
+    const area5Era5Optimal = solarSnapshots.find((item) => item.surface.key === "area5" && item.productId.includes("era5.optimal"));
     const edgeSarah3 = solarSnapshots.find((item) => item.surface.key === "sarah3MaskEdgeCoastal" && item.productId.includes("sarah3"));
     const edgeEra5 = solarSnapshots.find((item) => item.surface.key === "sarah3MaskEdgeCoastal" && item.productId.includes("era5"));
+    const edgeSarah3Optimal = solarSnapshots.find((item) => item.surface.key === "sarah3MaskEdgeCoastal" && item.productId.includes("sarah3.optimal"));
+    const edgeEra5Optimal = solarSnapshots.find((item) => item.surface.key === "sarah3MaskEdgeCoastal" && item.productId.includes("era5.optimal"));
     const area5TopographyOnly = await requireGis(owner, "/api/issue-preparation/preview", {
       method: "POST", data: { alternatives: [reference(surfaces[0])], criteria: allCriteria },
     }, 200);
@@ -947,6 +974,18 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     const area6AllCriteriaPreview = await requireGis(owner, "/api/issue-preparation/preview", {
       method: "POST", data: { alternatives: [reference(surfaces[2])], criteria: allCriteria },
     }, 200);
+    const area6Cells = area6AllCriteriaPreview.body.alternatives[0].cells;
+    expect(area6Cells.find(({ criterion_id }) => criterion_id === "geometry-area-ha"))
+      .toMatchObject({ status: "available", evaluation_eligible: true });
+    expect(area6Cells.find(({ criterion_id }) => criterion_id === "geometry-perimeter-m"))
+      .toMatchObject({ status: "available", evaluation_eligible: true });
+    expect(area6Cells.filter(({ criterion_id }) => ["elevation-mean-m", "slope-mean-percent"].includes(criterion_id))
+      .every((cell) => cell.status === "available" && cell.evaluation_eligible
+        && cell.representativeness?.state === "single_sample" && cell.representativeness?.sample_count === 1),
+    JSON.stringify(area6Cells)).toBe(true);
+    expect(area6Cells.filter(({ criterion_id }) => !["geometry-area-ha", "geometry-perimeter-m", "elevation-mean-m", "slope-mean-percent"].includes(criterion_id))
+      .every((cell) => cell.evaluation_eligible === false && cell.evaluation_value === null),
+    JSON.stringify(area6Cells)).toBe(true);
     const crossUtmZonePreview = await requireGis(owner, "/api/issue-preparation/preview", {
       method: "POST",
       data: {
@@ -965,6 +1004,10 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     expect(area5Era5OnlyPreview.body.solar_publication_eligibility).toMatchObject({ state: "eligible", eligible: true });
     expect(area5Era5OnlyPreview.body.alternatives[0].cells.find(({ criterion_id }) =>
       criterion_id === area5Era5.criterionId)).toMatchObject({ status: "available", evaluation_eligible: true });
+    const area5Era5OptimalOnlyPreview = await requireGis(owner, "/api/issue-preparation/preview", {
+      method: "POST", data: { alternatives: [reference(surfaces[0])], criteria: [area5Era5Optimal.criterionId] },
+    }, 200);
+    expect(area5Era5OptimalOnlyPreview.body.solar_publication_eligibility).toMatchObject({ state: "eligible", eligible: true });
 
     const area5SelectedSolarPreview = await requireGis(owner, "/api/issue-preparation/preview", {
       method: "POST",
@@ -975,6 +1018,12 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     }, 200);
     const area5SolarCells = area5SelectedSolarPreview.body.alternatives[0].cells.filter(({ criterion_id }) =>
       [area5Sarah3.criterionId, area5Era5.criterionId].includes(criterion_id));
+    const area5SelectedOptimalPreview = await requireGis(owner, "/api/issue-preparation/preview", {
+      method: "POST", data: {
+        alternatives: [reference(surfaces[0])], criteria: [area5Sarah3Optimal.criterionId, area5Era5Optimal.criterionId],
+      },
+    }, 200);
+    const area5OptimalCells = area5SelectedOptimalPreview.body.alternatives[0].cells;
 
     const solarPreview = await requireGis(owner, "/api/issue-preparation/preview", {
       method: "POST",
@@ -985,13 +1034,31 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     }, 200);
     const solarCells = solarPreview.body.alternatives[0].cells.filter(({ criterion_id }) =>
       [edgeSarah3.criterionId, edgeEra5.criterionId].includes(criterion_id));
+    const solarOptimalPreview = await requireGis(owner, "/api/issue-preparation/preview", {
+      method: "POST", data: {
+        alternatives: [reference(edgeSarah3Optimal.surface)], criteria: [edgeSarah3Optimal.criterionId, edgeEra5Optimal.criterionId],
+      },
+    }, 200);
+    const solarOptimalCells = solarOptimalPreview.body.alternatives[0].cells;
     expect(smallSolar.saved.body.result.representativeness.state).toBe("single_cell");
+    const completeSingleCellSolar = solarSnapshots.filter((item) => item.surface.key === "singleSolarCell");
+    expect(completeSingleCellSolar).toHaveLength(4);
+    expect(completeSingleCellSolar.every((item) => item.saved.body.result.status === "available"
+      && item.saved.body.result.representativeness.state === "single_cell"), JSON.stringify(completeSingleCellSolar.map(({ productId, saved }) => ({
+        productId, status: saved.body.result.status, representativeness: saved.body.result.representativeness,
+      })))).toBe(true);
     expect(matrixRows.find(({ fixture }) => fixture === "area6SingleCell").terrain[0].count).toBe(1);
     expect(area5SolarCells.find(({ criterion_id }) => criterion_id === area5Sarah3.criterionId)?.status).toBe("partial_data");
     expect(area5SolarCells.find(({ criterion_id }) => criterion_id === area5Era5.criterionId)?.status).toBe("available");
     expect(area5SelectedSolarPreview.body.solar_publication_eligibility).toMatchObject({ state: "blocked", eligible: false });
+    expect(area5OptimalCells.find(({ criterion_id }) => criterion_id === area5Sarah3Optimal.criterionId)?.status).toBe("partial_data");
+    expect(area5OptimalCells.find(({ criterion_id }) => criterion_id === area5Era5Optimal.criterionId)?.status).toBe("available");
+    expect(area5SelectedOptimalPreview.body.solar_publication_eligibility).toMatchObject({ state: "blocked", eligible: false });
     expect(solarCells.find(({ criterion_id }) => criterion_id === edgeSarah3.criterionId)?.status).toBe("partial_data");
     expect(solarCells.find(({ criterion_id }) => criterion_id === edgeEra5.criterionId)).toBeDefined();
+    expect(solarOptimalCells.find(({ criterion_id }) => criterion_id === edgeSarah3Optimal.criterionId)?.status).toBe("partial_data");
+    expect(solarOptimalCells.find(({ criterion_id }) => criterion_id === edgeEra5Optimal.criterionId)).toBeDefined();
+    expect(solarOptimalPreview.body.solar_publication_eligibility).toMatchObject({ state: "blocked", eligible: false });
 
     if (process.env.FIX04A_MATRIX_EVIDENCE_FILE) {
       writeFileSync(process.env.FIX04A_MATRIX_EVIDENCE_FILE, JSON.stringify({
@@ -1107,8 +1174,8 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     });
     const projects = await Promise.all(["ARAS East synthetic", "ARAS West synthetic"].map((name) =>
       requireGis(owner, "/api/projects", { method: "POST", data: { name } }, 201)));
-    const solarCriterionId = "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024";
-    const solarProduct = "pvgis6.annual_irradiation.sarah3.horizontal.2014-2024";
+    const solarCriterionId = "solar-irradiation-mean-pvgis6-sarah3-optimal-2014-2024";
+    const solarProduct = "pvgis6.annual_irradiation.sarah3.optimal_surface_tilt.2014-2024";
     const geometries = [];
     const solarSnapshots = [];
     for (const [index, project] of projects.entries()) {

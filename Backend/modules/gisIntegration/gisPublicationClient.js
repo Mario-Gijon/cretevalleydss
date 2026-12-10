@@ -53,8 +53,9 @@ export async function previewPreparedGisSelection(draft, actorUserId) {
   });
   const result = await readJsonWithinLimit(response);
   if (!response.ok) throw upstreamError(response, result);
-  if (result?.schema_version !== "issue-preparation-preview-1.0.0"
-    || result.preparation_format_version !== "issue-preparation-sha256-v1"
+  if (result?.schema_version !== "issue-preparation-preview-1.1.0"
+    || result.preparation_format_version !== "issue-preparation-sha256-v2"
+    || typeof result.objective_policy_version !== "string"
     || !/^[a-f0-9]{64}$/.test(String(result.preparation_fingerprint || ""))
     || !Array.isArray(result.alternatives) || !Array.isArray(result.criteria)) {
     throw publicationError("PUBLICATION_INVALID", "GIS returned an invalid exact preparation preview.");
@@ -176,21 +177,21 @@ export async function publishPreparedGisSelection(draft, actorUserId, preparatio
   if (!baseUrl || !token || !/^[a-f0-9]{24}$/i.test(String(actorUserId || ""))) {
     throw publicationError("GIS_NOT_CONFIGURED", "GIS server authentication is not configured.");
   }
-  const solarSelected = (draft.gis.criteria ?? []).some((id) => SOLAR_CRITERION_IDS.has(id));
+  const criteriaSelected = (draft.gis.criteria ?? []).length > 0;
   const review = draft.gis.reviewedPreparation;
-  if (solarSelected && (!review || review.draftVersion !== draft.version
-    || review.formatVersion !== "issue-preparation-sha256-v1"
+  if (criteriaSelected && (!review || review.draftVersion !== draft.version
+    || review.formatVersion !== "issue-preparation-sha256-v2"
     || !/^[a-f0-9]{64}$/.test(String(review.fingerprint || ""))
     || !/^[a-f0-9]{64}$/.test(String(preparationFingerprint || ""))
     || preparationFingerprint !== review.fingerprint)) {
-    throw Object.assign(publicationError("GIS_PREPARATION_REQUIRED", "Revisa el preview solar exacto antes de generar la selección."), { status: 409 });
+    throw Object.assign(publicationError("GIS_PREPARATION_REQUIRED", "Revisa los valores exactos de la selección GIS antes de generar."), { status: 409 });
   }
   const requestBody = {
     draftId: draft._id,
     draftVersion: draft.version,
     alternatives: draft.gis.alternatives.map(({ projectId, geometryId, version }) => ({ projectId, geometryId, version })),
     criteria: draft.gis.criteria ?? [],
-    ...(solarSelected ? { preparationFingerprint } : {}),
+    ...(criteriaSelected ? { preparationFingerprint } : {}),
   };
   const response = await fetch(`${baseUrl}/api/issue-preparation/publications`, {
     method: "POST",
@@ -232,8 +233,7 @@ export async function publishPreparedGisSelection(draft, actorUserId, preparatio
   }
   return full.map((publication) => {
     const schema = publication.publication_schema_version;
-    if (hasSolar ? schema !== "objective-comparison-publication-1.2"
-      : schema !== "objective-comparison-publication-1.1") {
+    if (schema !== "objective-comparison-publication-1.3") {
       throw publicationError("PUBLICATION_INVALID", "GIS returned an unsupported publication version.");
     }
     const solarSummary = solarSummaryByProject.get(publication.source?.project_id);

@@ -20,7 +20,7 @@ function makeDraft() {
       criteria: [criterion],
       reviewedPreparation: {
         state: "reviewed", draftVersion: 3,
-        formatVersion: "issue-preparation-sha256-v1", fingerprint,
+        formatVersion: "issue-preparation-sha256-v2", fingerprint,
       },
     },
   };
@@ -95,9 +95,10 @@ describe("authenticated GIS preparation client", () => {
   it("requests an exact server preview using only the persisted selection", async () => {
     configure();
     const response = {
-      schema_version: "issue-preparation-preview-1.0.0",
-      preparation_format_version: "issue-preparation-sha256-v1",
+      schema_version: "issue-preparation-preview-1.1.0",
+      preparation_format_version: "issue-preparation-sha256-v2",
       preparation_fingerprint: fingerprint,
+      objective_policy_version: "objective-evaluation-policy-1.0.0",
       alternatives: [{ projectId, geometryId }], criteria: [criterion],
     };
     const fetch = vi.fn(async (_url, options) => {

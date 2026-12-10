@@ -1742,14 +1742,77 @@ No se inyectó por HTTP una fuente Copernicus deliberadamente mal alineada o sol
 
 No se evaluó una mezcla de distinta fuente/versión científica en la misma matriz; la comparación multizona probada conserva Copernicus, v2 y 30 m. Tampoco se validaron aquí snapshots históricos de procedencias anteriores ni el recorrido visual autenticado. La prueba del multipolígono sí es HTTP real, mientras que el hueco se cubre en la regresión zonal aislada.
 
-### Propuesta concreta para FIX.04B (no iniciado)
+### DEMO.02.FIX.04B — Disponibilidad, elegibilidad y revisión GIS–DSS
 
-FIX.04B debe separar calidad informativa de elegibilidad automática sin relajar fingerprints ni snapshots:
+**Estado:** implementación y validación funcional completadas dentro de los casos enumerados; limitaciones visuales y de representatividad se detallan al final. No se inicia FIX.05, DEMO.03 ni 04D.
 
-1. En GIS `Backend/app/objective_comparisons.py` (`_cell`, `_mark_cross_alternative_incomparability`) exponer por celda cobertura, recuento válido, resolución/fuente y motivo, manteniendo el valor de referencia y el estado de cada variable.
-2. En GIS `Backend/app/issue_preparation.py` (`preview_issue_preparation`, `_solar_publication_eligibility`, `publish_prepared_comparison`) producir elegibilidad/motivos por criterio y alternativa; SARAH3 solo debe ser puerta si está seleccionado, como ya se confirmó por HTTP.
-3. En DSS `Backend/modules/gisIntegration/resolveGisIssueSources.js` (`resolveGisObjectiveCellCompatibility`, `resolveGisIssueSources`) conservar aparte valor, unidad, estado y si puede evaluarse automáticamente; no convertir `partial_data` en cero ni eliminar su referencia.
-4. En DSS `Backend/modules/issueDrafts/generate.js` mantener la verificación de revisión, fingerprint y publicación inmutable al aceptar solo las celdas autorizadas.
-5. En la matriz de revisión del asistente GIS–DSS presentar valor/unidad primero y cobertura, resolución, advertencias y causa de bloqueo bajo demanda. Los componentes concretos de UI deben elegirse al iniciar FIX.04B, inspeccionando el estado vigente; no se cambia aquí ninguna regla ni pantalla.
+#### Política por criterio topográfico
 
-El entorno deja ahora el recorrido real reproducible para FIX.04B, FIX.05 y DEMO.03. Ninguno se ha iniciado.
+Catálogo `objective-criteria-1.1.0`, definición `1.0.0` y política de evaluación `objective-evaluation-policy-1.0.0`. Todos los criterios analíticos exigen cobertura válida efectiva completa. “Muestras” es el recuento de celdas del método estadístico, independiente de la cobertura geométrica.
+
+| Criterio | Uso automático | Condición adicional |
+| --- | --- | --- |
+| `geometry-area-ha` | Geometría válida | No necesita análisis. |
+| `geometry-perimeter-m` | Geometría válida | No necesita análisis. |
+| `elevation-minimum-m` | Sí | ≥2 muestras; extrema observada. |
+| `elevation-maximum-m` | Sí | ≥2 muestras; extrema observada. |
+| `elevation-mean-m` | Sí | ≥1 muestra; estimación a resolución nativa. |
+| `elevation-standard-deviation-m` | Sí | ≥2 muestras; requiere variabilidad observable. |
+| `elevation-maximum-relief-m` | Sí | ≥2 muestras; rango/desnivel observable. |
+| `slope-minimum-percent` | Sí | ≥2 muestras; extrema observada. |
+| `slope-maximum-percent` | Sí | ≥2 muestras; extrema observada. |
+| `slope-mean-percent` | Sí | ≥1 muestra; estimación a resolución nativa. |
+| `slope-standard-deviation-percent` | Sí | ≥2 muestras; requiere variabilidad observable. |
+| `slope-up-to-5-percent` | Sí | ≥2 muestras; distribución de categorías válida. |
+| `slope-up-to-15-percent` | Sí | ≥2 muestras; distribución de categorías válida. |
+| `slope-up-to-30-percent` | Sí | ≥2 muestras; distribución de categorías válida. |
+| `slope-over-60-percent` | Sí | ≥2 muestras; distribución de categorías válida. |
+| `aspect-north-percent` | Sí | ≥2 muestras, al menos una direccional. |
+| `aspect-east-percent` | Sí | ≥2 muestras, al menos una direccional. |
+| `aspect-south-percent` | Sí | ≥2 muestras, al menos una direccional. |
+| `aspect-west-percent` | Sí | ≥2 muestras, al menos una direccional. |
+| `aspect-southern-quadrants-percent` | Sí | ≥2 muestras, al menos una direccional. |
+| `aspect-flat-percent` | Sí | ≥2 muestras; los píxeles planos no se confunden con azimut. |
+
+“Sí” queda condicionado por cobertura completa, valor finito, definición/unidad compatible y comparabilidad entre las alternativas seleccionadas. La política no declara un resultado válido cuando falten esos requisitos. Una pendiente de cero sigue siendo válida; orientación indefinida no se convierte en 0° y no bloquea criterios independientes.
+
+#### Cobertura, calidad y solar
+
+La estadística existente sigue calculándose con la selección por centro de píxel. Por separado, `zonal_statistics` calcula la unión de las huellas de celdas válidas que intersectan el polígono en EPSG:6933 (`valid-pixel-footprint-intersection-equal-area-6933-v1`). Así, el porcentaje por centros ya no se interpreta como área de cobertura. Raster extents, máscara NoData, cobertura efectiva, número de muestras y representatividad se exponen como datos diferentes. La cobertura completa requiere residuo dentro de tolerancia numérica del overlay; no usa umbrales de 90/95/99 %. El overlay está limitado a 2.000.000 celdas de ventana; si supera el límite la cobertura queda `unverified` y la política falla de forma segura. No cambia la estadística persistida por interpolación ni rellena huecos.
+
+La cobertura completa con una única muestra permite solo medias de elevación/pendiente interpretadas a resolución nativa. No autoriza extremos, desnivel, dispersión ni distribuciones. Cobertura parcial o no verificada se conserva como calidad/referencia cuando hay valor finito, pero no se autoriza automáticamente.
+
+Los cuatro productos solares existentes se mantienen: ERA5 horizontal, ERA5 inclinación óptima, SARAH3 horizontal y SARAH3 inclinación óptima. El contrato solar conserva su elegibilidad y procedencia independientes: una celda válida con cobertura completa puede expresar el producto a su resolución, marcada `single_cell`; cobertura parcial conserva porcentaje y referencia, pero bloquea evaluación. No hay sustitución automática de producto. Las pruebas ejercitan los cuatro productos, SARAH3 parcial seleccionado y no seleccionado, y SARAH3 óptimo en ARAS.
+
+#### Comparabilidad y contrato GIS–DSS
+
+La comparación transversal diferencia cobertura (`data_status`) de comparabilidad (`comparability.state`). Diferencias de fuente/producto, versiones científicas o de procesamiento, resolución, periodo, fecha científica, unidad o definición pueden impedir comparar celdas; se conserva su disponibilidad/referencia y se indica el motivo. Fecha técnica de cálculo y CRS/zona UTM no son por sí solos causa de incompatibilidad.
+
+GIS emite publicación objetiva `objective-comparison-publication-1.3`, preview `issue-preparation-preview-1.1.0`, fingerprint `issue-preparation-sha256-v2`, catálogo `objective-criteria-1.1.0` y política `objective-evaluation-policy-1.0.0`. Cada celda separa `reference_value` de `evaluation_value`, junto con estado, cobertura, representatividad, comparabilidad, política y motivo. Solo el backend GIS puede autorizar evaluación y publicar la preparación exacta revisada. DSS valida la lista de políticas permitidas, valores, estados, muestras, fingerprint/actor y la consistencia de las celdas antes de usar el valor en la matriz; nunca confía en un booleano aislado del navegador.
+
+DSS admite publicaciones históricas objetivas 1.1/1.2 y solares 1.2 bajo sus contratos anteriores; 1.3 exige identidad y políticas nuevas. Las publicaciones, Issues y snapshots previos no se reescriben ni reinterpretan. Cambiar selección o preparación exige revisión exacta antes de generar.
+
+#### Cambio observado en elegibilidad
+
+| Situación | Antes de FIX.04B | Política FIX.04B |
+| --- | --- | --- |
+| Área 6, una celda, cobertura válida completa | Todas las métricas analíticas se agrupaban como parciales por muestra única. | Medias de elevación/pendiente utilizables a resolución nativa; extremos, variabilidad, desnivel y distribuciones bloqueados. Geometría siempre independiente. |
+| Área con pocos centros dentro, pero huella válida cubre el polígono | El porcentaje por centro podía confundirse con cobertura real. | Cobertura geométrica medida por intersección exacta; elegibilidad por cobertura más regla del criterio. |
+| Superficie llana | Riesgo de tratar orientación ausente como azimut cero o invalidar todo. | Pendiente 0 válida; orientación no aplicable/indefinida; criterios independientes continúan. |
+| SARAH3 parcial sin seleccionar | Podía distraer o bloquear la selección global. | No bloquea otros criterios. |
+| SARAH3 parcial seleccionado | Se conserva el bloqueo científico. | Retiene valor de referencia y porcentaje; celda no elegible, con motivo y posibilidad de retirar el criterio. |
+| Fuente/versiones incompatibles entre alternativas | Incompatibilidad podía confundirse con cobertura parcial. | Disponibilidad y comparabilidad separadas; se bloquea solo la matriz afectada. |
+
+El test E2E de Área 6 crea una geometría pequeña y comprueba la autorización de las dos medias, mientras mantiene las métricas que requieren distribución/extremos sin autorización. Área 5 conserva los 21 criterios de geometría/topografía disponibles; SARAH3 parcial no bloquea cuando queda fuera de la selección. Los criterios realmente incompletos, las incompatibilidades y los análisis fallidos siguen bloqueados para los usos que dependen de ellos; una alternativa geométrica no desaparece por una incidencia de análisis independiente.
+
+#### Interfaz y validación
+
+La matriz muestra valor y unidad como contenido principal; elegibilidad y motivo breve quedan junto a la celda, con cobertura, recuento, fuente y procedencia dentro de detalles desplegables. Los mensajes distinguen cobertura incompleta, representatividad limitada, incompatibilidad, no aplicabilidad y ausencia/error. También se corrigieron dos avisos MUI de `Grid` en la vista de Issue.
+
+Pruebas focalizadas registradas: integración HTTP DSS–GIS 3/3 (publicación/TOPSIS, matriz de elegibilidad, ARAS); GIS zonal 9/9, política objetiva 12/12, preparación/publicación 14/14; backend DSS 62 tests en 8 archivos; frontend GIS typecheck; frontend DSS del paso de criterios 3/3; ESLint focalizado para los dos componentes MUI. `git diff --check`, `bash -n` y `node --check` pasaron. No se ejecutaron suites generales ni migraciones.
+
+La revisión visual autenticada utilizó usuario, Issue y proyecto sintéticos en `cretevalley-fix04a`; se revisaron escritorio y viewport de 390×844, selección/retirada de criterio, matriz, creación del Issue, historial «Ver en GIS» y modo 2D/3D. No hubo overflow horizontal. Capturas externas a Git: `/tmp/cretevalley-fix04b/captures/dss-active-issues.png`, `dss-issue-overview.png`, `gis-issue-2d-desktop.png`, `gis-issue-2d-mobile.png` y `gis-issue-3d-desktop.png`.
+
+**Limitaciones observadas, no ocultas:** las dos alternativas del Issue visual de historial no tenían análisis zonal archivado, por lo que su panel muestra que no existe ese snapshot; el modo 3D abre, pero no puede presentar relieve topográfico válido para esa alternativa de fixture. No se atribuye esa limitación a un fallo del visor ni se afirma que el recorrido 3D histórico quedara probado con terreno disponible. Una prueba independiente FIX.04A sí recuperó un modelo de 50×43, pero no es la misma pantalla/alternativa. Las primeras llamadas de autenticación de la sesión Playwright aislada respondieron 401 sin cookies; tras establecer la sesión sintética, `refresh` y `auth/me` respondieron 200. CUA autenticado completó la revisión visual. No se tocaron datos normales de GIS/DSS ni fuentes habituales.
+
+Los servicios habituales permanecieron activos durante la prueba. El entorno y datos sintéticos FIX.04A son desechables y se limpian por separado; las capturas quedan en `/tmp`. No se inició el siguiente hito.
