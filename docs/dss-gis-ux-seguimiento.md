@@ -1816,3 +1816,11 @@ La revisión visual autenticada utilizó usuario, Issue y proyecto sintéticos e
 **Limitaciones observadas, no ocultas:** las dos alternativas del Issue visual de historial no tenían análisis zonal archivado, por lo que su panel muestra que no existe ese snapshot; el modo 3D abre, pero no puede presentar relieve topográfico válido para esa alternativa de fixture. No se atribuye esa limitación a un fallo del visor ni se afirma que el recorrido 3D histórico quedara probado con terreno disponible. Una prueba independiente FIX.04A sí recuperó un modelo de 50×43, pero no es la misma pantalla/alternativa. Las primeras llamadas de autenticación de la sesión Playwright aislada respondieron 401 sin cookies; tras establecer la sesión sintética, `refresh` y `auth/me` respondieron 200. CUA autenticado completó la revisión visual. No se tocaron datos normales de GIS/DSS ni fuentes habituales.
 
 Los servicios habituales permanecieron activos durante la prueba. El entorno y datos sintéticos FIX.04A son desechables y se limpian por separado; las capturas quedan en `/tmp`. No se inició el siguiente hito.
+
+#### Verificación de los servicios habituales tras publicar
+
+Se reconstruyó y recreó únicamente `cretevalleygis-backend-1`, porque su código va empaquetado en la imagen. GIS frontend y ambos servicios DSS usan bind mounts locales y permanecieron ejecutando el código del checkout; no se reconstruyeron sus imágenes. No se ejecutó `qgis-world-data`, ni migraciones, ni se alteraron bases o volúmenes normales.
+
+Tras el cambio respondieron HTTP 200: GIS frontend, `/health`, OpenAPI, QWC2, DSS frontend y `/api/health`, Decision Models Service y Model Forge. PostGIS habitual figuró healthy. Las llamadas de prueba desde el backend GIS a DSS y desde DSS a GIS respondieron 200 por la red compartida.
+
+El catálogo solar del backend GIS habitual confirmó los cuatro productos de irradiación (ERA5/SARAH3, horizontal/óptima) como `installed_verified` y `published`. En el proxy WMS solar del GIS, `GetCapabilities` anunció los cuatro nombres de capa; un `GetMap` de 128×128 para cada uno respondió 200 con PNG. El endpoint WMS mundial respondió también 200. El catálogo mantiene además productos PVGIS de rendimiento fotovoltaico conocidos pero no instalados/no autorizados; no forman parte de los cuatro productos de irradiación validados para este hito.
