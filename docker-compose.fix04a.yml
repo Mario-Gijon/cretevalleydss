@@ -1,0 +1,247 @@
+services:
+  mongo-e2e:
+    restart: "no"
+
+  decision-models-service-e2e:
+    image: cretevalleydss-decision-models-service:latest
+    restart: "no"
+
+  backend-e2e:
+    image: cretevalleydss-backend:latest
+    environment:
+      FIX04A_E2E_INTERNAL: "true"
+      FIX04A_E2E_PROJECT: cretevalley-fix04a
+      GIS_INTEGRATION_ENABLED: "true"
+      UX12_DISPOSABLE_GIS_URL: http://gis-backend-e2e:7200
+      UX12_DISPOSABLE_DSS_PORT: "5002"
+      UX12_DISPOSABLE_DECISION_MODELS_URL: http://decision-models-service-e2e:7000
+      GIS_SERVICE_URL: http://gis-backend-e2e:7200
+      GIS_SERVICE_TOKEN: ${FIX04A_GIS_SERVICE_TOKEN:?FIX04A_GIS_SERVICE_TOKEN is required}
+      GIS_FRONTEND_URL: http://localhost:15177
+      MODEL_FORGE_BASE_URL: http://model-forge-e2e:7100
+      DECISION_MODELS_SERVICE_BASE_URL: http://decision-models-service-e2e:7000
+      JWT_SECRET: ${FIX04A_JWT_SECRET:?FIX04A_JWT_SECRET is required}
+      JWT_REFRESH: ${FIX04A_JWT_REFRESH:?FIX04A_JWT_REFRESH is required}
+      ORIGIN_FRONT: http://localhost:15174
+      ORIGIN_BACK: http://localhost:15175
+      ORIGIN_CRETEVALLEY: http://localhost:15174
+      ORIGIN_SULEIMAN: http://localhost:15174
+      MONGODB_URI: mongodb://mongo-e2e:27017/?replicaSet=rs0
+      MONGODB_DB_NAME: cretevalley_e2e
+      DISABLE_OUTBOUND_EMAILS: "true"
+      C61_ARAS_EVIDENCE_FILE: /e2e-data/fix04a-aras-evidence.json
+      C6_EVIDENCE_FILE: /e2e-data/fix04a-topsis-evidence.json
+      FIX04A_MATRIX_EVIDENCE_FILE: /e2e-data/fix04a-eligibility-matrix.json
+    command: ["sh", "-lc", "exec bun --watch server.js"]
+    ports: !override
+      - "127.0.0.1:15175:5000"
+    volumes: !override
+      - ./Backend:/app:ro
+      - dss_backend_node_modules:/app/node_modules:ro
+      - fix04a_dss_backend_vite_cache:/app/node_modules/.vite
+      - fix04a_dss_backend_vite_config_cache:/app/node_modules/.vite-temp
+      - fix04a_artifacts:/e2e-data
+    restart: "no"
+
+  frontend-e2e:
+    image: cretevalleydss-frontend:latest
+    user: "0:0"
+    environment:
+      VITE_API_BACK: http://localhost:15175/api
+      VITE_MODE: e2e
+      VITE_GIS_INTEGRATION_URL: http://localhost:15177
+    command: ["bun", "run", "dev", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
+    ports: !override
+      - "127.0.0.1:15174:5173"
+    volumes: !override
+      - ./Frontend:/app:ro
+      - dss_frontend_node_modules:/app/node_modules:ro
+      - fix04a_dss_vite_cache:/app/node_modules/.vite
+      - fix04a_dss_vite_config_cache:/app/node_modules/.vite-temp
+    restart: "no"
+
+  gis-postgis-e2e:
+    image: postgis/postgis:18-3.7@sha256:b657d1bae01b38faa865776fd57caf91b64b2a62d5ef38ba048aca081df21f3a
+    environment:
+      POSTGRES_DB: cretevalleygis_e2e
+      POSTGRES_USER: cretevalleygis_admin
+      POSTGRES_PASSWORD: ${FIX04A_POSTGIS_ADMIN_PASSWORD:?FIX04A_POSTGIS_ADMIN_PASSWORD is required}
+      POSTGIS_APP_PASSWORD: ${FIX04A_POSTGIS_APP_PASSWORD:?FIX04A_POSTGIS_APP_PASSWORD is required}
+      PGDATA: /var/lib/postgresql/18/docker
+    volumes:
+      - fix04a_postgis_data:/var/lib/postgresql
+      - ../CreteValleyGIS/PostGIS/initdb/10-create-application-role.sh:/docker-entrypoint-initdb.d/20-create-application-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: "no"
+
+  gis-migrate-e2e:
+    image: cretevalleygis-backend:latest
+    profiles: ["migrations"]
+    entrypoint: ["/opt/backend-venv/bin/alembic", "-c", "/app/alembic.ini"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      MIGRATIONS_DATABASE_HOST: gis-postgis-e2e
+      MIGRATIONS_DATABASE_PORT: "5432"
+      MIGRATIONS_DATABASE_NAME: cretevalleygis_e2e
+      MIGRATIONS_DATABASE_USER: cretevalleygis_admin
+      MIGRATIONS_DATABASE_PASSWORD: ${FIX04A_POSTGIS_ADMIN_PASSWORD:?FIX04A_POSTGIS_ADMIN_PASSWORD is required}
+    command: ["upgrade", "head"]
+    depends_on:
+      gis-postgis-e2e:
+        condition: service_healthy
+    volumes:
+      - ../CreteValleyGIS/Backend/migrations:/app/migrations:ro
+    restart: "no"
+
+  gis-qgis-server-e2e:
+    image: qgis/qgis-server:3.44.16-noble@sha256:67ecbe09d66df2d6c5e554c43f4f2800eba7fc42998953fabb57505ec96b5878
+    ports:
+      - "127.0.0.1:15178:80"
+    volumes:
+      - qgis_world_data:/io/data:ro
+      - fix04a_artifacts:/e2e-data:ro
+    restart: "no"
+
+  gis-backend-e2e:
+    image: cretevalleygis-backend:latest
+    command:
+      - sh
+      - -lc
+      - >-
+        mkdir -p /e2e-data/terrain/projects /e2e-data/terrain/regions /e2e-data/terrain/analyses
+        && if [ ! -f /e2e-data/terrain/projects/fix04a-world.qgs ]; then
+        cp /io/data/world/world.qgs /e2e-data/terrain/projects/fix04a-world.qgs; fi
+        && exec /opt/backend-venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 7200 --workers 1
+    environment:
+      QGIS_PREFIX_PATH: /usr
+      QT_QPA_PLATFORM: offscreen
+      DATABASE_HOST: gis-postgis-e2e
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: cretevalleygis_e2e
+      DATABASE_USER: cretevalleygis_app
+      DATABASE_PASSWORD: ${FIX04A_POSTGIS_APP_PASSWORD:?FIX04A_POSTGIS_APP_PASSWORD is required}
+      TERRAIN_DATA_ROOT: /e2e-data/terrain
+      TERRAIN_SOURCE_ROOT: /io/data/terrain/source
+      TERRAIN_SOURCE_TILES: /io/data/terrain/source/tiles
+      TERRAIN_DERIVED_ROOT: /e2e-data/terrain/derived
+      TERRAIN_SOURCE_MANIFEST: /e2e-data/terrain/source-manifest.json
+      TERRAIN_DERIVED_MANIFEST: /e2e-data/terrain/derived-manifest.json
+      TERRAIN_DISABLE_DOWNLOADS: "true"
+      TERRAIN_REGION_ROOT: /e2e-data/terrain/regions
+      TERRAIN_ANALYSIS_ROOT: /e2e-data/terrain/analyses
+      TERRAIN_PROJECT_PATH: /e2e-data/terrain/projects/fix04a-world.qgs
+      SOLAR_PRODUCTS_ROOT: /io/data/solar
+      TERRAIN_SCRIPT_PATH: /io/scripts/prepare-terrain.py
+      TERRAIN_STYLE_REFRESH_SCRIPT_PATH: /io/scripts/refresh-terrain-style.py
+      TERRAIN_MAX_TILES: "16"
+      TERRAIN_MAX_SPAN_DEGREES: "4"
+      TERRAIN_MAX_RASTER_PIXELS: "30000000"
+      TERRAIN_JOB_TIMEOUT_SECONDS: "1800"
+      PUBLIC_QGIS_WMS_URL: http://localhost:15178/ogc/world
+      DSS_JWT_SECRET: ${FIX04A_JWT_SECRET:?FIX04A_JWT_SECRET is required}
+      GIS_FRONTEND_ORIGIN: http://localhost:15177
+      GIS_SERVICE_TOKEN: ${FIX04A_GIS_SERVICE_TOKEN:?FIX04A_GIS_SERVICE_TOKEN is required}
+      DSS_AUTH_SERVICE_URL: http://backend-e2e:5000/api/auth/gis/users
+      DSS_AUTH_SESSION_URL: http://backend-e2e:5000/api/auth/gis/sessions
+      DSS_GIS_ISSUE_CONTEXT_URL: http://backend-e2e:5000/api/auth/gis/issues
+    ports:
+      - "127.0.0.1:15172:7200"
+    volumes:
+      - ../CreteValleyGIS/QGIS/scripts:/io/scripts:ro
+      - qgis_world_data:/io/data:ro
+      - fix04a_artifacts:/e2e-data
+    depends_on:
+      gis-postgis-e2e:
+        condition: service_healthy
+      gis-qgis-server-e2e:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "/opt/backend-venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7200/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+    restart: "no"
+
+  gis-frontend-e2e:
+    image: cretevalleygis-frontend:latest
+    user: "0:0"
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5177", "--strictPort"]
+    environment:
+      QGIS_SERVER_PROXY_TARGET: http://gis-qgis-server-e2e
+      GIS_API_PROXY_TARGET: http://gis-backend-e2e:7200
+      DSS_AUTH_PROXY_TARGET: http://backend-e2e:5000
+      VITE_CACHE_DIR: /tmp/fix04a-vite-cache
+      VITE_DSS_RETURN_URL: http://localhost:15174/dashboard/create
+      VITE_DSS_FRONTEND_URL: http://localhost:15174
+    ports:
+      - "127.0.0.1:15177:5177"
+    volumes:
+      - ../CreteValleyGIS/Frontend:/app:ro
+      - gis_frontend_node_modules:/app/node_modules:ro
+      - fix04a_gis_vite_config_cache:/app/node_modules/.vite-temp
+    depends_on:
+      gis-backend-e2e:
+        condition: service_healthy
+    restart: "no"
+
+  gis-qwc2-e2e:
+    image: cretevalleygis-qwc2:latest
+    ports:
+      - "127.0.0.1:15176:5175"
+    volumes:
+      - qgis_world_data:/io/data:ro
+    depends_on:
+      gis-qgis-server-e2e:
+        condition: service_started
+    restart: "no"
+
+  model-forge-e2e:
+    image: cretevalleydss-model-forge:latest
+    working_dir: /app
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "7100"]
+    environment:
+      PROJECT_ROOT: /tmp/fix04a-model-forge
+      MODEL_FORGE_PORT: "7100"
+    volumes:
+      - ./ModelForge:/app:ro
+      - fix04a_artifacts:/e2e-data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7100/health', timeout=3).read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: "no"
+
+volumes:
+  fix04a_postgis_data:
+  fix04a_artifacts:
+  fix04a_dss_vite_cache:
+  fix04a_dss_vite_config_cache:
+  fix04a_dss_backend_vite_cache:
+  fix04a_dss_backend_vite_config_cache:
+  fix04a_gis_vite_config_cache:
+  qgis_world_data:
+    external: true
+    name: cretevalleygis_qgis_world_data
+  dss_backend_node_modules:
+    external: true
+    name: cretevalleydss_backend_node_modules
+  dss_frontend_node_modules:
+    external: true
+    name: cretevalleydss_frontend_node_modules
+  gis_frontend_node_modules:
+    external: true
+    name: cretevalleygis_frontend_node_modules
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.254.244.0/24

@@ -1633,3 +1633,123 @@ La compatibilidad histórica conserva la lectura de resultados con esquema legac
 El cierre del recorrido GIS–DSS requiere primero un entorno efímero documentado que levante ambos servicios y sus bases desechables en una red privada, monte las fuentes GIS de solo lectura y reutilice el catálogo/modelos de prueba. En ese entorno debe probarse, con un Issue sintético aislado, selección individual y combinada, el bloqueo de un criterio parcial seleccionado y el no-bloqueo de una advertencia no seleccionada; luego verificar valores y unidades exactos recuperados desde DSS y ejecutar TOPSIS/ARAS mediante sus endpoints normales. Debe incluir un flat fixture, un polígono con hueco, un multipolígono, una geometría de operación y el caso del límite de tesela. Hasta entonces, no se deben modificar las reglas de elegibilidad. FIX.04, FIX.05, DEMO.03 y 04D no se iniciaron.
 
 El cambio de código GIS queda publicado en `feat/gis-dss-integration`, commit `f3363a69575347c47bc08be2bc184690708effce`. Este apunte registra la validación parcial; no implica que el recorrido HTTP GIS–DSS esté completado.
+
+## DEMO.02.FIX.04A — Entorno E2E conjunto y cierre de la validación GIS–DSS
+
+**Estado: completado con las limitaciones visuales y de cobertura descritas abajo.** El flujo conjunto ahora se puede repetir en un Compose desechable y pasó por HTTP real de principio a fin. No se modificaron reglas científicas ni servicios productivos.
+
+### Uso reproducible
+
+Desde `CreteValleyDSS`:
+
+```bash
+./scripts/e2e/fix04a.sh start
+./scripts/e2e/fix04a.sh verify
+./scripts/e2e/fix04a.sh test
+./scripts/e2e/fix04a.sh status
+./scripts/e2e/fix04a.sh logs gis-backend-e2e
+./scripts/e2e/fix04a.sh stop
+./scripts/e2e/fix04a.sh clean
+```
+
+`start` comprueba la rama, la imagen local y el volumen fuente, aplica únicamente las migraciones GIS al PostGIS efímero y levanta Compose con `--no-build --pull never`. `test` ejecuta los tres casos HTTP de `Backend/tests/dssGisWorkflow.integration.test.js` y cuatro regresiones GIS focalizadas: plano/reutilización de caché, mosaico con hueco/NoData incompatible, muestra solar de una celda y polígono con hueco/multipolígono. Los JSON sintéticos quedan en `/tmp/cretevalley-fix04a/evidence/`.
+
+`clean` está fijado al proyecto Compose `cretevalley-fix04a`: elimina solo sus contenedores, red y volúmenes desechables, borra el archivo temporal de credenciales sintéticas y conserva la carpeta de evidencias. No alcanza los proyectos GIS/DSS habituales ni los de otros repositorios.
+
+URLs durante la ejecución:
+
+| Servicio | URL local |
+| --- | --- |
+| GIS frontend | `http://localhost:15177` |
+| GIS API / OpenAPI | `http://localhost:15172` / `http://localhost:15172/openapi.json` |
+| DSS frontend | `http://localhost:15174` |
+| DSS API | `http://localhost:15175` |
+| QWC2 | `http://localhost:15176` |
+| QGIS Server WMS | `http://localhost:15178/ogc/world` |
+
+### Arquitectura, aislamiento y recursos
+
+`docker-compose.fix04a.yml` extiende el Compose E2E existente de DSS. Usa el proyecto `cretevalley-fix04a` y la red bridge `cretevalley-fix04a_default` (subred `10.254.244.0/24`). GIS y DSS tienen sus propios backends y frontends, PostGIS, MongoDB, DMS y Model Forge; QGIS Server y QWC2 también son parte del proyecto. Los puertos se publican solo en loopback.
+
+El backend GIS se conecta explícitamente a `cretevalleygis_e2e` como `cretevalleygis_app`; `verify` observó exactamente esa pareja en SQL. DSS apunta a `cretevalley_e2e` en el Mongo `mongo-e2e`; se verificó `ping`, primaria escribible y las pruebas crearon usuarios, drafts e Issues en esa base. El setup de test rechaza la conexión a Mongo si no coinciden las banderas internas, el nombre del proyecto, URI y base exactos.
+
+El volumen existente `cretevalleygis_qgis_world_data` se monta como solo lectura en `/io/data`; sus fuentes Copernicus y los cuatro rásteres PVGIS ya instalados no se copian. Los scripts QGIS también se montan como solo lectura. `TERRAIN_DISABLE_DOWNLOADS=true` hace fallar pronto si falta una tesela o no pasa su integridad, en lugar de descargarla. Los VRT, derivados, proyectos, manifiestos, análisis y resultados nuevos se escriben solo en `cretevalley-fix04a_fix04a_artifacts`. Los volúmenes `node_modules` habituales de GIS/DSS se usan solo como montajes de solo lectura; Vite tiene cachés separados para E2E.
+
+Al cerrar la validación, los tamaños aproximados fueron: artefactos GIS 4,2 MB, PostGIS 106 MB, MongoDB 309 MB y caché Vite DSS 35 MB (unos 454 MB en total). No se duplicaron los ~1,3 GB de fuentes geográficas y no hubo bytes descargados en las preparaciones verificadas.
+
+Inventario registrado antes de limpiar: contenedores `gis-backend-e2e` `7e4b23de501e`, `gis-postgis-e2e` `74d6b3ff5407`, `gis-frontend-e2e` `837044d198b7`, `gis-qgis-server-e2e` `10a98bb63dc8`, `gis-qwc2-e2e` `6cf742f53d48`, DSS `backend-e2e` `9537323227f4`, `frontend-e2e` `c27ef9eb1253`, `mongo-e2e` `d297780d8e2b`, `decision-models-service-e2e` `cd5835ef5c75` y `model-forge-e2e` `002b1ded11f3`. La red aislada `cretevalley-fix04a_default` tuvo ID `9c9d0da533c69aada1e7ab237ae718e106581c84de83b38cf6839c558115ae7`.
+
+Volúmenes exclusivos desechables: `cretevalley-fix04a_fix04a_postgis_data`, `cretevalley-fix04a_mongo_e2e_data`, `cretevalley-fix04a_fix04a_artifacts`, `cretevalley-fix04a_fix04a_dss_backend_vite_cache`, `cretevalley-fix04a_fix04a_dss_backend_vite_config_cache`, `cretevalley-fix04a_fix04a_dss_vite_cache`, `cretevalley-fix04a_fix04a_dss_vite_config_cache` y `cretevalley-fix04a_fix04a_gis_vite_config_cache`. Los volúmenes externos `cretevalleygis_qgis_world_data`, `cretevalleygis_frontend_node_modules`, `cretevalleydss_frontend_node_modules`, `cretevalleydss_backend_node_modules` se montaron como solo lectura y no se eliminaron.
+
+Servicios comprobados: salud de backends, OpenAPI GIS, conexión GIS–PostGIS, Mongo de pruebas, health y manifiesto de Decision Models Service, health de Model Forge, frontends GIS/DSS, QGIS Server y QWC2. WMS `GetCapabilities` respondió 200. Las pruebas zonales usaron SARAH3 y ERA5 horizontal; la variante SARAH3 óptima sigue disponible en los rásteres montados, pero no se calculó como criterio en este hito. Los stacks habituales de GIS y DSS permanecieron activos; no se tocaron sus bases ni volúmenes.
+
+### Recorrido HTTP y resultados
+
+La prueba principal crea usuarios y dos proyectos sintéticos, guarda geometrías, inicia jobs topográficos, recupera sus resultados, comprueba GeoJSON/fingerprint y persiste y vuelve a leer los snapshots. Cada guardado comprueba `analysis_schema_version` y `analysis_algorithm_version` con `horn-terrain-derivatives-4-buffered-vrt` y `copernicus-glo30-horn-buffered-vrt-2px-v2`.
+
+Una geometría pasa por la operación GIS real de buffer exterior de 100 m, se guarda, se analiza y se transfiere como alternativa. El preview revisado y su fingerprint se publican de forma inmutable; DSS fusiona esas fuentes con una alternativa y un criterio manuales. Se crean y recuperan Issues con el flujo normal, se reintenta la creación idempotentemente, se comprueban referencias publicadas y autorización del experto, y se recupera el modelo 3D vinculado a la publicación: 50 filas × 43 columnas, derivado `horn-terrain-derivatives-4-buffered-vrt`.
+
+La matriz TOPSIS recibida por DSS coincide exactamente con los valores autorizados de las publicaciones. Filas en orden Manual alternative, Parcel West 2, Parcel West, Parcel East; columnas de área (ha), elevación media (m), pendiente media (%), irradiación horizontal SARAH3 2014–2024 (kWh/m²/año), precedidas por el criterio manual sintético:
+
+| Alternativa | Criterio manual | ha | m | % pendiente | kWh/m²/año |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Manual alternative | 6 | 10 | 8 | 4 | 1.800 |
+| Parcel West 2 | 7 | 144,5707392216921 | 490,873032 | 44,277363 | 1.883,3614602955488 |
+| Parcel West | 8 | 101,03462134557161 | 768,297927 | 50,400662 | 1.828,5756048419912 |
+| Parcel East | 9 | 101,03462134557161 | 1.043,48813 | 39,879193 | 1.828,5756048419912 |
+
+El criterio manual y su valor son sintéticos y no representan una unidad científica. Los resultados TOPSIS `[0.45023360472996576, 0.7101225197078657, 0.5680222773763588, 0.459375166765327]` coinciden con el cálculo independiente; el orden final es Parcel West 2, Parcel West, Parcel East, Manual alternative. El Issue sintético de esta última ejecución fue `6b1af44e9a4c5505ee1d0647`.
+
+ARAS se ejecutó como segundo Issue independiente por el Decision Models Service. Su matriz real fue `[[3, 2300, 400], [5, 2500, 300], [7, 2700, 200]]`; resultados `[0.6445455572228407, 0.7951175436048856, 1]`, iguales a la comprobación independiente. El orden fue ARAS parcel 2, ARAS parcel 1, Manual alternative; Issue sintético `6b1af45f9a4c5505ee1d078c`. El snapshot conservó dos referencias solares inmutables. Los JSON de evidencia contienen matrices, unidades, valores, fingerprints, versiones, referencias y puntuaciones sin incluir credenciales.
+
+### Matriz de cobertura y elegibilidad observada
+
+Todas las celdas indicadas abajo se obtuvieron por endpoints GIS reales; DSS recibió los mismos contratos en preview y publicación. No se modificó la política de elegibilidad.
+
+| Caso | Hecho comprobado |
+| --- | --- |
+| Área 5 en el borde occidental PVGIS | DEM Copernicus completo (2.738 píxeles, EPSG:32620; mosaico de teselas W065/W066, 0 bytes descargados). Los 21 criterios geométricos/topográficos del catálogo dieron valor finito `available` individualmente y combinados. |
+| SARAH3 parcial no seleccionada | En esa misma superficie, SARAH3 horizontal devolvió 1.785,414001467083 kWh/m²/año con cobertura espacial 50,00000000002091 % y `partial_data`; ERA5 horizontal devolvió 1.724,553099013561 kWh/m²/año, cobertura 100 % y `available`. Omitir SARAH3 mantuvo la elegibilidad; seleccionar solo topografía o topografía + ERA5 permitió continuar. |
+| SARAH3 parcial seleccionada | Al incluir SARAH3 junto a las otras 21 celdas, el preview mantuvo el valor de referencia, marcó `evaluation_eligible=false` y bloqueó la generación con `alternative_not_individually_eligible`. Eliminar SARAH3 y conservar ERA5 devolvió `eligible=true`. |
+| Jaén y zona UTM distinta | Jaén (EPSG:32630) y Área 5 (EPSG:32620), misma fuente Copernicus, versión y 30 m: elevación y pendiente quedaron `available` en las dos alternativas. El cambio de CRS por sí solo no produjo incompatibilidad. |
+| Área 6 sintética de una muestra topográfica | Una muestra válida: elevación 38,637085 m y pendiente 1,553979 %, además de las estadísticas de variabilidad y categorías de orientación existentes. Todas las métricas analíticas quedaron `partial_data` por representatividad de una sola muestra; geometría siguió `available`. No se convirtió esa parcialidad en ausencia ni en elegibilidad automática. |
+| Una celda solar nativa | El fixture solar separado tocó una única celda SARAH3 de 0,05°: 1/1 válida, 1.900,2498779296875 kWh/m²/año, `single_cell` y advertencia de representatividad. Es una comprobación solar independiente, no se presenta como superficie con terreno analizado. |
+| Superficie llana | La regresión focalizada confirma pendiente cero y orientación científica NoData; solo el ráster de representación recibe la clase cromática plana. No se convierte la orientación indefinida en cero grados. |
+| Fallo de análisis no seleccionado | El job de una geometría fuera de las teselas disponibles quedó `failed` con código público `terrain_preparation_failed`; no creó snapshot. Las alternativas válidas continuaron hasta generar y evaluar el Issue. |
+| MultiPolygon y hueco | Una geometría MultiPolygon se creó, guardó, analizó y recuperó por HTTP con las dos componentes intactas. La regresión zonal existente de polígono con hueco y multipolígono comprobó inclusión por centro de píxel. |
+
+En la muestra Área 6, los criterios actuales incluyen elevación mínima/máxima/media/desviación/desnivel, pendiente mínima/máxima/media/desviación y distribución por clases, y distribución de orientación norte/este/sur/oeste/sur-cuadrantes/plano. No existe un criterio DSS de azimut medio continuo. La única celda dio desviaciones y desnivel cero, pero mantuvo `partial_data`; el valor no basta para justificar representatividad.
+
+El fixture costero adicional intersectó una zona donde los píxeles Copernicus disponibles valen cero por ser mar. La preparación topográfica devolvió `terrain_preparation_failed`, el listado de análisis persistidos quedó vacío y no se guardó un resultado incorrecto. Su solar SARAH3 fue `partial_data` (1/4 celdas válidas) y ERA5 también `partial_data` (1/2); la publicación solar se bloqueó. La inspección directa del preparador confirmó `no valid pixels found in sampling`. No se usó ese caso para sustituir la superficie terrestre Área 5, que sí cubre el caso SARAH3 parcial con topografía completa.
+
+### Pruebas y revisión visual
+
+| Comprobación | Resultado |
+| --- | --- |
+| Integración HTTP aislada GIS–DSS | 3/3: publicación/Issue TOPSIS y recuperación; matriz de elegibilidad; Issue ARAS con el servicio de modelos. |
+| Procesamiento GIS focalizado | 4/4: plano y orientación indefinida; huecos/NoData incompatibles del mosaico; una muestra zonal; polígono con hueco y multipolígono. |
+| `verify`, OpenAPI, PostGIS, Mongo, DMS, Model Forge y WMS | Aprobados con conexiones reales al stack E2E. |
+| Shell y diff | `bash -n scripts/e2e/fix04a.sh` y `git diff --check` aprobados. |
+| Navegador | Se cargaron los dos frontends y el flujo de retorno GIS mostró el login DSS con `returnTo`; sin errores visibles de consola. La revisión autenticada de selección, creación del Issue y «Ver en GIS» no se hizo de forma visual: las credenciales se generan aleatoriamente por prueba. El recorrido equivalente sí está comprobado por HTTP, incluida recuperación del modelo 3D. |
+
+No se ejecutaron suites generales, builds ni migraciones de las bases habituales. No se modificaron Decision Plugins, snapshots publicados, Issues habituales, datos, `.env`, secretos ni `DrawingToolbar.tsx`.
+
+### Alcance restante y cierre de FIX.03 / FIX.03.1
+
+FIX.03 y FIX.03.1 pueden considerarse **cerrados para las coberturas y contratos comprobados**: la persistencia nueva declara exactamente v2/v4, Área 5 cruza dos teselas con todos los píxeles analíticos válidos, Jaén y Creta completan análisis, Área 6 conserva el estado de una muestra, el modelo 3D recuperado corresponde al derivado v4, y el mosaico sintético rechaza una separación y semánticas NoData incompatibles. Esto no es una certificación mundial del catálogo Copernicus.
+
+No se inyectó por HTTP una fuente Copernicus deliberadamente mal alineada o solapada: los tiles originales son de solo lectura y no se fabricó una tesela dentro del almacén habitual. La prueba unitaria sí ejercita el rechazo de hueco y NoData incompatible; la ejecución real comprobó un empalme válido y el fallo controlado por ausencia de muestras de tierra. La documentación no generaliza ese resultado a todas las diferencias legítimas de cuadrícula.
+
+No se evaluó una mezcla de distinta fuente/versión científica en la misma matriz; la comparación multizona probada conserva Copernicus, v2 y 30 m. Tampoco se validaron aquí snapshots históricos de procedencias anteriores ni el recorrido visual autenticado. La prueba del multipolígono sí es HTTP real, mientras que el hueco se cubre en la regresión zonal aislada.
+
+### Propuesta concreta para FIX.04B (no iniciado)
+
+FIX.04B debe separar calidad informativa de elegibilidad automática sin relajar fingerprints ni snapshots:
+
+1. En GIS `Backend/app/objective_comparisons.py` (`_cell`, `_mark_cross_alternative_incomparability`) exponer por celda cobertura, recuento válido, resolución/fuente y motivo, manteniendo el valor de referencia y el estado de cada variable.
+2. En GIS `Backend/app/issue_preparation.py` (`preview_issue_preparation`, `_solar_publication_eligibility`, `publish_prepared_comparison`) producir elegibilidad/motivos por criterio y alternativa; SARAH3 solo debe ser puerta si está seleccionado, como ya se confirmó por HTTP.
+3. En DSS `Backend/modules/gisIntegration/resolveGisIssueSources.js` (`resolveGisObjectiveCellCompatibility`, `resolveGisIssueSources`) conservar aparte valor, unidad, estado y si puede evaluarse automáticamente; no convertir `partial_data` en cero ni eliminar su referencia.
+4. En DSS `Backend/modules/issueDrafts/generate.js` mantener la verificación de revisión, fingerprint y publicación inmutable al aceptar solo las celdas autorizadas.
+5. En la matriz de revisión del asistente GIS–DSS presentar valor/unidad primero y cobertura, resolución, advertencias y causa de bloqueo bajo demanda. Los componentes concretos de UI deben elegirse al iniciar FIX.04B, inspeccionando el estado vigente; no se cambia aquí ninguna regla ni pantalla.
+
+El entorno deja ahora el recorrido real reproducible para FIX.04B, FIX.05 y DEMO.03. Ninguno se ha iniciado.
