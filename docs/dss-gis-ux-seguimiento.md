@@ -1824,3 +1824,51 @@ Se reconstruyó y recreó únicamente `cretevalleygis-backend-1`, porque su cód
 Tras el cambio respondieron HTTP 200: GIS frontend, `/health`, OpenAPI, QWC2, DSS frontend y `/api/health`, Decision Models Service y Model Forge. PostGIS habitual figuró healthy. Las llamadas de prueba desde el backend GIS a DSS y desde DSS a GIS respondieron 200 por la red compartida.
 
 El catálogo solar del backend GIS habitual confirmó los cuatro productos de irradiación (ERA5/SARAH3, horizontal/óptima) como `installed_verified` y `published`. En el proxy WMS solar del GIS, `GetCapabilities` anunció los cuatro nombres de capa; un `GetMap` de 128×128 para cada uno respondió 200 con PNG. El endpoint WMS mundial respondió también 200. El catálogo mantiene además productos PVGIS de rendimiento fotovoltaico conocidos pero no instalados/no autorizados; no forman parte de los cuatro productos de irradiación validados para este hito.
+
+### DEMO.02.FIX.05 — Estabilización GIS–DSS
+
+**Estado: parcialmente completado.** No apareció un defecto P0/P1 de producto en los recorridos completados. Se corrigieron dos pruebas GIS desactualizadas; no se modificó código funcional. Quedan escenarios de fallo, medición de cobertura efectiva y guardado de capturas pendientes.
+
+#### Recorrido autenticado
+
+El recorrido se realizó exclusivamente en `cretevalley-fix04a`, con el usuario, proyecto, geometrías e Issue sintéticos.
+
+- Se crearon y guardaron dos superficies en Creta. Ambas completaron análisis topográficos y los cuatro productos PVGIS.
+- En el asistente se seleccionaron ambas alternativas y tres criterios. La matriz mostró `6/6` celdas evaluables: elevación media, pendiente media e irradiación ERA5 horizontal.
+- Se generó `FIX05 Synthetic Terrain Review`, se abrió «Ver en GIS» y se recuperó la vista histórica de solo lectura.
+- El Issue recuperó modelos Copernicus GLO-30 archivados: Área 1 cargó `6400/6400` muestras; Área 2, `1482/1482`; ambos con cuadrícula completa a 30 m y referencia EGM2008. Tras recargar, se volvió a abrir el modelo de Área 1.
+- Se inspeccionaron temas claro/oscuro y viewport 390×844. GIS y DSS no mostraron overflow horizontal. No hubo errores/avisos en la consola de las pestañas principales revisadas.
+- Una caída controlada del backend GIS E2E mostró «No se pudo verificar la sesión» y «Reintentar». Tras reactivar el servicio y reintentar, se recuperaron el Issue y sus alternativas.
+
+No se generaron Issues reales ni se escribieron datos en los servicios habituales. Las capturas se inspeccionaron en navegador, pero no se materializaron en archivos externos a Git; queda pendiente guardarlas en `/tmp`.
+
+#### Regresiones y suites
+
+Dos fallos iniciales eran expectativas de test obsoletas, no fallos de la aplicación:
+
+1. `test-isolated-terrain-layers.mjs` suponía el sentido inverso del orden. `MapView` da mayor `zIndex` a la primera capa y el visor 3D aplica mayor `renderOrder` a esa misma capa. Se corrigieron las aserciones para verificar la convención compartida.
+2. `test-issue-preparation-api.mjs` conservaba el fixture anterior a FIX.04B: omitía la política de evaluación, los 21 criterios objetivos y el contrato preview v1.1/v2. Se actualizó el fixture y comprueba que la referencia parcial sigue visible, pero no es elegible para evaluación.
+
+| Suite | Resultado |
+| --- | --- |
+| GIS backend en FIX04A | 351 aprobadas; 43 omitidas. El primer intento usó el origen GIS E2E 15177 y causó 403 en tests internos; se repitió con el origen 5177 esperado por esos tests. |
+| Regresiones frontend GIS (`scripts/test-*.mjs`) | 26 scripts aprobados, incluidos orden de capas, preparación, persistencia, operaciones, topografía, superficies y productos solares. |
+| GIS frontend typecheck y build | Aprobados. Vite avisó de chunks >500 kB. |
+| DSS backend `bun run test` | 1.154 aprobadas y 3 omitidas, 116 archivos; Mongo efímero en memoria. |
+| DSS frontend `npm test -- --reporter=dot` | 1.064 aprobadas, 151 archivos. |
+| DSS frontend ESLint | Falló con 6 errores de variables no usadas y 4 avisos React Refresh/hooks en código previo, fuera de estos cambios. |
+| DSS frontend build | Aprobado en `/tmp/cretevalley-dss-build`. El build al `dist` habitual no pudo borrar un artefacto con permisos preexistentes (`EACCES`); no se cambió ese directorio. |
+| Integración FIX04A | HTTP conjunta 3/3 aprobada (publicación inmutable, TOPSIS, ARAS y revocación de autorización); regresiones GIS de preparación, elegibilidad, zonal y terreno aprobadas. |
+
+El benchmark frontend de curvas de nivel reportó 1.404 ms para 36 teselas y 56 ms para firmas; el caso 256×256 reportó 149,1 ms y 3.364 segmentos. Mide curvas/renderizado, no `_effective_valid_footprint()`. No se midieron análisis pequeños/medianos/grandes, carga inicial, recuperación, publicación o memoria; no se declara una optimización de cobertura efectiva.
+
+#### Incidencias restantes y servicios
+
+- El alta interactiva en el fixture E2E fue rechazada por Brevo HTTP 401 porque la IP del servidor no está reconocida. Se usó `seed:e2e:auth`; no se cambió correo ni configuración.
+- No se inyectaron fallos de WMS, DSS, publicación, conflicto de revisión, expiración de sesión, cancelación ni respuesta lenta desde la UI. TOPSIS/ARAS y revocación sí están cubiertos por HTTP, no por una inyección visual.
+- No se completó visualmente todo el catálogo de operaciones geométricas ni todos los estados vacío, temporal, conflictivo y de cambio de proyecto. Se probaron regresiones del coordinador, selección, buffer, simplificación y división.
+- No se midió el ciclo repetido de apertura/cierre de todos los visores ni posibles fugas de recursos.
+- Las comprobaciones de solo lectura de los stacks habituales respondieron 200 para GIS frontend/backend y WMS, DSS frontend/backend, Decision Models Service y Model Forge. PostGIS habitual y Mongo habían respondido sanos en verificaciones previas; no se modificaron sus datos. Los cuatro productos PVGIS habituales constaban instalados/publicados y con WMS válido en la verificación previa; ambos productos E2E se calcularon de nuevo en el recorrido.
+- `real-jaen-analytics-postgresql-dev-08c1-sports-data-1` seguía reiniciándose en `docker ps`. No pertenece a Crete Valley y no se tocó.
+
+`DrawingToolbar.tsx` mantuvo su SHA256 previo `07ab76ef6bf04429895a652cefc07a6fecd27f075d6a0bb36422acd8ab930e50`; queda fuera del commit. No se aplicaron migraciones, no se reconstruyeron servicios habituales y no se inició DEMO.03 ni 04D. Al cierre se limpia únicamente el stack efímero FIX04A; los stacks habituales permanecen levantados.
