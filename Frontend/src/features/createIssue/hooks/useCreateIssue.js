@@ -184,17 +184,19 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null) => 
     consensusThreshold, simulateConsensus, gisDraftContextId]);
 
   const wizardSnapshot = useMemo(() => {
-    const { gisDraftContextId: _contextId, ...wizard } = localSnapshot;
-    return wizard;
+    return Object.fromEntries(
+      Object.entries(localSnapshot).filter(([key]) => key !== "gisDraftContextId"),
+    );
   }, [localSnapshot]);
   const draftSync = useIssueDraftAutosave(draft, wizardSnapshot);
+  const flushDraftSync = draftSync.flush;
   const persistDraftNow = useCallback((overrides = {}) => {
     if (draft) {
-      return draftSync.flush({ ...wizardSnapshot, ...overrides });
+      return flushDraftSync({ ...wizardSnapshot, ...overrides });
     }
     if (storageKey) persistStoredCreateIssueData(storageKey, { ...localSnapshot, ...overrides });
     return Promise.resolve(null);
-  }, [draft, draftSync.flush, localSnapshot, storageKey, wizardSnapshot]);
+  }, [draft, flushDraftSync, localSnapshot, storageKey, wizardSnapshot]);
 
   useEffect(() => {
     if (!draft) void persistDraftNow();
@@ -484,7 +486,8 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null) => 
     let result;
     try {
       if (draft) {
-        const { selectedModel: _model, ...submission } = requestPayload.payload;
+        const submission = { ...requestPayload.payload };
+        delete submission.selectedModel;
         const saved = await draftSync.flush(wizardSnapshot, submission);
         result = await createIssueFromSavedDraft(saved);
       } else {

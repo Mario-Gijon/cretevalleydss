@@ -42,7 +42,8 @@ function AccountDraftProvider({ accountId, children }) {
       if (draft && draft.state !== "active") throw new Error("This issue draft is no longer active.");
       if (!draft) {
         const storageKey = `prevCreateIssueData:${accountId}`;
-        const { gisDraftContextId: _legacyContext, ...local } = readStoredCreateIssueData(storageKey);
+        const local = { ...readStoredCreateIssueData(storageKey) };
+        delete local.gisDraftContextId;
         if (local.draftVersion) {
           draft = await startIssueDraft(signal);
           if (!signal.aborted && draft.version === 1 && !Object.keys(draft.wizard).length && !Object.keys(draft.gis).length) {

@@ -3,7 +3,6 @@ import { Navigate, useLocation } from "react-router-dom";
 
 import { getGisLoginReturn } from "../features/auth/logic/gisLoginReturn.js";
 import {
-  APP_PATHS,
   getPrivateRedirect,
   getPublicOnlyRedirect,
 } from "./appRouteDecisions.js";

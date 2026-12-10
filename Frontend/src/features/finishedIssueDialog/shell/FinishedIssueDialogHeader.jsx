@@ -33,7 +33,6 @@ const FinishedIssueDialogHeader = () => {
     handleCloseFinishedIssueDialog,
     header,
     navigation,
-    dialog,
   } = useFinishedIssueDialogContext();
 
   const theme = useTheme();

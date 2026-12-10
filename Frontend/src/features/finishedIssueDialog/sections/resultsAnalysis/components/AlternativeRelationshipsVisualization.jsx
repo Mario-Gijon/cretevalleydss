@@ -13,6 +13,7 @@ import { HeatmapAnalyticalGraph } from "../../../../../components/analyticalGrap
 import { finishedIssueScrollbarSx } from "../resultsAnalysis.styles.js";
 import { getVisualizationReadingGuide } from "../logic/visualizationReadingGuides.js";
 import { buildAlternativeRelationshipsHeatmap } from "../logic/buildAlternativeRelationshipsHeatmap.js";
+import { hasAlternativeRelationshipsVisualization } from "../logic/hasAlternativeRelationshipsVisualization.js";
 
 const cardSx = {
   border: "1px solid rgba(83,198,214,0.16)",
@@ -30,14 +31,6 @@ const executionDescriptor = (execution) =>
   );
 const executionFacts = (execution) =>
   execution?.genericAnalysis?.facts?.alternativeRelationships || {};
-
-export const hasAlternativeRelationshipsVisualization = (executions = []) =>
-  executions.some((execution) => {
-    const phases = executionDescriptor(execution)?.phases;
-    if (!Array.isArray(phases) || phases.length === 0) return false;
-    if (executionFacts(execution).normalization?.degenerate === true) return true;
-    return phases.some((phase) => Boolean(buildAlternativeRelationshipsHeatmap(phase)));
-  });
 
 const unavailablePhaseMessage = (entry) => {
   const label = phaseLabel(entry.phase);

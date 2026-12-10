@@ -374,7 +374,6 @@ describe("AnalyticalGraph", () => {
     render(<div style={{ width: "320px" }}><AnalyticalGraph visualization={visualization} chartHeight={layout.chartHeight} chartMinWidth={layout.chartMinWidth} /></div>);
 
     const grid = screen.getByTestId("heatmap-analytical-graph");
-    const header = screen.getByTitle(criterionName);
     const alternative = screen.getByText(alternativeName);
     const cell = screen.getByLabelText((label) => label.includes(`${criterionName}: 0.75`));
     const viewport = screen.getByTestId("analytical-graph-viewport");

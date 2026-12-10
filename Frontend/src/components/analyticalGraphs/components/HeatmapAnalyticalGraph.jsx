@@ -30,7 +30,7 @@ const humanizeKey = (key) => String(key).replace(/([a-z0-9])([A-Z])/g, "$1 $2").
 const formatValue = (value, precision = 8) => typeof value === "number" && Number.isFinite(value) ? Number(value.toPrecision(precision)).toString() : String(value);
 const valuePrecision = (value) => Number.isInteger(value) && value >= 1 && value <= 15 ? value : 8;
 
-export const heatmapTooltipLines = ({ row, column, value, details }) => {
+const heatmapTooltipLines = ({ row, column, value, details }) => {
   const precision = valuePrecision(details?.valuePrecision);
   const note = typeof details?.note === "string" ? details.note : null;
   const cellValue = Number.isFinite(value) ? formatValue(value, precision) : note || "Unavailable";

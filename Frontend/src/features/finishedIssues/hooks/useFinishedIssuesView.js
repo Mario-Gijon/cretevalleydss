@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useSearchParams } from "react-router-dom";
 
@@ -82,10 +82,10 @@ export const useFinishedIssuesView = () => {
    * @param {Object} issue Issue seleccionado.
    * @returns {void}
    */
-  const openDetails = (issue) => {
+  const openDetails = useCallback((issue) => {
     setSelectedIssue(issue);
     setOpenFinishedIssueDialog(true);
-  };
+  }, []);
 
   /**
    * Cierra el diálogo de detalle y limpia selección.

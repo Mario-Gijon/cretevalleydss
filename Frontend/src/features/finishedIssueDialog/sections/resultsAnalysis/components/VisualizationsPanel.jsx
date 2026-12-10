@@ -14,7 +14,8 @@ import { useState } from "react";
 import AnalyticsIcon from "@mui/icons-material/Analytics";
 
 import { AnalyticalGraph } from "../../../../../components/analyticalGraphs";
-import AlternativeRelationshipsVisualization, { hasAlternativeRelationshipsVisualization } from "./AlternativeRelationshipsVisualization.jsx";
+import AlternativeRelationshipsVisualization from "./AlternativeRelationshipsVisualization.jsx";
+import { hasAlternativeRelationshipsVisualization } from "../logic/hasAlternativeRelationshipsVisualization.js";
 import { AnalyticalScatterChart } from "../../../graphs/components/AnalyticalScatterChart";
 import { ComparativeAnalyticalScatterChart } from "../../../graphs/components/ComparativeAnalyticalScatterChart";
 import { AnalyticalConsensusLineChart } from "../../../graphs/components/AnalyticalConsensusLineChart";
