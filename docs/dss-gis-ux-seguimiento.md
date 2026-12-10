@@ -1872,3 +1872,55 @@ El benchmark frontend de curvas de nivel reportó 1.404 ms para 36 teselas y 56 
 - `real-jaen-analytics-postgresql-dev-08c1-sports-data-1` seguía reiniciándose en `docker ps`. No pertenece a Crete Valley y no se tocó.
 
 `DrawingToolbar.tsx` mantuvo su SHA256 previo `07ab76ef6bf04429895a652cefc07a6fecd27f075d6a0bb36422acd8ab930e50`; queda fuera del commit. No se aplicaron migraciones, no se reconstruyeron servicios habituales y no se inició DEMO.03 ni 04D. Al cierre se limpia únicamente el stack efímero FIX04A; los stacks habituales permanecen levantados.
+
+## DEMO.02.FIX.05.1 — Cierre de estabilidad y preparación para la demostración
+
+**Estado: estabilización adicional realizada; cierre completo aún parcial.** Se reutilizó el Compose FIX04A aislado con la rama/checkpoints de FIX.05, sin reconstruir imágenes ni ejecutar una suite general. La integración HTTP conjunta continuó aprobando 3/3; sus pruebas de GIS focalizadas (1+1+9+12) también pasaron. El stack E2E y los stacks GIS/DSS habituales se mantuvieron operativos durante la revisión. Esta subsección separa los checks observados ahora de los escenarios pendientes; los resultados históricos de FIX.05 anteriores permanecen arriba.
+
+### Panel de capas y superficies sintéticas
+
+En el navegador se creó el proyecto sintético `FIX05.1 Visual QA` y se comprobaron dos superficies de prueba. En el panel 2D se añadió Pendientes desde el catálogo, se cambió su opacidad con arrastre continuo de 70 % a 25 %, se ocultó con el interruptor y se verificó que su tarjeta, orden y opacidad permanecían. Tras recargar, la capa seguía retenida y oculta. Después se reactivó, se retiró con la acción de eliminar, se volvió a añadir desde el catálogo y se cambió su orden mediante las flechas; el estado persistido se recuperó.
+
+La comprobación cubre visibilidad independiente de pertenencia a Capas activas para Pendientes y reordenamiento con la lista de prueba. En el asistente GIS–DSS se guardaron dos alternativas y se eligieron Superficie y Pendiente media. La matriz exacta mostró 4/4 celdas evaluables: 101,03 ha y 50,4 % para Beta; 101,03 ha y 39,88 % para Alpha. Se capturaron paso de alternativas, criterios y matriz en `gis-dss-alternatives-selected.png`, `gis-dss-criteria-selected.png` y `gis-dss-criteria-matrix.png`. El botón de transferencia final a DSS no se completó en esta sesión; la publicación HTTP FIX04A anterior sí cubre el contrato y sus fingerprints.
+
+No cubre el catálogo completo, los controles particulares de NASA, curvas y fuentes de imagen, el arrastre del asa sobre todas las tarjetas, preferencias inválidas, preferencias independientes del visor aislado ni la transición de Elevación obligatoria en 3D. No se afirma que esos casos quedaran cerrados por esta revisión.
+
+Se guardaron capturas E2E fuera del repositorio en `/tmp/cretevalley-fix05-closure/captures/`. Archivos verificados: `gis-two-alternatives.png`, `gis-surface-summary.png`, `gis-solar-results.png`, `gis-terrain-results.png`, `gis-terrain-3d.png`, `gis-mobile.png`, `gis-dss-alternatives-selected.png`, `gis-dss-criteria-selected.png`, `gis-dss-criteria-matrix.png`, `gis-layer-active.png`, `gis-layer-slider-drag.png`, `gis-layer-hidden-retained.png`, `gis-layer-after-drag.png`, `gis-layer-order.png`, `dss-issue-review-alternatives.png`, `dss-issue-review-criteria.png` y `dss-synthetic-issue-created.png`, además de los estados vacío y del proyecto. La ficha de Beta muestra el polígono en Creta, el análisis solar ERA5 guardado y el resultado topográfico recuperado. El modelo 3D del análisis persistido abrió y se capturó. A 390×844, esa vista no tuvo overflow horizontal y no se observaron errores de página. No se repitieron aperturas/cierres para medir recursos. El Issue sintético creado visualmente en DSS contiene dos alternativas y dos criterios, pero no está enlazado a las geometrías GIS; las capturas del Issue no representan una consulta histórica GIS completa. FIX04A sí comprobó por HTTP la publicación GIS–DSS, TOPSIS/ARAS y recuperación de un modelo 3D 50×43; no se guardó una captura del Issue histórico con todas sus alternativas ni del modelo 3D abierto directamente desde `Ver en GIS`.
+
+### Persistencia y cobertura efectiva
+
+En las superficies sintéticas Alpha y Beta se completaron dos análisis topográficos persistentes. Se consultó el estado y resultado de cada job y la disponibilidad de su snapshot. Para Beta se calculó además un producto solar ERA5 horizontal y quedó persistido. No se generaron datos en las bases habituales. Una solicitud inicial usó un ID de producto inexistente y devolvió 404; al usar `pvgis6.annual_irradiation.era5.horizontal.2014-2024`, Beta se calculó correctamente. El mismo producto para Alpha produjo un 500 genérico sin snapshot; no se terminó la investigación de la causa y queda como incidencia sintética no resuelta. No se presentaron resultados anteriores incompatibles como actuales.
+
+Se midió `_effective_valid_footprint()` con rásteres en memoria sintéticos EPSG:32620, 30 m, sin descargas. La memoria máxima es RSS de un proceso aislado (incluye la carga base Python/GDAL), y los tiempos son milisegundos locales, no un SLO. “Repetida” es la media de las invocaciones calientes posteriores dentro del mismo escenario.
+
+| Caso | Ventana / celdas | Máscara | Máscara/ventana (ms) | Cobertura primera / repetida (ms) | Total primera (ms) | RSS máx. (MiB) | Estado |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| Una muestra | 1×1 / 1 | Completa | 22,493 | 2,428 / 2,758 | 24,921 | 77,02 | Completa |
+| Mediana | 500×500 / 250.000 | Completa | 24,011 | 19,550 / 18,570 | 43,561 | 77,85 | Completa (~100 %) |
+| Grande | 1200×1000 / 1.200.000 | Completa | 24,074 | 88,373 / 53,436 | 112,447 | 80,04 | Completa |
+| Próxima al límite | 1999×1000 / 1.999.000 | Completa | 23,912 | 131,654 / 75,845 | 155,565 | 82,65 | Completa |
+| Supera el límite | 2001×1000 / 2.001.000 | No procesada | 12,528 | 0,009 / 0,003 | 12,536 | 76,84 | No verificada; límite de recursos |
+| MultiPolygon separado | 1000×100 / 100.000 | Dos componentes | 22,366 | 5,283 / 5,065 | 27,649 | 77,54 | Completa |
+| Hueco NoData | 256×256 / 65.536 | Hueco interior | 13,987 | 4,286 / 3,606 | 18,273 | 77,51 | Parcial (~75 %) |
+| Máscara fragmentada | 64×64 / 4.096 | 25 % NoData alterno | 14,098 | 31,160 / 30,360 | 45,258 | 80,27 | Parcial (~75 %) |
+| Borde de ráster | 100×100 / 10.000 | Huella disponible 50 % | 13,065 | 1,838 / 1,294 | 14,902 | 77,02 | Parcial (~50 %) |
+
+La ruta cercana al límite completó el cálculo en unos 156 ms en este entorno; la ventana superior al presupuesto se rechazó como `unverified`/`resource-bound-exceeded` y no se convirtió en cobertura total. No se implementó una optimización: la medición no demuestra que omitir Polygonize sea necesario, y no se hizo una comparación de equivalencia para una ruta alternativa. En la salida del proceso sintético GDAL escribió avisos de destrucción SWIG; no se determinó una fuga en el proceso de aplicación y esos avisos no se interpretan como evidencia de crecimiento de memoria persistente.
+
+### Limpieza técnica DSS
+
+Se corrigieron los errores de lint sin desactivar reglas: se retiraron propiedades no utilizadas, se estabilizó la dependencia del callback de guardado, se hizo interna una función usada solo como helper y se movió el predicado compartido de visualizaciones a un módulo lógico sin componentes React. `npm run lint` terminó con código 0 y sin avisos. Regresiones focalizadas: `useCreateIssue.test.jsx` (19 aprobadas) y `VisualizationsPanel.test.jsx` (40 aprobadas); además, la prueba de visualización analítica focalizada previa pasó 27 casos. No se repitió la suite frontend completa.
+
+`npm run build -- --outDir /tmp/cretevalley-dss-build-fix051` compiló correctamente (14.265 módulos). El build convencional a `Frontend/dist` no pudo sustituir un bundle preexistente por `EACCES`: se observaron 50 artefactos `nobody:nobody` y el directorio `dist/assets` pertenece a ese mismo usuario. `chown` fue rechazado por el entorno; no se cambiaron permisos ni se eliminaron artefactos. El build fuera del repositorio confirma que el código compila, pero el problema de propietario del directorio habitual sigue pendiente de una corrección administrativa segura.
+
+La conexión a MongoDB **habitual** se comprobó aparte del Mongo E2E mediante un ping de solo lectura ejecutado desde el backend DSS habitual; `ping` y `databaseConnected` fueron verdaderos. No se imprimió la URI ni se escribieron documentos.
+
+### Recuperación y tiempos habituales
+
+No se ejecutaron desde navegador los casos pendientes de desconectar DSS durante un borrador, error/timeout ambiguo de publicación, expiración visual de sesión, conflicto de revisión después de la preparación, WMS no disponible, respuesta lenta/cancelación ni cambio de selección con peticiones concurrentes. La integración HTTP FIX04A cubre publicación idempotente, fingerprints/autorización y evaluación; revocación se cubre en HTTP, pero no se usó como sustituto de la verificación visual de sesión caducada. No se instrumentaron tiempos de carga GIS/DSS, análisis, recuperación, publicación o apertura/cierre repetido de 3D; por tanto no se publica una tabla de latencias habituales ni una conclusión sobre fugas de WebGL.
+
+### Resultado de cierre
+
+Los escenarios verificados no evidenciaron un defecto P0/P1 reproducible en la funcionalidad cubierta. El panel conserva visibilidad, opacidad y orden al ocultar y recargar; la elegibilidad/resultado GIS–DSS mantiene las garantías probadas por FIX04A; el guardarraíl de 2.000.000 celdas falla de forma explícita; la ficha persistida y su modelo 3D se comprobaron visualmente; el viewport móvil no desbordó; y el ping habitual a MongoDB fue satisfactorio. Quedan la captura del Issue histórico GIS enlazado, la recuperación UI enumerada arriba, la causa del 500 solar de Alpha y la reparación segura del propietario de `dist`. En consecuencia, FIX.05.1 queda **parcialmente cerrado** y no se recomienda anunciar DEMO.03 como preparado hasta revisar estos puntos. Esta conclusión no bloquea la preparación técnica posterior, pero requiere que el supervisor acepte las limitaciones o autorice su cierre.
+
+Los servicios habituales GIS/DSS permanecen levantados. Los recursos sintéticos FIX04A se limpian con el script oficial después de conservar estas capturas y mediciones. `DrawingToolbar.tsx` permanece intacto y fuera del commit.
