@@ -29,7 +29,7 @@ const executionFingerprint = sha("5");
 const contentFingerprint = sha("6");
 const value = 0;
 
-function makeDocument(overrides = {}) {
+function makeDocument(overrides = {}, algorithmVersion = "1.0.3") {
   const product = {
     id: definition.product_id, provider: definition.provider, provider_version: "6", dataset_release: "1.0.0",
     source: "SARAH3", variable: "annual_irradiation", plane: "horizontal", period: "2014-2024",
@@ -46,7 +46,7 @@ function makeDocument(overrides = {}) {
     observed_unit_tag: "kWh/m²/year", pixel_interpretation: "Area", data_type: "Float32",
   };
   const result = {
-    schema_version: "1.0", algorithm_version: "1.0.2", status: "available", product,
+    schema_version: "1.0", algorithm_version: algorithmVersion, status: "available", product,
     source_file_identity: sourceFile, source_raster_metadata: raster,
     method: { weighting: "native-cell area" },
     statistics: { weighted_mean: value },
@@ -144,7 +144,7 @@ function makeDocument(overrides = {}) {
       geometry_revision: 1, product_id: product.id, source: product.source, plane: product.plane,
       period: product.period, unit: product.unit, grid_resolution_degrees: product.resolution_degrees,
       geometry_crs: "EPSG:4326", persistence_schema_version: "1.0", result_schema_version: "1.0",
-      algorithm_version: "1.0.2", data_status: "available",
+      algorithm_version: algorithmVersion, data_status: "available",
       geometry_identity: {
         postgis_ewkb_fingerprint_format: "sha256-postgis-ewkb-v1", postgis_ewkb_fingerprint: geometryFingerprint,
         solar_geojson_fingerprint_format: "sha256-solar-canonical-geojson-binary64-v1",
@@ -175,6 +175,11 @@ function applyOverrides(document, overrides) {
 
 describe("frozen solar publication contract", () => {
   const ownerUserId = "a".repeat(24);
+
+  it.each(["1.0.1", "1.0.2", "1.0.3"])("accepts a complete historical/current algorithm version %s", (algorithmVersion) => {
+    const publication = makeDocument({}, algorithmVersion);
+    expect(validateSolarPublicationDocument(publication, ownerUserId).cellSources).toHaveLength(1);
+  });
 
   it("accepts a complete 1.2 frozen zero value and exact preparation identity", () => {
     const publication = makeDocument();
