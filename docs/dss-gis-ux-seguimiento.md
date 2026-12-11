@@ -1917,7 +1917,7 @@ La conexión a MongoDB **habitual** se comprobó aparte del Mongo E2E mediante u
 
 ### Recuperación y tiempos habituales
 
-No se ejecutaron desde navegador los casos pendientes de desconectar DSS durante un borrador, error/timeout ambiguo de publicación, expiración visual de sesión, conflicto de revisión después de la preparación, WMS no disponible, respuesta lenta/cancelación ni cambio de selección con peticiones concurrentes. La integración HTTP FIX04A cubre publicación idempotente, fingerprints/autorización y evaluación; revocación se cubre en HTTP, pero no se usó como sustituto de la verificación visual de sesión caducada. No se instrumentaron tiempos de carga GIS/DSS, análisis, recuperación, publicación o apertura/cierre repetido de 3D; por tanto no se publica una tabla de latencias habituales ni una conclusión sobre fugas de WebGL.
+Playwright completó la recuperación solar demorada con cambio de geometría: retuvo el GET de Alpha, volvió a Áreas, seleccionó una geometría sintética distinta y liberó la respuesta. El panel conservó la selección nueva, no mostró valores cruzados, no dejó carga permanente y no produjo excepciones. No se inyectaron desde navegador desconexión de DSS durante un borrador, timeout ambiguo de publicación, expiración visual, conflicto después de preparación ni WMS no disponible. La integración HTTP FIX04A cubre publicación idempotente, fingerprints/autorización y evaluación; revocación se cubrió por HTTP. No se midieron latencias generales ni apertura/cierre repetido de 3D.
 
 ### Resultado de cierre
 
@@ -1935,4 +1935,14 @@ Se cubrieron tres estados de recuperación con el servicio real E2E: DSS no disp
 
 El propietario de Frontend/dist/assets e index.html es nobody:nobody; los timestamps actuales son del 1 de diciembre. No se pudo atribuir retrospectivamente el proceso creador. El servidor habitual monta el checkout y ejecuta Bun dev; el frontend FIX04A usa usuario 0:0; ninguno estaba compilando dist al inspeccionarlo. No se tocaron permisos. La salida temporal de build permanece como alternativa; si Mario quiere habilitar el build convencional, el comando acotado es sudo chown -R mario:mario /home/mario/Documents/Trabalo/Proyectos/CreteValley/CreteValleyDSS/Frontend/dist, solo sobre Frontend/dist.
 
-**Límites:** la inyección visual de respuesta lenta mientras cambia el proyecto o la selección no se completó; las preferencias aisladas inválidas tampoco se pudieron revisar en navegador por el diálogo obligatorio del workspace. La geometría exacta de FIX05.1 no era recuperable. Las pruebas y recorridos se limitaron a FIX04A y no se ejecutaron TOPSIS, ARAS ni suites generales en este hito.
+**Límites:** la geometría exacta de FIX05.1 no era recuperable y no se midieron latencias generales. La respuesta lenta se comprobó durante recuperación de snapshots, no durante el preview exacto que bloquea la edición; las preferencias aisladas sí se revisaron con un workspace autenticado. TOPSIS y ARAS se ejecutaron en la integración HTTP FIX04A, pero no desde el Issue visual sintético; no se ejecutaron suites generales.
+
+### Cierre final de comprobaciones — 11 de diciembre de 2026
+
+El backend DSS habitual contiene el mismo módulo `solarPublicationContract.js` que este checkout (SHA256 `ee2b4709ab29e6b5af496aab74b73ef5d1b41505ef884620d25ac9153f0d3921`). La regresión focalizada `tests/solarPublicationContract.test.js` pasó 14/14 en el contenedor habitual. El contrato acepta publicaciones 1.0.1, 1.0.2 y 1.0.3, conserva la incompatibilidad entre versiones de procesamiento distintas y valida el documento congelado.
+
+La integración HTTP FIX04A aprobó 3/3, con transferencia GIS–DSS, publicación inmutable, TOPSIS, ARAS, elegibilidad, fingerprints y autorización. La recuperación de Alpha conservó cuatro snapshots actuales 1.0.3 y dos históricos 1.0.2 sin reinterpretar ni eliminar los anteriores. El código de producto DSS no se modificó en este cierre.
+
+Las capturas y payloads sintéticos se preservaron en `/tmp/cretevalley-fix052/`; el inventario previo a limpieza y las coordenadas de Alpha/Beta están en `evidence/fix04a-cleanup-preflight.json` y `evidence/reproduction-fixture.json`. El escaneo final de los nueve JSON preservados no encontró claves de credenciales ni JWT. Se ejecutó exclusivamente `./scripts/e2e/fix04a.sh clean`; desaparecieron los recursos etiquetados `cretevalley-fix04a`, mientras los volúmenes externos de QGIS y dependencias permanecieron. Los servicios habituales GIS/DSS continuaron activos, MongoDB respondió al ping de solo lectura y las comprobaciones de salud internas GIS→DSS y DSS→GIS dieron HTTP 200.
+
+FIX.05.2 queda cerrado para el defecto y las comprobaciones especificadas. No se inició DEMO.03 ni 04D. Puede prepararse DEMO.03 cuando se solicite; el problema de propietario de `Frontend/dist` permanece anotado y no bloquea la demostración.
