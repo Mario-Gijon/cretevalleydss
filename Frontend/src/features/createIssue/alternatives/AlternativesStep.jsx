@@ -124,29 +124,31 @@ export const AlternativesStep = () => {
 
   return (
     <Stack spacing={1.5} sx={createIssueStepContainerSx}>
-      <Stack spacing={0.25}>
-        <Typography variant="h6">
-          Alternatives
-        </Typography>
-        <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 900 }}>
-          {alternatives.length} added
-        </Typography>
-      </Stack>
-
-      {Boolean(getIndependentGisUrl()) && <Stack spacing={0.75} sx={{ p: 1.25, border: `1px solid ${theme.palette.divider}`, borderRadius: 2, bgcolor: theme.palette.action.hover }}>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} justifyContent="space-between">
-          <Typography variant="subtitle2">Geographical alternatives</Typography>
+      <Stack
+        direction="row"
+        spacing={1}
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ minWidth: 0, flexWrap: "wrap" }}
+      >
+        <Stack spacing={0.25} sx={{ minWidth: 0 }}>
+          <Typography variant="h6">Alternatives</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 900 }}>
+            {alternatives.length} added
+          </Typography>
+        </Stack>
+        {Boolean(getIndependentGisUrl()) && (
           <Button
             variant="outlined"
             color="info"
             startIcon={<PublicIcon />}
             onClick={handleCreateGeographicalAlternatives}
             disabled={gisHandoffBusy}
-            sx={{ flexShrink: 0 }}
-          >{gisHandoffBusy ? "Opening GIS…" : "Open Crete Valley GIS"}</Button>
-        </Stack>
-        {gisHandoffError && <Alert severity="error" onClose={() => setGisHandoffError("")}>{gisHandoffError}</Alert>}
-      </Stack>}
+            sx={{ flexShrink: 0, whiteSpace: "nowrap" }}
+          >{gisHandoffBusy ? "Opening GIS…" : "Open GIS"}</Button>
+        )}
+      </Stack>
+      {gisHandoffError && <Alert severity="error" onClose={() => setGisHandoffError("")}>{gisHandoffError}</Alert>}
 
       <Stack spacing={0.75}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} alignItems="stretch">
