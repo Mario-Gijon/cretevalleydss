@@ -19,9 +19,11 @@ import ExpandMore from "@mui/icons-material/ExpandMore";
 import EditIcon from "@mui/icons-material/Edit";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import AppIconButton from "../../../../components/StyledComponents/AppIconButton";
 
 import { CriterionWeightField } from "./CriterionWeightField";
+import { getCreateIssueCriterionDisplayName } from "../../logic/createIssueDisplayLabels";
 
 export const CriteriaItem = ({
   item,
@@ -58,6 +60,7 @@ export const CriteriaItem = ({
   const gisSource = item?.gisSource;
   const isGisCriterion = gisSource?.provider === "cretevalley-gis"
     && Boolean(gisSource.publicationId && gisSource.criterionId);
+  const displayName = getCreateIssueCriterionDisplayName(item);
 
   const weightFieldMode =
     isLeaf && (creatorWeightMode === "manual" || creatorWeightMode === "fuzzy")
@@ -147,16 +150,22 @@ export const CriteriaItem = ({
                   sx={{ "& .MuiInputBase-input": { fontWeight: 850 } }}
                 />
               ) : (
-                <Tooltip title={isGisCriterion ? "Defined by GIS" : ""}>
-                  <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+                <Stack direction="row" alignItems="center" spacing={0.65} sx={{ minWidth: 0 }}>
+                  {isGisCriterion ? (
+                    <Tooltip title="Defined by GIS">
+                      <MapOutlinedIcon sx={{ flexShrink: 0, fontSize: 16, color: "text.secondary" }} />
+                    </Tooltip>
+                  ) : null}
+                  <Tooltip title={item.name} placement="top-start">
                     <Typography
+                      component="span"
                       variant="body2"
                       sx={{ fontWeight: 900, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                     >
-                      {item.name}
+                      {displayName}
                     </Typography>
-                  </Stack>
-                </Tooltip>
+                  </Tooltip>
+                </Stack>
               )}
             </Stack>
 
@@ -233,7 +242,7 @@ export const CriteriaItem = ({
               helperText={`${editCriterionDescription.length} / 500`}
             />
           ) : item.description ? (
-            <Tooltip title={isGisCriterion ? "Defined by GIS" : ""}>
+            <Tooltip title={item.description} placement="top-start">
               <Typography
                 variant="caption"
                 sx={{

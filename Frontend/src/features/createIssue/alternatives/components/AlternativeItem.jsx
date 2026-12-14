@@ -1,5 +1,6 @@
-import { ListItem, ListItemText, IconButton, TextField, Stack, Tooltip } from "@mui/material";
+import { ListItem, ListItemText, IconButton, TextField, Stack, Tooltip, Typography } from "@mui/material";
 import { Edit as EditIcon, Delete as DeleteIcon, CheckRounded as CheckRoundedIcon, CloseRounded as CloseRoundedIcon } from "@mui/icons-material";
+import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 
 export const AlternativeItem = ({
   item,
@@ -62,20 +63,31 @@ export const AlternativeItem = ({
         </Stack>
       ) : (
         <ListItemText
-          primary={item.name}
-          secondary={item.description || null}
+          disableTypography
+          primary={(
+            <Stack direction="row" alignItems="center" spacing={0.65} sx={{ width: "100%", minWidth: 0 }}>
+              {isGisAlternative ? (
+                <Tooltip title="From Crete Valley GIS">
+                  <MapOutlinedIcon sx={{ flexShrink: 0, fontSize: 16, color: "text.secondary" }} />
+                </Tooltip>
+              ) : null}
+              <Tooltip title={item.name} placement="top-start">
+                <Typography component="span" variant="body1" sx={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {item.name}
+                </Typography>
+              </Tooltip>
+            </Stack>
+          )}
+          secondary={item.description ? (
+            <Tooltip title={item.description} placement="top-start">
+              <Typography component="span" variant="body2" sx={{ width: "100%", whiteSpace: "pre-wrap", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 3, overflow: "hidden" }}>
+                {item.description}
+              </Typography>
+            </Tooltip>
+          ) : null}
           sx={{
-            wordBreak: "break-word",
-            display: "-webkit-box",
-            WebkitBoxOrient: "vertical",
-            WebkitLineClamp: 2,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "normal",
+            minWidth: 0,
             maxWidth: "calc(100% - 96px)",
-          }}
-          secondaryTypographyProps={{
-            sx: { whiteSpace: "pre-wrap", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 3, overflow: "hidden" },
           }}
         />
       )}

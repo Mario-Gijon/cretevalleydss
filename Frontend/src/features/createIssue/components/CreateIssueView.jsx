@@ -23,6 +23,7 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import CancelOutlinedIcon from "@mui/icons-material/CancelOutlined";
 import DeleteForeverOutlinedIcon from "@mui/icons-material/DeleteForeverOutlined";
 import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
@@ -174,7 +175,7 @@ const CreateIssueViewContent = () => {
                       "&:hover": { color: "error.main", bgcolor: "action.hover" },
                     }}
                   >
-                    <CancelOutlinedIcon fontSize="small" />
+                    <DeleteOutlineIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
               </>}

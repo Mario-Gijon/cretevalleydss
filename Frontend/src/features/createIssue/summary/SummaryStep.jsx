@@ -22,6 +22,7 @@ import {
 import { useTheme } from "@mui/material/styles";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
@@ -288,9 +289,18 @@ export const SummaryStep = () => {
                   key={alternative.id}
                   sx={getCreateIssueSummaryAlternativeItemSx(theme)}
                 >
-                  <Typography variant="body2" sx={{ fontWeight: 950 }}>
-                    {alternative.name}
-                  </Typography>
+                  <Stack direction="row" spacing={0.65} alignItems="center" sx={{ minWidth: 0 }}>
+                    {alternative?.gisSource?.provider === "cretevalley-gis" ? (
+                      <Tooltip title="From Crete Valley GIS">
+                        <MapOutlinedIcon sx={{ flexShrink: 0, fontSize: 16, color: "text.secondary" }} />
+                      </Tooltip>
+                    ) : null}
+                    <Tooltip title={alternative.name} placement="top-start">
+                      <Typography variant="body2" sx={{ fontWeight: 950, minWidth: 0, overflowWrap: "anywhere" }}>
+                        {alternative.name}
+                      </Typography>
+                    </Tooltip>
+                  </Stack>
                   {alternative.description ? (
                     <Typography variant="body2" sx={{ color: "text.secondary", whiteSpace: "pre-wrap" }}>
                       {alternative.description}

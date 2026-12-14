@@ -6,9 +6,12 @@ import {
   Divider,
   Stack,
   Typography,
+  Tooltip,
   styled,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
+import { getCreateIssueCriterionDisplayName } from "../../logic/createIssueDisplayLabels";
 
 const GlassAccordion = styled(Accordion)(() => ({
   transition: "transform 0.2s, boxShadow 0.2s, background 0.3s",
@@ -26,6 +29,7 @@ const GlassAccordion = styled(Accordion)(() => ({
 
 export const CriterionAccordion = ({ criterion, weightMap, elevation = 1 }) => {
   const isLeaf = !criterion.children || criterion.children.length === 0;
+  const isGisCriterion = criterion?.gisSource?.provider === "cretevalley-gis";
 
   const weight = weightMap?.[criterion.name];
 
@@ -48,9 +52,16 @@ export const CriterionAccordion = ({ criterion, weightMap, elevation = 1 }) => {
         <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" width="100%">
           <Stack spacing={0.35} sx={{ minWidth: 0 }}>
             <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-              <Typography variant="body1" sx={{ color: "#FFFFFF", overflowWrap: "anywhere" }}>
-                {criterion.name}
-              </Typography>
+              {isGisCriterion ? (
+                <Tooltip title="Defined by GIS">
+                  <MapOutlinedIcon sx={{ flexShrink: 0, fontSize: 16, color: "text.secondary" }} />
+                </Tooltip>
+              ) : null}
+              <Tooltip title={criterion.name} placement="top-start">
+                <Typography variant="body1" sx={{ color: "#FFFFFF", minWidth: 0, overflowWrap: "anywhere" }}>
+                  {getCreateIssueCriterionDisplayName(criterion)}
+                </Typography>
+              </Tooltip>
               {elevation === 1 && (
               <Chip
                 variant="outlined"

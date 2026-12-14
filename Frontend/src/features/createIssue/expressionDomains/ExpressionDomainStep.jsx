@@ -43,6 +43,7 @@ import {
   formatSupportedExpressionDomainRequirement,
 } from "../../../utils/expressionDomains";
 import { validateExpressionDomainEvaluation } from "../../expressionDomains";
+import { getCreateIssueCriterionDisplayName } from "../logic/createIssueDisplayLabels";
 import { CreateIssueInfoNote } from "../components/CreateIssueInfoNote";
 import { getIssueDraftObjectiveValues } from "../../../services/issueDraft.service";
 
@@ -644,7 +645,7 @@ export const ExpressionDomainStep = () => {
                 </Box>
                 {gisLeafCriteria.map((criterion) => (
                   <Stack key={criterion.id} direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ py: 0.25 }}>
-                    <Typography variant="body2" sx={{ minWidth: { sm: 160 }, fontWeight: 800 }}>{criterion.name}</Typography>
+                    <Typography variant="body2" title={criterion.name} sx={{ minWidth: { sm: 160 }, fontWeight: 800 }}>{getCreateIssueCriterionDisplayName(criterion)}</Typography>
                     <Stack spacing={0.25} sx={{ minWidth: 0 }}>
                       {renderGisEvaluationSelector(criterion)}
                       {renderGisDomainStatus(criterion)}
@@ -671,8 +672,8 @@ export const ExpressionDomainStep = () => {
                   <Fragment key={criterion.id || criterion.name}>
                     {criterion?.gisSource ? (
                       <Stack spacing={0.45} sx={{ minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 950, color: "text.primary", minWidth: 0, pr: { sm: 0.5 } }}>
-                          {criterion.name}
+                        <Typography variant="body2" title={criterion.name} sx={{ fontWeight: 950, color: "text.primary", minWidth: 0, pr: { sm: 0.5 } }}>
+                          {getCreateIssueCriterionDisplayName(criterion)}
                         </Typography>
                         {renderGisEvaluationSelector(criterion)}
                       </Stack>
