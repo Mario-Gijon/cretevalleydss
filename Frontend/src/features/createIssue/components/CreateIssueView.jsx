@@ -15,8 +15,6 @@ import {
   Button,
   IconButton,
   Tooltip,
-  Menu,
-  MenuItem,
   Box,
   Avatar,
 } from "@mui/material";
@@ -29,7 +27,7 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
-import MoreVertIcon from "@mui/icons-material/MoreVert";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
 import { AlternativesStep } from "../alternatives/AlternativesStep";
 import { CriteriaStep } from "../criteria/CriteriaStep";
@@ -68,7 +66,6 @@ const CreateIssueViewContent = () => {
   const [discardOpen, setDiscardOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [discardError, setDiscardError] = useState("");
-  const [draftMenuAnchor, setDraftMenuAnchor] = useState(null);
 
   const {
     loading,
@@ -149,28 +146,19 @@ const CreateIssueViewContent = () => {
                 </span>
               </Tooltip>
               {draftStatus.kind !== "new" && <>
-                <Tooltip title="Draft options">
+                <Tooltip title="Discard draft">
                   <IconButton
                     size="small"
-                    aria-label="Draft options"
-                    aria-haspopup="menu"
-                    aria-expanded={Boolean(draftMenuAnchor)}
-                    onClick={(event) => setDraftMenuAnchor(event.currentTarget)}
+                    aria-label="Discard draft"
+                    onClick={() => { setDiscardError(""); setDiscardOpen(true); }}
+                    sx={{
+                      color: "text.secondary",
+                      "&:hover": { color: "error.main", bgcolor: "action.hover" },
+                    }}
                   >
-                    <MoreVertIcon fontSize="small" />
+                    <DeleteOutlineIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
-                <Menu
-                  anchorEl={draftMenuAnchor}
-                  open={Boolean(draftMenuAnchor)}
-                  onClose={() => setDraftMenuAnchor(null)}
-                >
-                  <MenuItem onClick={() => {
-                    setDraftMenuAnchor(null);
-                    setDiscardError("");
-                    setDiscardOpen(true);
-                  }}>Discard draft</MenuItem>
-                </Menu>
               </>}
             </Stack>}
             <Typography
