@@ -410,6 +410,7 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     expect(solarWizardCriterion.gisSource.cellSources).toHaveLength(3);
     expect(result.wizard.alternatives.filter(({ gisSource }) => gisSource?.provider === "cretevalley-gis")).toHaveLength(3);
     const verifiedValuesResponse = await dss("get", `${drafts}/${draftId}/objective-values`).expect(200);
+    expect(verifiedValuesResponse.body.data.draftVersion).toBe(result.version);
     const verifiedValuesByCriterion = new Map(verifiedValuesResponse.body.data.criteria.map((item) => [item.criterionId, item]));
     expect(verifiedValuesByCriterion.get(solarWizardCriterion.id)?.values.filter((item) => item.evaluationEligible))
       .toHaveLength(3);
@@ -434,6 +435,7 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       expect(criterion.gisSource.cellSources.some((item) => item.geometryId === deliberatelyRemovedGeometry)).toBe(false);
     }
     const reducedObjectiveValues = await dss("get", `${drafts}/${draftId}/objective-values`).expect(200);
+    expect(reducedObjectiveValues.body.data.draftVersion).toBe(reduced.body.data.version);
     const reducedSolar = reducedObjectiveValues.body.data.criteria.find((item) => item.criterionId === solarWizardCriterion.id);
     expect(reducedSolar.values.filter((item) => item.evaluationEligible)).toHaveLength(2);
     expect(reducedSolar.values.find((item) => item.alternativeId === manual.id)).toMatchObject({ status: "missing_source", value: null });
@@ -809,7 +811,7 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     expect(standaloneWizard.criteria).toEqual([expect.objectContaining({
       id: retainedManualCriterion.id, name: retainedManualCriterion.name,
     })]);
-    expect(await Issue.countDocuments()).toBe(1);
+    expect(await Issue.countDocuments({ ownerId: owner._id })).toBe(1);
     expectSameFrozenSource((await requireGis(owner, viewPath, {}, 200)).body);
     if (process.env.C6_EVIDENCE_FILE) {
       const topographicTransfer = ["elevation-mean-m", "slope-mean-percent"].map((criterionId) => {

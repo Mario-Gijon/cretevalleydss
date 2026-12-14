@@ -223,6 +223,7 @@ describe("private Issue drafts", () => {
 
     const response = await request(app).get(`${path}/${saved._id}/objective-values`).set("Authorization", bearer(alice));
     expect(response.status).toBe(200);
+    expect(response.body.data.draftVersion).toBe(saved.version);
     expect(response.body.data.criteria[0]).toMatchObject({
       criterionId: "stable-gis-criterion",
       unit: "m",
