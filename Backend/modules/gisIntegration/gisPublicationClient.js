@@ -233,7 +233,8 @@ export async function publishPreparedGisSelection(draft, actorUserId, preparatio
   }
   return full.map((publication) => {
     const schema = publication.publication_schema_version;
-    if (schema !== "objective-comparison-publication-1.3") {
+    const compatibleTraditionalLegacySchema = schema === "objective-comparison-publication-1.1" && !hasSolar;
+    if (schema !== "objective-comparison-publication-1.3" && !compatibleTraditionalLegacySchema) {
       throw publicationError("PUBLICATION_INVALID", "GIS returned an unsupported publication version.");
     }
     const solarSummary = solarSummaryByProject.get(publication.source?.project_id);

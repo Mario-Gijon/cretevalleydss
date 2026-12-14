@@ -92,6 +92,64 @@ describe("authenticated GIS preparation client", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("accepts the current GIS 1.1 publication contract for traditional criteria", async () => {
+    configure();
+    const publicationId = "a5000000-0000-0000-0000-000000000001";
+    const publication = {
+      id: publicationId,
+      publication_schema_version: "objective-comparison-publication-1.1",
+      source: { project_id: projectId, project_name: "Synthetic project" },
+      criteria: [{ id: "geometry-area-ha", name: "Area", unit: "ha" }],
+      comparison: { alternatives: [{
+        geometry_id: geometryId, name: "Parcel", geometry_type: "Polygon", geometry_revision: 1,
+        geometry_fingerprint: "d".repeat(64),
+      }] },
+    };
+    const fetch = vi.fn(async (url) => url.endsWith("/issue-preparation/publications")
+      ? Response.json({ publications: [{ id: publicationId }] })
+      : Response.json(publication));
+    vi.stubGlobal("fetch", fetch);
+    const draft = {
+      _id: draftId, version: 3,
+      gis: {
+        alternatives: [{ projectId, geometryId, version: "e".repeat(64) }],
+        criteria: ["geometry-area-ha"],
+        reviewedPreparation: {
+          state: "reviewed", draftVersion: 3,
+          formatVersion: "issue-preparation-sha256-v2", fingerprint,
+        },
+      },
+    };
+
+    await expect(publishPreparedGisSelection(draft, owner, fingerprint)).resolves.toEqual([
+      expect.objectContaining({
+        publicationSchemaVersion: "objective-comparison-publication-1.1",
+        projectId,
+        alternatives: [expect.objectContaining({ geometryId, name: "Parcel" })],
+      }),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not accept the GIS 1.1 publication contract for solar criteria", async () => {
+    configure();
+    const publicationId = "a5000000-0000-0000-0000-000000000002";
+    const publication = {
+      id: publicationId,
+      publication_schema_version: "objective-comparison-publication-1.1",
+      source: { project_id: projectId },
+      criteria: [{ id: criterion, name: "Solar irradiation", unit: "kWh/m²/year" }],
+      comparison: { alternatives: [{ geometry_id: geometryId, name: "Parcel" }] },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url) => url.endsWith("/issue-preparation/publications")
+      ? Response.json({ publications: [{ id: publicationId }] })
+      : Response.json(publication)));
+
+    await expect(publishPreparedGisSelection(makeDraft(), owner, fingerprint)).rejects.toMatchObject({
+      code: "GIS_SOLAR_PUBLICATION_INVALID",
+    });
+  });
+
   it("requests an exact server preview using only the persisted selection", async () => {
     configure();
     const response = {

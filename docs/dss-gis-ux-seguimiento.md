@@ -1946,3 +1946,40 @@ La integración HTTP FIX04A aprobó 3/3, con transferencia GIS–DSS, publicaci�
 Las capturas y payloads sintéticos se preservaron en `/tmp/cretevalley-fix052/`; el inventario previo a limpieza y las coordenadas de Alpha/Beta están en `evidence/fix04a-cleanup-preflight.json` y `evidence/reproduction-fixture.json`. El escaneo final de los nueve JSON preservados no encontró claves de credenciales ni JWT. Se ejecutó exclusivamente `./scripts/e2e/fix04a.sh clean`; desaparecieron los recursos etiquetados `cretevalley-fix04a`, mientras los volúmenes externos de QGIS y dependencias permanecieron. Los servicios habituales GIS/DSS continuaron activos, MongoDB respondió al ping de solo lectura y las comprobaciones de salud internas GIS→DSS y DSS→GIS dieron HTTP 200.
 
 FIX.05.2 queda cerrado para el defecto y las comprobaciones especificadas. No se inició DEMO.03 ni 04D. Puede prepararse DEMO.03 cuando se solicite; el problema de propietario de `Frontend/dist` permanece anotado y no bloquea la demostración.
+
+## RELEASE.DSS.GIS.01 — Cierre funcional y experiencia de integración GIS–DSS
+
+**Estado: apto para una demostración de escritorio de los recorridos comprobados, con límites documentados.** Checkpoints de entrada: GIS `660766a2afbd52eb950a70cdb4e4a2f0c323ca67`; DSS `682539a702b246278e0bede25d34e42e90ac1bef`, ambos en `feat/gis-dss-integration`. GIS no recibió cambios de esta tarea; `CartographicLayerPanel.tsx` y `DrawingToolbar.tsx` conservan sus modificaciones locales sin tocar ni publicar.
+
+### Defectos confirmados y correcciones DSS
+
+1. **Contrato GIS tradicional.** El flujo GIS actual emite `objective-comparison-publication-1.1` para publicaciones sin criterios solares. DSS rechazaba cualquier versión distinta de 1.3, aunque 1.1 sí es el contrato actual para ese caso tradicional. El cliente DSS acepta 1.1 únicamente cuando la selección no contiene criterios solares; las publicaciones solares continúan exigiendo 1.3. La regresión de `gisPublicationClient` pasó 8/8, incluidos aceptación del caso tradicional y rechazo de 1.1 si hay solares.
+2. **Avisos previos a crear el Issue.** En el paso de dominios se mostraba una alerta repetida por cada criterio diciendo que no había valores GIS, aunque la compatibilidad con el dominio se determina al crear el Issue. Se sustituyeron esas alertas engañosas por una única nota informativa agrupada; las referencias de cobertura parcial y los rangos/incompatibilidades de valores disponibles permanecen visibles. La regresión focalizada de `ExpressionDomainStep` pasó 4/4 y ESLint focalizado terminó sin errores.
+
+No se cambiaron modelos, cálculos, unidades, persistencia, reglas de elegibilidad ni Issue reales.
+
+### Recorridos y resultados
+
+| Área | Estado y evidencia |
+| --- | --- |
+| Integración HTTP FIX04A | **PASS, 3/3 escenarios.** Transferencia GIS–DSS, publicación/revisión inmutable, selección multialternativa y multiproyecto, geometría derivada, topografía/solar, elegibilidad, TOPSIS, ARAS y permisos/revocación. Las celdas GIS automáticas quedaron protegidas y los valores manuales pudieron evaluarse. |
+| GIS focalizado | **PASS:** terreno plano 1/1; hueco de mosaico 1/1; zonal 13/13; criterios objetivos 14/14; preparación de Issue 14/14. |
+| DSS focalizado | **PASS:** cliente de publicación 8/8; paso de dominios 4/4. No existe script de typecheck frontend. |
+| Navegador — preparación | **PASS:** tres superficies sintéticas persistidas en Creta (incluida una unión derivada), con topografía y PVGIS comparables. La selección de siete criterios (superficie, elevación media, pendiente media y los cuatro criterios solares) produjo 21/21 celdas evaluables; los valores coincidieron con las fichas y no hubo cobertura parcial. |
+| Navegador — Issue y TOPSIS | **PASS:** Issue sintético con tres alternativas GIS, siete criterios GIS y un criterio manual, con pesos ilustrativos iguales. Se guardó y envió la evaluación, se ejecutó TOPSIS y se recuperó la vista final. Resultado reproducido mediante cálculo independiente: Unión derivada `0.74542936` (UI `0.7454`), Área 2 `0.40968607` (UI `0.4097`), Área 1 `0.12609610` (UI `0.1261`). |
+| Consulta histórica | **PASS, Issue finalizado:** `Ver en GIS` mostró las tres geometrías y el snapshot publicado en modo de solo lectura; la navegación a modelos 3D y el retorno a DSS conservaron la clasificación. Tras cambiar y guardar una revisión de la geometría sintética Área 1 (13,38 a 13,23 km²), el Issue mantuvo el área y la geometría publicadas anteriormente (13,38 km²), sin sustituir el snapshot por el estado actual. |
+| Build | **PASS:** Vite compiló 14.265 módulos en `/tmp/cretevalley-dss-gis01-build`. Se mantiene el aviso existente de chunks mayores de 500 kB. No se tocó `Frontend/dist`, cuyo problema previo de permisos sigue documentado. |
+| Salud de FIX04A | **PASS:** `status` y `verify` finalizaron con código 0; diez contenedores E2E arriba. Frontend/backend DSS, backend GIS, PostGIS, Mongo, DMS y Model Forge están saludables; GIS frontend, QGIS Server y QWC2 están arriba sin healthcheck configurado. |
+| Stacks habituales | **PASS:** inventario Docker con GIS backend/PostGIS saludables y GIS frontend, QGIS Server y QWC2 arriba; DSS frontend/backend, Decision Models Service y Model Forge arriba. Frontends GIS/DSS, GIS OpenAPI, DSS `/api/health`, QWC2, DMS `/health`, Model Forge `/health` y WMS GetCapabilities respondieron HTTP 200. El ping de MongoDB desde el backend DSS dio `ok`; frontend habitual en 5177/5173. |
+
+La evidencia JSON de TOPSIS, ARAS y elegibilidad está preservada fuera del repositorio en `/tmp/cretevalley-fix04a/evidence/`. La revisión visual se realizó en el navegador; no se guardaron capturas PNG de esta sesión. El build se emitió en `/tmp`, no sobre la salida protegida del frontend.
+
+### Alcance pendiente y clasificación
+
+- **NOT TESTED visualmente:** conservar una alternativa manual preexistente a través de DSS→GIS→DSS (sí cubierta por el escenario HTTP); vistas GIS desde Issue activo y evaluación (la vista final se verificó en navegador); modelos distintos de TOPSIS/ARAS; recorrido visual alternativo con SARAH3 limitado, cobertura parcial o sin cobertura; todos los fallos de red/sesión y respuestas lentas desde UI.
+- **NOT TESTED:** una publicación nueva exclusivamente tradicional extremo a extremo desde UI contra el stack habitual. Su contrato cliente quedó cubierto por la regresión 8/8 y la suite HTTP FIX04A.
+- **Limitación no bloqueante:** no se archivaron capturas visuales; el material persistente disponible son los JSON de evidencia sintética.
+
+**Conclusión:** no se observó un defecto bloqueante en los recorridos principales de transferencia, revisión, publicación, evaluación TOPSIS y consulta histórica. El hito es **APTO para una demostración de escritorio acotada a esos recorridos**. No constituye certificación de producción ni cierre visual de todos los estados secundarios enumerados arriba.
+
+Se dejaron activos los stacks habituales y FIX04A para conservar el escenario sintético; no se ejecutaron `stop` ni `clean`. No se enviaron invitaciones reales, no se modificaron Issues reales, secretos, volúmenes o datos persistidos del GIS habitual, y no se inició DEMO.03 ni 04D.

@@ -255,32 +255,37 @@ export const ExpressionDomainStep = () => {
   const hasCompatibleDomains = allDomains.length > 0;
   const supportsGisAutomation = String(selectedModel?.apiModelKey || "").toLowerCase().includes("topsis")
     && supportsGisObjectiveValues(selectedModel?.evaluationStructureKey);
+  const getPublishedGisValues = (criterion) => alternatives.flatMap((alternative) => {
+    const source = alternative?.gisSource;
+    if (source?.provider !== "cretevalley-gis" || source.publicationId !== criterion?.gisSource?.publicationId) return [];
+    return (source.criterionValues || [])
+      .filter((cell) => cell?.criterionId === criterion.gisSource.criterionId
+        && cell.status === "available"
+        && typeof cell.value === "number"
+        && Number.isFinite(cell.value))
+      .map((cell) => ({ value: cell.value, unit: cell.unit || "" }));
+  });
+  const getPartialGisValueCount = (criterion) => alternatives.reduce((count, alternative) => {
+    const source = alternative?.gisSource;
+    if (source?.provider !== "cretevalley-gis" || source.publicationId !== criterion?.gisSource?.publicationId) return count;
+    return count + (source.criterionValues || []).filter((cell) => cell?.criterionId === criterion.gisSource.criterionId
+      && cell.status === "partial_data" && typeof cell.value === "number" && Number.isFinite(cell.value)).length;
+  }, 0);
+  const hasGisValuesPendingIssueCreation = supportsGisAutomation && leafCriteria.some((criterion) => criterion?.gisSource
+    && getPublishedGisValues(criterion).length === 0
+    && getPartialGisValueCount(criterion) === 0);
   const renderGisDomainStatus = (criterion) => {
     if (!criterion?.gisSource) return null;
     const domainId = mode === "global"
       ? expressionDomainConfig?.globalDomainId
       : assignmentsByCriterion[criterion.name];
     const selectedDomain = allDomains.find((domain) => normalizeDomainId(domain?._id || domain?.id) === normalizeDomainId(domainId));
-    const values = alternatives.flatMap((alternative) => {
-      const source = alternative?.gisSource;
-      if (source?.provider !== "cretevalley-gis" || source.publicationId !== criterion.gisSource.publicationId) return [];
-      return (source.criterionValues || [])
-        .filter((cell) => cell?.criterionId === criterion.gisSource.criterionId
-          && cell.status === "available"
-          && typeof cell.value === "number"
-          && Number.isFinite(cell.value))
-        .map((cell) => ({ value: cell.value, unit: cell.unit || "" }));
-    });
-    const partialCount = alternatives.reduce((count, alternative) => {
-      const source = alternative?.gisSource;
-      if (source?.provider !== "cretevalley-gis" || source.publicationId !== criterion.gisSource.publicationId) return count;
-      return count + (source.criterionValues || []).filter((cell) => cell?.criterionId === criterion.gisSource.criterionId
-        && cell.status === "partial_data" && typeof cell.value === "number" && Number.isFinite(cell.value)).length;
-    }, 0);
+    const values = getPublishedGisValues(criterion);
+    const partialCount = getPartialGisValueCount(criterion);
     if (values.length === 0) {
-      return <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>{partialCount
-        ? `${partialCount} partial GIS ${partialCount === 1 ? "measurement is" : "measurements are"} retained as reference; enter these cells manually.`
-        : "No finite GIS values are available for this criterion; its cells can be evaluated manually."}</Alert>;
+      return partialCount
+        ? <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>{partialCount} partial GIS {partialCount === 1 ? "measurement is" : "measurements are"} retained as reference; enter these cells manually.</Alert>
+        : null;
     }
     if (!supportsGisAutomation) {
       return <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>GIS values are retained as references. Automatic cells require TOPSIS with the alternative-criteria matrix.</Alert>;
@@ -459,6 +464,12 @@ export const ExpressionDomainStep = () => {
                   onClick={() => handleModeChange("byCriterion")}
                 />
               </Stack>
+
+              {hasGisValuesPendingIssueCreation ? (
+                <Alert severity="info" sx={{ py: 0.35 }}>
+                  GIS values are checked against the selected domain when the Issue is created. Missing or incompatible cells remain editable.
+                </Alert>
+              ) : null}
             </Stack>
 
             {mode === "global" ? (

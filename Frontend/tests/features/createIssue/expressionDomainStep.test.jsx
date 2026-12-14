@@ -20,13 +20,19 @@ const domain = {
   definition: { min: 0, max: 1 },
 };
 
-const renderStep = ({ globalDomains = [domain] } = {}) =>
+const renderStep = ({
+  globalDomains = [domain],
+  selectedModel: selectedModelOverride = model,
+  criteria = [{ id: "criterion-1", name: "Cost", children: [] }],
+  alternatives = [],
+} = {}) =>
   renderWithProviders(
     <CreateIssueContext.Provider
       value={{
         allData: {
-          selectedModel: model,
-          criteria: [{ id: "criterion-1", name: "Cost", children: [] }],
+          selectedModel: selectedModelOverride,
+          criteria,
+          alternatives,
         },
         expressionDomainConfig: {
           mode: "global",
@@ -65,5 +71,64 @@ describe("ExpressionDomainStep supported-domain guidance", () => {
         { exact: true }
       )
     ).toBeInTheDocument();
+  });
+
+  it("groups GIS domain checks into one accurate notice before Issue creation", () => {
+    const topsisModel = {
+      ...model,
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+    };
+    const gisCriterion = {
+      id: "solar-criterion",
+      name: "Solar irradiation",
+      children: [],
+      gisSource: { publicationId: "publication-1", criterionId: "solar-horizontal" },
+    };
+    const gisAlternative = {
+      id: "area-1",
+      name: "Area 1",
+      gisSource: {
+        provider: "cretevalley-gis",
+        publicationId: "publication-1",
+        criterionValues: [],
+      },
+    };
+
+    renderStep({ selectedModel: topsisModel, criteria: [gisCriterion], alternatives: [gisAlternative] });
+
+    expect(screen.getAllByText(
+      "GIS values are checked against the selected domain when the Issue is created. Missing or incompatible cells remain editable.",
+      { exact: true }
+    )).toHaveLength(1);
+    expect(screen.queryByText(/No finite GIS values are available/)).not.toBeInTheDocument();
+  });
+
+  it("keeps numeric range and compatibility guidance for available GIS values", () => {
+    const topsisModel = {
+      ...model,
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+    };
+    const gisCriterion = {
+      id: "solar-criterion",
+      name: "Solar irradiation",
+      children: [],
+      gisSource: { publicationId: "publication-1", criterionId: "solar-horizontal" },
+    };
+    const gisAlternative = {
+      id: "area-1",
+      name: "Area 1",
+      gisSource: {
+        provider: "cretevalley-gis",
+        publicationId: "publication-1",
+        criterionValues: [{ criterionId: "solar-horizontal", status: "available", value: 0.8, unit: "kWh/m²/year" }],
+      },
+    };
+
+    renderStep({ selectedModel: topsisModel, criteria: [gisCriterion], alternatives: [gisAlternative] });
+
+    expect(screen.getByText(/1\/1 available GIS values fit the selected numeric domain\. The published range is .*kWh\/m²\/year\./)).toBeInTheDocument();
+    expect(screen.queryByText(/GIS values are checked against the selected domain when the Issue is created/)).not.toBeInTheDocument();
   });
 });
