@@ -68,6 +68,7 @@ describe("public API route inventory", () => {
     expect(listRoutes(issueDraftRouter, "/api/auth/gis/drafts")).toEqual([
       "DELETE /api/auth/gis/drafts/:id",
       "GET /api/auth/gis/drafts/:id",
+      "GET /api/auth/gis/drafts/:id/objective-values",
       "GET /api/auth/gis/drafts/current",
       "PATCH /api/auth/gis/drafts/:id",
       "POST /api/auth/gis/drafts/:id/generate",

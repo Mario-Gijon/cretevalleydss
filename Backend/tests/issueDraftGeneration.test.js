@@ -67,6 +67,38 @@ describe("apply published GIS sources to an Issue draft", () => {
     expect(replacement.wizard.criteria[1].gisSource.publicationIds).toEqual([publicationB]);
   });
 
+  it("keeps a GIS criterion and its evaluation mode when it gains manual children", () => {
+    const initial = mergePreparedGisSelection(wizard, selection, publications, "append");
+    const gisCriterion = initial.wizard.criteria.find((item) => item.gisSource?.criterionId === areaCriterion.id);
+    expect(gisCriterion.gisEvaluationMode).toBe("objective");
+    const parentedWizard = {
+      ...initial.wizard,
+      criteria: initial.wizard.criteria.map((item) => item.id === gisCriterion.id
+        ? { ...item, gisEvaluationMode: "expert", children: [{ id: "manual-child", name: "Local note", type: "benefit", children: [] }] }
+        : item),
+    };
+
+    const repeated = mergePreparedGisSelection(parentedWizard, selection, publications, "append");
+    const sourceNodes = repeated.wizard.criteria.flatMap((item) => [
+      ...(item.gisSource?.criterionId === areaCriterion.id ? [item] : []),
+      ...(item.children ?? []).filter((child) => child.gisSource?.criterionId === areaCriterion.id),
+    ]);
+    expect(sourceNodes).toHaveLength(1);
+    expect(sourceNodes[0]).toMatchObject({
+      gisEvaluationMode: "expert",
+      gisSource: { criterionId: areaCriterion.id },
+      children: [{ id: "manual-child", name: "Local note" }],
+    });
+
+    const replaced = mergePreparedGisSelection(parentedWizard, selection, publications, "replace");
+    const replacedNodes = replaced.wizard.criteria.flatMap((item) => [
+      ...(item.gisSource?.criterionId === areaCriterion.id ? [item] : []),
+      ...(item.children ?? []).filter((child) => child.gisSource?.criterionId === areaCriterion.id),
+    ]);
+    expect(replacedNodes).toHaveLength(1);
+    expect(replacedNodes[0]).toMatchObject({ gisEvaluationMode: "expert", children: [{ id: "manual-child" }] });
+  });
+
   it("honors the chosen model when it allows only one criterion", () => {
     expect(() => mergePreparedGisSelection({ ...wizard, selectedModel: { isMultiCriteria: false } }, selection, publications, "append"))
       .toThrow("supports one criterion");

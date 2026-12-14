@@ -21,6 +21,7 @@ export const createCriteriaRecursively = async ({
   issueId,
   nodes,
   leafCriteria,
+  criterionByDraftId = new Map(),
   session,
   parentCriterionId = null,
 }) => {
@@ -39,6 +40,7 @@ export const createCriteriaRecursively = async ({
     });
 
     await criterion.save({ session });
+    if (node.id) criterionByDraftId.set(node.id, criterion._id);
 
     if (isLeaf) {
       leafCriteria.push(criterion);
@@ -49,6 +51,7 @@ export const createCriteriaRecursively = async ({
       issueId,
       nodes: children,
       leafCriteria,
+      criterionByDraftId,
       session,
       parentCriterionId: criterion._id,
     });

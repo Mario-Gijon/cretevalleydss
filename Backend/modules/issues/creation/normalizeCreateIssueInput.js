@@ -241,9 +241,15 @@ const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria") => {
       field: `${nodeField}.gisSource`,
       kind: "criterion",
     });
-    if (gisSource && (children.length > 0 || !node.id || String(node.id).length > 128)) {
-      throw createBadRequestError("GIS criteria must be leaf criteria with a valid draft id", {
+    if (gisSource && (!node.id || String(node.id).length > 128)) {
+      throw createBadRequestError("GIS criteria must have a valid draft id", {
         field: `${nodeField}.gisSource`,
+      });
+    }
+    if (gisSource && node.gisEvaluationMode !== undefined
+      && !["objective", "expert"].includes(node.gisEvaluationMode)) {
+      throw createBadRequestError("GIS evaluation mode must be objective or expert", {
+        field: `${nodeField}.gisEvaluationMode`,
       });
     }
 
@@ -260,6 +266,7 @@ const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria") => {
       }),
       type,
       gisSource,
+      ...(gisSource ? { gisEvaluationMode: node.gisEvaluationMode ?? "objective" } : {}),
       children,
     };
   });

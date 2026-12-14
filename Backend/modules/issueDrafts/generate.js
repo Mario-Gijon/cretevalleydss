@@ -8,7 +8,7 @@ import {
 } from "../gisIntegration/gisPublicationClient.js";
 import { createHash } from "node:crypto";
 import { AppError, createBadRequestError } from "../../utils/common/errors.js";
-import { draftConflict, draftFilter, getDraft } from "./store.js";
+import { createGisSelectionFingerprint, draftConflict, draftFilter, getDraft } from "./store.js";
 import { isCurrentPreparationReview } from "./reviewPreparation.js";
 import { SOLAR_CRITERIA, validateSolarPublicationDocument } from "../gisIntegration/solarPublicationContract.js";
 
@@ -256,10 +256,13 @@ function createCategoryHierarchy(criteria, definitions) {
   return remaining;
 }
 
-function prunePriorGenerated(nodes) {
+function prunePriorGenerated(nodes, retainedCriterionIds = new Set()) {
   return nodes.flatMap((item) => {
-    const children = prunePriorGenerated(item.children ?? []);
+    const children = prunePriorGenerated(item.children ?? [], retainedCriterionIds);
     if (!managed(item)) return [{ ...item, children }];
+    if (item.gisSource?.criterionId && retainedCriterionIds.has(item.gisSource.criterionId)) {
+      return [{ ...item, children, gisEvaluationMode: item.gisEvaluationMode ?? "objective" }];
+    }
     if (!children.length) return [];
     const { gisSource: _removed, ...manualParent } = item;
     return [{ ...manualParent, children }];
@@ -375,9 +378,16 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
   const oldAlternatives = wizard.alternatives ?? [];
   const oldCriteria = wizard.criteria ?? [];
   const oldGeneratedAlternatives = new Map(oldAlternatives.filter(managed).map((item) => [item.gisSource.geometryId, item]));
-  const oldGeneratedCriteria = new Map(criterionLeaves(oldCriteria).filter(managed).map((item) => [item.gisSource.criterionId, item]));
-  const oldSourceCriteria = new Map(criterionLeaves(oldCriteria)
-    .filter((item) => item.gisSource?.provider === provider)
+  const allCriteria = [];
+  const collectCriteria = (nodes) => nodes.forEach((item) => {
+    allCriteria.push(item);
+    collectCriteria(item.children ?? []);
+  });
+  collectCriteria(oldCriteria);
+  const oldGeneratedCriteria = new Map(allCriteria.filter((item) => managed(item) && item.gisSource?.criterionId)
+    .map((item) => [item.gisSource.criterionId, item]));
+  const oldSourceCriteria = new Map(allCriteria
+    .filter((item) => item.gisSource?.provider === provider && item.gisSource.criterionId)
     .map((item) => [item.gisSource.criterionId, item]));
   const keptAlternatives = mode === "replace" ? oldAlternatives.filter((item) => !managed(item)) : [...oldAlternatives];
   const retainedGisAlternatives = new Map(keptAlternatives
@@ -438,7 +448,7 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
     return { ...reference, publicationId: publication.id };
   });
 
-  const baseCriteria = mode === "replace" ? prunePriorGenerated(oldCriteria) : [...oldCriteria];
+  const baseCriteria = mode === "replace" ? prunePriorGenerated(oldCriteria, new Set(selection.criteria)) : [...oldCriteria];
   const criterionNames = new Set();
   const criterionIds = new Set();
   const collect = (nodes) => nodes.forEach((node) => {
@@ -459,26 +469,33 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
     }))];
   };
   const updateCriteria = (nodes) => nodes.map((item) => {
-    if (item.gisSource?.provider !== provider || !pending.has(item.gisSource.criterionId) || item.children?.length) {
+    if (item.gisSource?.provider !== provider || !pending.has(item.gisSource.criterionId)) {
       return Array.isArray(item.children) && item.children.length ? { ...item, children: updateCriteria(item.children) } : item;
     }
     const id = item.gisSource.criterionId;
     pending.delete(id);
     const retainedPublications = item.gisSource.publicationIds ?? [item.gisSource.publicationId];
     const additions = missingCriterionPublicationIds(item);
-    return {
-      ...item,
-      gisSource: {
-        ...item.gisSource,
-        publicationIds: appendPublicationIds(
-          [item.gisSource.publicationId, ...retainedPublications],
-          additions,
-        ),
-        ...(SOLAR_CRITERIA[id] ? { cellSources: uniqueSolarCellSources(
+    const nextPublicationIds = mode === "replace"
+      ? [...new Set(selection.alternatives.map((reference) => currentPublicationByGeometry.get(reference.geometryId)))]
+      : appendPublicationIds([item.gisSource.publicationId, ...retainedPublications], additions);
+    const nextSolarCellSources = SOLAR_CRITERIA[id]
+      ? (mode === "replace"
+        ? selection.alternatives.map((reference) => solarCellSources.get(`${id}:${reference.geometryId}`)).filter(Boolean)
+        : uniqueSolarCellSources(
           item.gisSource.cellSources,
           selection.alternatives.map((reference) => solarCellSources.get(`${id}:${reference.geometryId}`)).filter(Boolean),
           id,
-        ) } : {}),
+        ))
+      : undefined;
+    return {
+      ...item,
+      gisEvaluationMode: item.gisEvaluationMode ?? "objective",
+      gisSource: {
+        ...item.gisSource,
+        ...(mode === "replace" ? { publicationId: nextPublicationIds[0] } : {}),
+        publicationIds: nextPublicationIds,
+        ...(SOLAR_CRITERIA[id] ? { cellSources: nextSolarCellSources } : {}),
       },
     };
   });
@@ -496,6 +513,7 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
       description: previous?.description ?? String(definition.description || "").slice(0, CRITERION_DESCRIPTION_MAX_LENGTH),
       type: previous?.type ?? "benefit",
       children: [],
+      gisEvaluationMode: previous?.gisEvaluationMode ?? "objective",
       gisSource: {
         provider, draftManaged: true, publicationId: publicationIds[0], publicationIds, criterionId: id,
         categoryId: definition.category,
@@ -597,7 +615,12 @@ export async function generateIssueDraft({
     compareAndSet["gis.reviewedPreparation.draftVersion"] = version;
     compareAndSet["gis.reviewedPreparation.sessionBindingHash"] = createHash("sha256").update(String(sessionId || "")).digest("hex");
   }
-  const lastGeneration = { version, mode, ...(criteriaSelected ? { preparationFingerprint } : {}) };
+  const lastGeneration = {
+    version,
+    mode,
+    selectionFingerprint: createGisSelectionFingerprint(gis),
+    ...(criteriaSelected ? { preparationFingerprint } : {}),
+  };
   const updated = await IssueDraft.findOneAndUpdate(
     compareAndSet,
     { $set: { wizard, gis, submission: null, lastGeneration }, $inc: { version: 1 } },

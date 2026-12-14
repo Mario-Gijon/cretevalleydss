@@ -45,6 +45,8 @@ const gisIntegrationSchema = new Schema({
     sourceName: { type: String, default: "" },
     sourceDescription: { type: String, default: "" },
     unit: { type: String, default: "" },
+    evaluationMode: { type: String, enum: ["objective", "expert"], default: undefined },
+    referenceOnly: { type: Boolean, default: false },
     autoEvaluation: { type: Boolean, default: false },
     reason: { type: String, default: null },
     eligibilityPolicyVersion: { type: String, default: null },

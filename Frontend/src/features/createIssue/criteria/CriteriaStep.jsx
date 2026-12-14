@@ -436,6 +436,7 @@ export const CriteriaStep = () => {
       description: candidate.description,
       type: selectedType || "benefit",
       children: [],
+      gisEvaluationMode: "objective",
       gisSource: {
         provider: "cretevalley-gis",
         publicationId: candidate.publicationId,

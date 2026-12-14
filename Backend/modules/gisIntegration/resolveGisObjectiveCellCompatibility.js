@@ -9,8 +9,13 @@ export const resolveGisObjectiveCellCompatibility = ({
   domain,
   apiModelKey,
   evaluationStructureKey,
+  evaluationMode = "objective",
+  referenceOnly = false,
 }) => {
   const supportsAutomation = supportsAutomaticMatrixEvaluation({ apiModelKey, evaluationStructureKey });
+  const requestedMode = evaluationMode === "expert" ? "expert" : "objective";
+  const effectiveMode = !supportsAutomation && !referenceOnly ? "expert" : requestedMode;
+  const useObjectiveValues = effectiveMode === "objective" && !referenceOnly;
   const hasNumericContinuousDomain = domain?.typeKey === "numericContinuous";
   const values = (Array.isArray(source?.values) ? source.values : []).map((item) => {
     let reason = null;
@@ -18,7 +23,11 @@ export const resolveGisObjectiveCellCompatibility = ({
       || typeof item?.evaluationEligible === "boolean";
     const authorizedValue = hasPolicyContract ? item?.evaluationValue : item?.value;
 
-    if (!supportsAutomation) {
+    if (referenceOnly) {
+      reason = "criterion_is_parent";
+    } else if (requestedMode === "expert") {
+      reason = "expert_evaluation_selected";
+    } else if (!supportsAutomation) {
       reason = "unsupported_model_or_structure";
     } else if (!hasNumericContinuousDomain) {
       reason = "numeric_continuous_domain_required";
@@ -41,7 +50,7 @@ export const resolveGisObjectiveCellCompatibility = ({
     return {
       ...item,
       referenceValue: item?.referenceValue ?? item?.value ?? null,
-      evaluationValue: item?.evaluationValue ?? null,
+      evaluationValue: useObjectiveValues ? item?.evaluationValue ?? null : null,
       evaluationEligible: hasPolicyContract ? item?.evaluationEligible === true : item?.status === "available",
       autoEvaluation: reason === null,
       reason,
@@ -52,5 +61,12 @@ export const resolveGisObjectiveCellCompatibility = ({
     ? null
     : values.find((item) => item.reason)?.reason || "missing_values";
 
-  return { ...source, values, autoEvaluation, reason };
+  return {
+    ...source,
+    evaluationMode: effectiveMode,
+    referenceOnly: referenceOnly === true,
+    values,
+    autoEvaluation,
+    reason,
+  };
 };

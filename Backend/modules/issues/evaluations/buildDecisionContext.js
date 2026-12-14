@@ -331,6 +331,8 @@ const serializeLeafCriterionItemsOrThrow = async ({ issue, leafCriteria }) => {
           sourceName: gis.sourceName,
           sourceDescription: gis.sourceDescription,
           unit: gis.unit,
+          ...(gis.evaluationMode ? { evaluationMode: gis.evaluationMode } : {}),
+          ...(gis.referenceOnly === true ? { referenceOnly: true } : {}),
           autoEvaluation: gis.autoEvaluation === true,
           reason: gis.reason || null,
           values: (gis.values || []).map((item) => ({

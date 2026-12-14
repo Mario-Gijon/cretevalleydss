@@ -5,6 +5,7 @@ import { parseDraftPatch, requireDraftVersion } from "../modules/issueDrafts/inp
 import { activeDraft, changeDraft, getDraft, publicDraft, startDraft } from "../modules/issueDrafts/store.js";
 import { isConfirmedGisUser } from "../modules/gisIntegration/sessionAccess.js";
 import { reviewIssueDraftPreparation } from "../modules/issueDrafts/reviewPreparation.js";
+import { resolveGisIssueSourcesOrThrow } from "../modules/gisIntegration/resolveGisIssueSources.js";
 
 export const ensureDraftAccount = async (req, _res, next) => {
   if (!await isConfirmedGisUser(req.uid)) {
@@ -33,6 +34,45 @@ export const openCurrentIssueDraft = async (req, res) => {
 
 export const getIssueDraft = async (req, res) =>
   sendSuccess(res, "Issue draft.", readForClient(await getDraft(req.params.id, req.uid), req));
+
+export const getIssueDraftObjectiveValues = async (req, res) => {
+  if (req.gisDraftSession) throw createForbiddenError("Published objective values are available in DSS.");
+  const draft = await getDraft(req.params.id, req.uid);
+  const wizard = draft.wizard ?? {};
+  const normalizeCriteriaTree = (nodes) => (nodes ?? []).map((item) => ({
+    id: item.id,
+    name: item.name,
+    gisSource: item.gisSource,
+    children: normalizeCriteriaTree(item.children),
+  }));
+  const input = {
+    normalizedAlternatives: (wizard.alternatives ?? []).map((item) => ({
+      draftId: item.id,
+      name: item.name,
+      gisSource: item.gisSource,
+    })),
+    criteria: normalizeCriteriaTree(wizard.criteria),
+  };
+  const resolved = await resolveGisIssueSourcesOrThrow({ input, ownerUserId: req.uid });
+  const criteria = (resolved?.criteria ?? []).map((criterion) => ({
+    criterionId: criterion.draftId,
+    name: criterion.sourceName,
+    unit: criterion.unit,
+    values: criterion.values.map((cell) => ({
+      alternativeId: cell.draftId,
+      value: Number.isFinite(cell.referenceValue) ? cell.referenceValue : Number.isFinite(cell.value) ? cell.value : null,
+      status: cell.status,
+      unit: cell.unit || criterion.unit,
+      evaluationEligible: typeof cell.evaluationEligible === "boolean"
+        ? cell.evaluationEligible && Number.isFinite(cell.evaluationValue ?? cell.value)
+        : cell.status === "available" && Number.isFinite(cell.value),
+      evaluationReason: cell.evaluationReason ?? null,
+      publicationId: cell.publicationId ?? null,
+      geometryId: cell.geometryId ?? null,
+    })),
+  }));
+  return sendSuccess(res, "Verified GIS objective references.", { criteria });
+};
 
 export const saveIssueDraft = async (req, res) => {
   const { version, fields } = parseDraftPatch(req.body);

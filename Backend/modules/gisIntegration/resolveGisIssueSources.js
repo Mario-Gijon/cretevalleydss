@@ -31,10 +31,10 @@ const OBJECTIVE_POLICIES = Object.freeze({
   "aspect-flat-percent": ["aspect-flat-proportion-v1", true, true, 2, false],
 });
 
-const flattenCriterionLeaves = (nodes, result = []) => {
+const flattenCriterionSources = (nodes, result = []) => {
   for (const node of nodes || []) {
-    if (node.children.length === 0) result.push(node);
-    else flattenCriterionLeaves(node.children, result);
+    if (node?.gisSource) result.push(node);
+    flattenCriterionSources(node.children, result);
   }
   return result;
 };
@@ -135,7 +135,7 @@ export function solarReferenceMatchesFrozenGeometry({ reference, expectedSnapsho
 
 export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
   const alternativeSources = input.normalizedAlternatives.filter((alternative) => alternative.gisSource);
-  const criterionSources = flattenCriterionLeaves(input.criteria).filter((criterion) => criterion.gisSource);
+  const criterionSources = flattenCriterionSources(input.criteria);
   if (alternativeSources.length === 0 && criterionSources.length === 0) return null;
   const productionSources = process.env.NODE_ENV !== "development";
   if (process.env.GIS_INTEGRATION_ENABLED !== "true" || (productionSources
@@ -278,6 +278,12 @@ export const resolveGisIssueSourcesOrThrow = async ({ input, ownerUserId }) => {
         return {
           draftId: alternative.draftId || null,
           value: cell.evaluation_value,
+          referenceValue: cell.reference_value ?? cell.value,
+          evaluationValue: cell.evaluation_eligible === true ? cell.evaluation_value : null,
+          evaluationEligible: cell.evaluation_eligible === true,
+          evaluationReason: cell.evaluation_reason ?? null,
+          dataStatus: cell.data_status ?? null,
+          comparability: cell.comparability ?? null,
           status: "available",
           unit: cell.unit,
           geometryId,

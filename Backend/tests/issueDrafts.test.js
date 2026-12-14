@@ -7,7 +7,7 @@ import { User } from "../models/Users.js";
 import { IssueDraft } from "../models/IssueDrafts.js";
 import { createAuthenticatedSession } from "../services/authSession.service.js";
 import { createIssueFromDraft } from "../modules/issueDrafts/finalize.js";
-import { activeDraft, changeDraft, getDraft, startDraft } from "../modules/issueDrafts/store.js";
+import { activeDraft, changeDraft, createGisSelectionFingerprint, getDraft, publicDraft, startDraft } from "../modules/issueDrafts/store.js";
 import { setupMongoDbTestHooks } from "./setup/database.js";
 
 setupMongoDbTestHooks();
@@ -45,9 +45,49 @@ beforeEach(async () => {
   }
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe("private Issue drafts", () => {
+  it("keeps generated GIS selections current across ordinary wizard edits and prunes only removed GIS sources", async () => {
+    const projectId = "a3000000-0000-0000-0000-000000000001";
+    const geometryId = "a4000000-0000-0000-0000-000000000001";
+    const gis = {
+      step: 2,
+      criteria: ["elevation-mean-m"],
+      alternatives: [{ projectId, geometryId, publicationId: "a5000000-0000-0000-0000-000000000001", version: "f".repeat(64) }],
+    };
+    const wizard = {
+      issueName: "Synthetic GIS draft",
+      expressionDomainConfig: { mode: "global", globalDomainId: "physical-domain" },
+      alternatives: [{ id: "gis-alt", name: "Area", gisSource: { provider: "cretevalley-gis", projectId, geometryId } }],
+      criteria: [{ id: "gis-criterion", name: "Elevation", gisSource: { provider: "cretevalley-gis", criterionId: "elevation-mean-m" }, children: [] }],
+    };
+    const draft = await IssueDraft.create({
+      owner: new mongoose.Types.ObjectId(alice), wizard, gis,
+      lastGeneration: { version: 1, mode: "append", selectionFingerprint: createGisSelectionFingerprint(gis) },
+    });
+
+    const partialWizardSave = await changeDraft(draft._id, alice, draft.version, {
+      wizard: { issueName: "Renamed synthetic draft" },
+    });
+    expect(partialWizardSave.wizard).toMatchObject({ issueName: "Renamed synthetic draft", alternatives: wizard.alternatives, criteria: wizard.criteria });
+    expect(partialWizardSave.gis.alternatives).toHaveLength(1);
+    const savedDomain = await changeDraft(partialWizardSave._id, alice, partialWizardSave.version, {
+      wizard: { ...partialWizardSave.wizard, expressionDomainConfig: { mode: "global", globalDomainId: "different-domain" } },
+    });
+    expect(savedDomain.gis.alternatives).toHaveLength(1);
+    expect(publicDraft(savedDomain, "session").generatedSelectionCurrent).toBe(true);
+
+    const removed = await changeDraft(savedDomain._id, alice, savedDomain.version, {
+      wizard: { ...wizard, alternatives: [], criteria: [] },
+    });
+    expect(removed.gis).toMatchObject({ step: 2, alternatives: [], criteria: [] });
+    expect(publicDraft(removed, "session").generatedSelectionCurrent).toBe(false);
+  });
+
   it("uses the same draft from DSS bearer and the GIS session, with CAS and retry", async () => {
     const initial = await request(app).post(`${path}/current`).set("Authorization", bearer(alice)).send({});
     expect(initial.status).toBe(200);
@@ -81,6 +121,63 @@ describe("private Issue drafts", () => {
     expect(new Set(drafts.map((draft) => String(draft._id))).size).toBe(1);
     const other = await startDraft(bob);
     expect(other._id).not.toBe(drafts[0]._id);
+  });
+
+  it("returns server-verified published GIS values to DSS and rejects the GIS-only session", async () => {
+    const publicationIds = ["a5000000-0000-0000-0000-000000000001", "b5000000-0000-0000-0000-000000000001"];
+    const geometryIds = ["a4000000-0000-0000-0000-000000000001", "a4000000-0000-0000-0000-000000000002"];
+    const criterionId = "elevation-mean-m";
+    const publications = new Map(publicationIds.map((publicationId, index) => [publicationId, {
+      id: publicationId,
+      criteria: [{ id: criterionId, name: "Mean elevation", unit: "m", definition_version: "1.0", method: "analysis" }],
+      comparison: { alternatives: [{
+        geometry_id: geometryIds[index],
+        cells: [{ criterion_id: criterionId, value: index === 0 ? 823.5 : 910.25, status: "available", unit: "m" }],
+      }] },
+    }]));
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
+    vi.stubEnv("GIS_SERVICE_URL", "http://gis.test");
+    vi.stubEnv("GIS_SERVICE_TOKEN", "c".repeat(64));
+    vi.stubGlobal("fetch", vi.fn(async (url) => {
+      const publicationId = String(url).split("/").at(-1);
+      return Response.json(publications.get(publicationId));
+    }));
+
+    const initial = await startDraft(alice);
+    const gisAlternatives = geometryIds.map((geometryId, index) => ({
+      id: `gis-alt-${index}`,
+      name: `Area ${index + 1}`,
+      gisSource: {
+        provider: "cretevalley-gis",
+          publicationId: publicationIds[index],
+          publicationIds: [publicationIds[index]],
+        geometryId,
+        criterionValues: [{ criterionId, status: "available", value: 999999 }],
+      },
+    }));
+    const saved = await changeDraft(initial._id, alice, initial.version, {
+      wizard: {
+        alternatives: gisAlternatives,
+        criteria: [{ id: "stable-gis-criterion", name: "Mean elevation", gisSource: {
+          provider: "cretevalley-gis", publicationId: publicationIds[0], publicationIds, criterionId,
+        }, children: [] }],
+      },
+    });
+
+    const response = await request(app).get(`${path}/${saved._id}/objective-values`).set("Authorization", bearer(alice));
+    expect(response.status).toBe(200);
+    expect(response.body.data.criteria[0]).toMatchObject({
+      criterionId: "stable-gis-criterion",
+      unit: "m",
+      values: [
+        { alternativeId: "gis-alt-0", value: 823.5, status: "available", unit: "m", evaluationEligible: true },
+        { alternativeId: "gis-alt-1", value: 910.25, status: "available", unit: "m", evaluationEligible: true },
+      ],
+    });
+    expect(JSON.stringify(response.body)).not.toContain("999999");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect((await request(app).get(`${path}/${saved._id}/objective-values`).set("Cookie", cookie(alice))).status).toBe(403);
   });
 
   it("stores an exact preparation at the current draft version and binds it to the reviewing session", async () => {

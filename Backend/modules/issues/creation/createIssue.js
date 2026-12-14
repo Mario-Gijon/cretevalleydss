@@ -167,14 +167,20 @@ export const prepareIssueCreation = async ({
     modelSupportedExpressionDomains: model.supportedExpressionDomains,
   });
 
+  const criteriaByDraftId = new Map();
+  const collectCriteriaByDraftId = (nodes) => {
+    for (const criterion of nodes ?? []) {
+      criteriaByDraftId.set(criterion.id, criterion);
+      collectCriteriaByDraftId(criterion.children);
+    }
+  };
+  collectCriteriaByDraftId(input.criteria);
+
   const preparedGisIntegration = verifiedGisSources
     ? {
       ...verifiedGisSources,
       criteria: verifiedGisSources.criteria.map((source) => {
-        const criterion = input.criteria.flatMap((node) => {
-          const visit = (items) => items.flatMap((item) => item.children.length ? visit(item.children) : [item]);
-          return visit([node]);
-        }).find((item) => item.id === source.draftId);
+        const criterion = criteriaByDraftId.get(source.draftId);
         const domainId = criterion ? domainIdByCriterionName.get(criterion.name) : null;
         const domain = domainDocs.find((item) => String(item._id) === String(domainId));
         return resolveGisObjectiveCellCompatibility({
@@ -182,6 +188,8 @@ export const prepareIssueCreation = async ({
           domain,
           apiModelKey,
           evaluationStructureKey,
+          evaluationMode: criterion?.gisEvaluationMode ?? "objective",
+          referenceOnly: Boolean(criterion?.children?.length),
         });
       }),
     }
@@ -314,24 +322,17 @@ export const persistPreparedIssueCreation = async ({
   });
 
   const leafCriteria = [];
+  const criterionIdByDraftId = new Map();
   await createCriteriaRecursively({
     issueId: issue._id,
     nodes: input.criteria,
     leafCriteria,
+    criterionByDraftId: criterionIdByDraftId,
     session,
   });
 
   if (preparedGisIntegration) {
     const alternativeIdByDraftId = new Map(input.normalizedAlternatives.map((item, index) => [item.draftId, alternativeDocs[index]?._id]));
-    const criterionIdByDraftId = new Map();
-    const collectLeafDraftIds = (nodes, result = []) => {
-      for (const node of nodes) {
-        if (node.children.length === 0) result.push(node.id);
-        else collectLeafDraftIds(node.children, result);
-      }
-      return result;
-    };
-    collectLeafDraftIds(input.criteria).forEach((draftId, index) => criterionIdByDraftId.set(draftId, leafCriteria[index]?._id));
     const mappedAlternatives = preparedGisIntegration.alternatives.map((source) => ({
       alternative: alternativeIdByDraftId.get(source.draftId),
       publicationId: source.publicationId,
@@ -351,6 +352,8 @@ export const persistPreparedIssueCreation = async ({
       sourceName: source.sourceName,
       sourceDescription: source.sourceDescription,
       unit: source.unit,
+      evaluationMode: source.evaluationMode ?? "objective",
+      referenceOnly: source.referenceOnly === true,
       autoEvaluation: source.autoEvaluation,
       reason: source.reason,
       eligibilityPolicyVersion: source.values.find((value) => value.eligibilityPolicyVersion)?.eligibilityPolicyVersion ?? null,

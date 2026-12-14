@@ -11,6 +11,57 @@ export function draftFilter(id, owner) {
   return { _id: id.toLowerCase(), owner };
 }
 
+const sourceProvider = "cretevalley-gis";
+
+function collectWizardGisSources(wizard = {}) {
+  const alternatives = new Set((wizard.alternatives ?? [])
+    .filter((item) => item?.gisSource?.provider === sourceProvider
+      && item.gisSource.projectId && item.gisSource.geometryId)
+    .map((item) => `${item.gisSource.projectId}:${item.gisSource.geometryId}`));
+  const criteria = new Set();
+  const visit = (nodes) => {
+    for (const item of nodes ?? []) {
+      if (item?.gisSource?.provider === sourceProvider && item.gisSource.criterionId) {
+        criteria.add(String(item.gisSource.criterionId));
+      }
+      visit(item?.children);
+    }
+  };
+  visit(wizard.criteria);
+  return { alternatives, criteria };
+}
+
+function sameSet(left, right) {
+  return left.size === right.size && [...left].every((value) => right.has(value));
+}
+
+function reconcileRemovedWizardSources(previousWizard, nextWizard, gis) {
+  const previous = collectWizardGisSources(previousWizard);
+  const next = collectWizardGisSources(nextWizard);
+  if (sameSet(previous.alternatives, next.alternatives) && sameSet(previous.criteria, next.criteria)) return gis;
+  return {
+    ...(gis ?? {}),
+    ...(Array.isArray(gis?.alternatives) ? {
+      alternatives: gis.alternatives.filter((item) => next.alternatives.has(`${item.projectId}:${item.geometryId}`)),
+    } : {}),
+    ...(Array.isArray(gis?.criteria) ? {
+      criteria: gis.criteria.filter((criterionId) => next.criteria.has(String(criterionId))),
+    } : {}),
+  };
+}
+
+export function createGisSelectionFingerprint(gis = {}) {
+  const alternatives = (gis.alternatives ?? []).map((item) => ({
+    projectId: String(item.projectId || ""),
+    geometryId: String(item.geometryId || ""),
+    version: String(item.version || ""),
+    publicationId: String(item.publicationId || ""),
+  })).sort((left, right) => `${left.projectId}:${left.geometryId}:${left.publicationId}`
+    .localeCompare(`${right.projectId}:${right.geometryId}:${right.publicationId}`));
+  const criteria = [...new Set((gis.criteria ?? []).map(String))].sort();
+  return createHash("sha256").update(JSON.stringify({ alternatives, criteria })).digest("hex");
+}
+
 export function publicDraft(draft, sessionId) {
   if (!draft) return null;
   const { _id, state, version, wizard, gis, createdAt, updatedAt } = draft;
@@ -26,7 +77,9 @@ export function publicDraft(draft, sessionId) {
   return {
     id: _id, state, version, wizard, gis: safeGis, createdAt, updatedAt,
     hasGeneratedSelection: Boolean(draft.lastGeneration),
-    generatedSelectionCurrent: draft.lastGeneration?.version === version - 1,
+    generatedSelectionCurrent: typeof draft.lastGeneration?.selectionFingerprint === "string"
+      ? draft.lastGeneration.selectionFingerprint === createGisSelectionFingerprint(gis)
+      : draft.lastGeneration?.version === version - 1,
     preparationReviewed: Boolean(preparationReviewed),
   };
 }
@@ -61,6 +114,14 @@ export async function changeDraft(id, owner, version, fields) {
   if (Object.hasOwn(nextFields, "gis")) {
     nextFields.gis = { ...(nextFields.gis ?? {}) };
     delete nextFields.gis.reviewedPreparation;
+  }
+  const previousDraft = Object.hasOwn(nextFields, "wizard")
+    ? await getDraft(id, owner)
+    : null;
+  if (previousDraft && previousDraft.state === "active" && nextFields.state !== "discarded") {
+    nextFields.wizard = { ...(previousDraft.wizard ?? {}), ...nextFields.wizard };
+    const reconciledGis = reconcileRemovedWizardSources(previousDraft.wizard, nextFields.wizard, nextFields.gis ?? previousDraft.gis);
+    if (reconciledGis !== (nextFields.gis ?? previousDraft.gis)) nextFields.gis = reconciledGis;
   }
   const update = {
     $set: nextFields,

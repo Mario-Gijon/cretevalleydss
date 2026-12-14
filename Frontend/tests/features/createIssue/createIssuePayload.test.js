@@ -155,6 +155,36 @@ describe("createIssuePayload", () => {
     });
   });
 
+  it("preserves per-GIS-criterion evaluation mode in the create Issue payload", () => {
+    const gisCriteria = [{
+      id: "gis-slope-stable-id",
+      name: "Mean slope",
+      type: "benefit",
+      gisEvaluationMode: "expert",
+      gisSource: {
+        provider: "cretevalley-gis",
+        publicationId: "a0000000-0000-0000-0000-000000000001",
+        criterionId: "slope-mean-percent",
+      },
+      children: [],
+    }, {
+      id: "manual-stable-id",
+      name: "Community readiness",
+      type: "benefit",
+      children: [],
+    }];
+    const result = buildCreateIssueRequestPayload(buildPayloadInput({
+      selectedModel: basicCreateIssueModelFixture,
+      criteria: gisCriteria,
+      allData: { criteria: gisCriteria, selectedModel: basicCreateIssueModelFixture },
+    }));
+
+    expect(result.ok).toBe(true);
+    expect(result.payload.criteria).toEqual(gisCriteria);
+    expect(result.payload.criteria[0].gisEvaluationMode).toBe("expert");
+    expect(result.payload.criteria[1]).not.toHaveProperty("gisEvaluationMode");
+  });
+
   it("keeps supplied numberGlobal drafts raw and allows an optional omitted value", () => {
     const selectedModel = {
       ...basicCreateIssueModelFixture,

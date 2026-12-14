@@ -168,6 +168,11 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       typeKey: "numericContinuous",
       definition: { min: 0, max: 5000 },
     });
+    const expertScale = await createExpressionDomainFixture({
+      userId: owner._id,
+      typeKey: "numericContinuous",
+      definition: { min: 0, max: 1 },
+    });
     const dss = (method, path, actor = owner) => request(listener)[method](path).set("Authorization", `Bearer ${accessToken(actor)}`);
     const fromGis = (method, path, actor = owner) => request(listener)[method](path)
       .set("Cookie", `dssAccessToken=${accessToken(actor)}`).set("Origin", origin);
@@ -387,8 +392,8 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     expect(generated.status, JSON.stringify(generated.body)).toBe(200);
     expect((await transfer().expect(200)).body.data).toEqual(generated.body.data);
     expect(generated.body.data.generatedSelectionCurrent).toBe(true);
-    expect(await Issue.countDocuments()).toBe(0);
-    expect(await Notification.countDocuments()).toBe(0);
+    expect(await Issue.countDocuments({ ownerId: owner._id })).toBe(0);
+    expect(await Notification.countDocuments({ expert: expert._id })).toBe(0);
 
     const result = (await dss("get", `${drafts}/${draftId}`).expect(200)).body.data;
     const publicationDocumentsStarted = performance.now();
@@ -404,12 +409,23 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     expect(solarWizardCriterion).toBeDefined();
     expect(solarWizardCriterion.gisSource.cellSources).toHaveLength(3);
     expect(result.wizard.alternatives.filter(({ gisSource }) => gisSource?.provider === "cretevalley-gis")).toHaveLength(3);
+    const verifiedValuesResponse = await dss("get", `${drafts}/${draftId}/objective-values`).expect(200);
+    const verifiedValuesByCriterion = new Map(verifiedValuesResponse.body.data.criteria.map((item) => [item.criterionId, item]));
+    expect(verifiedValuesByCriterion.get(solarWizardCriterion.id)?.values.filter((item) => item.evaluationEligible))
+      .toHaveLength(3);
+    expect(verifiedValuesByCriterion.get(solarWizardCriterion.id)?.values.every((item) => item.unit === "kWh/m²/year"))
+      .toBe(true);
+    for (const criterion of result.wizard.criteria.filter((item) => item.gisSource?.criterionId
+      && !item.gisSource.criterionId.startsWith("solar-"))) {
+      expect(verifiedValuesByCriterion.get(criterion.id)?.values).toHaveLength(4);
+    }
     const independent = await requireGis(owner, `${firstProject}/objective-comparison/publications`, {}, 200);
     expect(independent.body.items).toEqual([]);
 
     const submissionCriteria = result.wizard.criteria.map((criterion) => ({
       ...criterion,
       type: criterion.gisSource?.criterionId === "elevation-mean-m" ? "cost" : criterion.type,
+      ...(criterion.gisSource?.criterionId === "elevation-mean-m" ? { gisEvaluationMode: "expert" } : {}),
     }));
     const solarWeightCriterion = submissionCriteria.find((item) => item.gisSource?.criterionId === solarCriterion);
     const areaWeightCriterion = submissionCriteria.find((item) => item.gisSource?.criterionId === "geometry-area-ha");
@@ -429,29 +445,47 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       addedExperts: [expert.email],
       alternatives: result.wizard.alternatives,
       criteria: submissionCriteria,
+      expressionDomainConfig: {
+        mode: "byCriterion",
+        domainsByCriterion: Object.fromEntries(submissionCriteria.map((criterion) => [
+          criterion.name,
+          criterion.gisSource?.criterionId === "elevation-mean-m" ? String(expertScale._id) : String(domain._id),
+        ])),
+      },
       criteriaWeightingConfig: {
         mode: "creatorManual",
         payload: { weightsByCriterion: expectedWeightsByDraftCriterion },
       },
     });
     const prepared = await dss("patch", `${drafts}/${draftId}`).send({
-      version: result.version, operationId: randomUUID(), submission,
+      version: result.version,
+      operationId: randomUUID(),
+      wizard: {
+        ...result.wizard,
+        criteria: submissionCriteria,
+        expressionDomainConfig: submission.expressionDomainConfig,
+      },
+      submission,
     }).expect(200);
-    expect(prepared.body.data.generatedSelectionCurrent).toBe(false);
+    expect((await dss("get", `${drafts}/${draftId}`).expect(200)).body.data.wizard.criteria
+      .find((item) => item.gisSource?.criterionId === "elevation-mean-m").gisEvaluationMode).toBe("expert");
+    expect((await fromGis("get", `${drafts}/${draftId}`)).body.data.wizard).toBeUndefined();
+    expect(prepared.body.data.generatedSelectionCurrent).toBe(true);
     const finish = () => dss("post", "/api/issues").send({ draftId, draftVersion: prepared.body.data.version });
     const issueGenerationStarted = performance.now();
     const created = await finish();
     c6Evidence.issueGenerationMs = performance.now() - issueGenerationStarted;
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect((await finish().expect(201)).body.data).toEqual(created.body.data);
-    expect(await Issue.countDocuments()).toBe(1);
-    expect(await Notification.countDocuments({ type: "invitation" })).toBe(1);
+    expect(await Issue.countDocuments({ ownerId: owner._id })).toBe(1);
     const issueId = created.body.data.issueId;
+    expect(await Notification.countDocuments({ type: "invitation", issue: issueId })).toBe(1);
     const issue = await Issue.findById(issueId).lean();
     const persistedSolar = issue.gisIntegration.criteria.find((item) => item.gisCriterionId === solarCriterion);
+    expect(persistedSolar).toMatchObject({ evaluationMode: "objective", referenceOnly: false, autoEvaluation: false, reason: "missing_values" });
     expect(persistedSolar.values).toHaveLength(4);
     expect(persistedSolar.values.filter((item) => item.autoEvaluation)).toHaveLength(3);
-    expect(persistedSolar.values.find((item) => !item.autoEvaluation)).toMatchObject({ alternative: expect.anything(), value: null });
+    expect(persistedSolar.values.find((item) => item.status === "missing_source")).toMatchObject({ alternative: expect.anything(), value: null });
     expect(persistedSolar.values.filter((item) => item.autoEvaluation).map((item) => item.value).sort((a, b) => a - b))
       .toEqual(savedSolar.map(({ result }) => result.statistics.weighted_mean).sort((a, b) => a - b));
     expect(persistedSolar.values.filter((item) => item.autoEvaluation).every((item) => item.provenance.rasterResolutionDegrees > 0)).toBe(true);
@@ -459,11 +493,22 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     for (const [criterionId, statistic] of [["elevation-mean-m", "elevation"], ["slope-mean-percent", "slope"]]) {
       const persisted = issue.gisIntegration.criteria.find((item) => item.gisCriterionId === criterionId);
       expect(persisted.values).toHaveLength(4);
-      expect(persisted.values.filter((item) => item.autoEvaluation)).toHaveLength(3);
-      expect(persisted.values.find((item) => !item.autoEvaluation)).toMatchObject({ value: null });
-      expect(persisted.values.filter((item) => item.autoEvaluation).map((item) => item.value).sort((a, b) => a - b))
-        .toEqual(terrainSnapshots.map(({ result }) => result.result[statistic].statistics.mean).sort((a, b) => a - b));
-      expect(persisted.values.filter((item) => item.autoEvaluation).every((item) => item.provenance?.analysisId)).toBe(true);
+      if (criterionId === "elevation-mean-m") {
+        expect(persisted).toMatchObject({ evaluationMode: "expert", referenceOnly: false, autoEvaluation: false });
+        expect(persisted.values.filter((item) => item.autoEvaluation)).toHaveLength(0);
+        expect(persisted.values.filter((item) => item.status === "available").map((item) => item.referenceValue).sort((a, b) => a - b))
+          .toEqual(terrainSnapshots.map(({ result }) => result.result[statistic].statistics.mean).sort((a, b) => a - b));
+        expect(persisted.values.filter((item) => item.status === "available").every((item) => item.evaluationValue === null)).toBe(true);
+      } else {
+        expect(persisted).toMatchObject({ evaluationMode: "objective", autoEvaluation: false, reason: "missing_values" });
+        expect(persisted.values.filter((item) => item.autoEvaluation)).toHaveLength(3);
+      }
+      expect(persisted.values.find((item) => item.status === "missing_source")).toMatchObject({ value: null });
+      if (criterionId !== "elevation-mean-m") {
+        expect(persisted.values.filter((item) => item.autoEvaluation).map((item) => item.value).sort((a, b) => a - b))
+          .toEqual(terrainSnapshots.map(({ result }) => result.result[statistic].statistics.mean).sort((a, b) => a - b));
+        expect(persisted.values.filter((item) => item.autoEvaluation).every((item) => item.provenance?.analysisId)).toBe(true);
+      }
     }
     const viewPath = `/api/dss/issues/${issueId}/alternatives`;
     const frozenSourceStarted = performance.now();
@@ -508,12 +553,13 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       String(alternative._id),
       Object.fromEntries(criteriaForEvaluation.map((criterion) => {
         const gisCriterion = issue.gisIntegration.criteria.find((item) => String(item.criterion) === String(criterion._id));
-        const base = gisCriterion?.gisCriterionId === solarCriterion ? 1800
+        const base = gisCriterion?.gisCriterionId === "elevation-mean-m" ? 0.2
+          : gisCriterion?.gisCriterionId === solarCriterion ? 1800
           : gisCriterion?.gisCriterionId === "geometry-area-ha" ? 10
-            : gisCriterion?.gisCriterionId === "elevation-mean-m" ? 8
               : gisCriterion?.gisCriterionId === "slope-mean-percent" ? 4
               : 6;
-        return [String(criterion._id), base + alternativeIndex];
+        const value = gisCriterion?.gisCriterionId === "elevation-mean-m" ? base + alternativeIndex * 0.2 : base + alternativeIndex;
+        return [String(criterion._id), value];
       })),
     ]));
     const evalPath = `/api/issues/${issueId}/evaluations/alternativeEvaluation`;

@@ -5,6 +5,8 @@ import {
 import { resolveGisObjectiveCellCompatibility } from "../modules/gisIntegration/resolveGisObjectiveCellCompatibility.js";
 import { buildGisPublicationPreview } from "../modules/gisIntegration/gisPublicationClient.js";
 import { normalizeCreateIssueInput } from "../modules/issues/creation/normalizeCreateIssueInput.js";
+import { createCriteriaRecursively } from "../modules/issues/creation/createIssueDocuments.js";
+import { Criterion } from "../models/Criteria.js";
 import { Issue } from "../models/Issues.js";
 import mongoose from "mongoose";
 
@@ -148,14 +150,17 @@ describe("verified GIS Issue sources", () => {
       value: 1958.4970703125, status: "available", unit: "kWh/m²/year", provenance,
     }] };
     // `aras` is an enabled model key in the inspected Decision Models Service manifest.
-    const manualModelCell = resolveGisObjectiveCellCompatibility({
+    const manualModelResult = resolveGisObjectiveCellCompatibility({
       source,
       domain: { typeKey: "numericContinuous", definition: { min: 0, max: 5000 } },
       apiModelKey: "aras",
       evaluationStructureKey: "alternativeCriteriaMatrix",
-    }).values[0];
+    });
+    const manualModelCell = manualModelResult.values[0];
+    expect(manualModelResult.evaluationMode).toBe("expert");
     expect(manualModelCell).toMatchObject({
       value: 1958.4970703125, status: "available", unit: "kWh/m²/year",
+      evaluationValue: null,
       autoEvaluation: false, reason: "unsupported_model_or_structure",
     });
     expect(manualModelCell.provenance).toEqual(provenance);
@@ -165,6 +170,42 @@ describe("verified GIS Issue sources", () => {
       apiModelKey: "topsis",
       evaluationStructureKey: "alternativeCriteriaMatrix",
     }).values[0]).toMatchObject({ autoEvaluation: false, reason: "numeric_continuous_domain_required" });
+  });
+
+  it("keeps verified measurements as references when expert evaluation is selected", () => {
+    const resolved = resolveGisObjectiveCellCompatibility({
+      source: { unit: "m", values: [{ value: 823.5, referenceValue: 823.5, evaluationValue: 823.5, status: "available", unit: "m", evaluationEligible: true }] },
+      domain: { typeKey: "numericContinuous", definition: { min: 0, max: 1000 } },
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+      evaluationMode: "expert",
+    });
+
+    expect(resolved).toMatchObject({ evaluationMode: "expert", autoEvaluation: false, reason: "expert_evaluation_selected" });
+    expect(resolved.values[0]).toMatchObject({
+      value: 823.5, referenceValue: 823.5, evaluationValue: null,
+      evaluationEligible: true, autoEvaluation: false, reason: "expert_evaluation_selected",
+    });
+  });
+
+  it("keeps a GIS criterion that became a parent as reference only", () => {
+    const resolved = resolveGisObjectiveCellCompatibility({
+      source: { unit: "m", values: [{ value: 823.5, referenceValue: 823.5, evaluationValue: 823.5, status: "available", unit: "m", evaluationEligible: true }] },
+      domain: { typeKey: "numericContinuous", definition: { min: 0, max: 1000 } },
+      apiModelKey: "topsis",
+      evaluationStructureKey: "alternativeCriteriaMatrix",
+      referenceOnly: true,
+    });
+
+    expect(resolved).toMatchObject({ referenceOnly: true, evaluationMode: "objective", autoEvaluation: false, reason: "criterion_is_parent" });
+    expect(resolved.values[0]).toMatchObject({
+      value: 823.5,
+      referenceValue: 823.5,
+      evaluationValue: null,
+      evaluationEligible: true,
+      autoEvaluation: false,
+      reason: "criterion_is_parent",
+    });
   });
 
   it("stores compact Mongo references and leaves legacy Issues without GIS", () => {
@@ -249,6 +290,37 @@ describe("verified GIS Issue sources", () => {
     expect(normalized.criteria[0].gisSource).toEqual({ provider: "cretevalley-gis", publicationId, criterionId });
   });
 
+  it("preserves a GIS evaluation mode on a parent criterion and defaults legacy leaves to objective", () => {
+    const normalized = normalizeCreateIssueInput({
+      issueName: "GIS evaluation mode",
+      issueDescription: "Synthetic mode preservation.",
+      selectedModelId: "0123456789abcdef01234567",
+      alternatives: [{ name: "Option A" }, { name: "Option B" }],
+      addedExperts: ["expert@example.test"],
+      criteria: [{
+        id: "gis-parent",
+        name: "GIS criterion",
+        type: "benefit",
+        gisEvaluationMode: "expert",
+        gisSource: { provider: "cretevalley-gis", publicationId, criterionId },
+        children: [{ id: "manual-child", name: "Manual child", type: "benefit", children: [] }],
+      }],
+      expressionDomainConfig: { mode: "global", globalDomainId: "0123456789abcdef01234567" },
+    });
+    expect(normalized.criteria[0]).toMatchObject({ gisEvaluationMode: "expert", gisSource: { criterionId }, children: [{ id: "manual-child" }] });
+
+    const legacy = normalizeCreateIssueInput({
+      issueName: "Legacy GIS evaluation mode",
+      issueDescription: "Legacy behavior stays objective.",
+      selectedModelId: "0123456789abcdef01234567",
+      alternatives: [{ name: "Option A" }, { name: "Option B" }],
+      addedExperts: ["expert@example.test"],
+      criteria: [{ id: "gis-leaf", name: "GIS criterion", type: "benefit", children: [], gisSource: { provider: "cretevalley-gis", publicationId, criterionId } }],
+      expressionDomainConfig: { mode: "global", globalDomainId: "0123456789abcdef01234567" },
+    });
+    expect(legacy.criteria[0].gisEvaluationMode).toBe("objective");
+  });
+
   it("re-fetches values from GIS and preserves missing cells as null", async () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
@@ -265,6 +337,43 @@ describe("verified GIS Issue sources", () => {
       "X-GIS-Service-Token": "a".repeat(64),
       "X-GIS-Actor-User": "a".repeat(24),
     });
+  });
+
+  it("verifies a GIS source that remains attached to a criterion parent", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
+    vi.stubEnv("GIS_SERVICE_URL", "http://gis-backend:7200");
+    vi.stubEnv("GIS_SERVICE_TOKEN", "a".repeat(64));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(publication), { status: 200 })));
+    const parentInput = {
+      ...input,
+      criteria: [{ ...input.criteria[0], children: [{ id: "manual-child", name: "Context", children: [] }] }],
+    };
+
+    const resolved = await resolveGisIssueSourcesOrThrow({ input: parentInput, ownerUserId: "a".repeat(24) });
+    expect(resolved.criteria).toHaveLength(1);
+    expect(resolved.criteria[0]).toMatchObject({ draftId: "criterion-draft", criterionId, sourceName: "Mean elevation" });
+  });
+
+  it("maps draft IDs for every persisted criterion level while retaining only leaves for evaluation", async () => {
+    const savedIds = [];
+    const save = vi.spyOn(Criterion.prototype, "save").mockImplementation(async function saveCriterion() {
+      savedIds.push(this._id);
+      return this;
+    });
+    const leafCriteria = [];
+    const criterionByDraftId = new Map();
+    await createCriteriaRecursively({
+      issueId: new mongoose.Types.ObjectId(),
+      nodes: [{ id: "gis-parent", name: "GIS criterion", type: "benefit", children: [{ id: "manual-child", name: "Context", type: "benefit", children: [] }] }],
+      leafCriteria,
+      criterionByDraftId,
+    });
+
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(criterionByDraftId.get("gis-parent")).toEqual(savedIds[0]);
+    expect(criterionByDraftId.get("manual-child")).toEqual(savedIds[1]);
+    expect(leafCriteria.map((criterion) => criterion.name)).toEqual(["Context"]);
   });
 
   it("preserves finite partial values and analysis provenance without marking them available", async () => {

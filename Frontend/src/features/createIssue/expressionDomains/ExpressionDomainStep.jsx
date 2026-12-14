@@ -1,5 +1,5 @@
 import { supportsGisObjectiveValues } from "../../decisionPlugins/evaluations/registry";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Avatar,
@@ -9,6 +9,9 @@ import {
   MenuItem,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
@@ -41,6 +44,7 @@ import {
 } from "../../../utils/expressionDomains";
 import { validateExpressionDomainEvaluation } from "../../expressionDomains";
 import { CreateIssueInfoNote } from "../components/CreateIssueInfoNote";
+import { getIssueDraftObjectiveValues } from "../../../services/issueDraft.service";
 
 const normalizeDomainId = (value) => String(value || "").trim();
 
@@ -131,7 +135,7 @@ const DomainSelect = ({ label, value, allDomains, onChange, sx = {} }) => (
 
 export const ExpressionDomainStep = () => {
   const theme = useTheme();
-  const { allData, expressionDomainConfig, setExpressionDomainConfig } =
+  const { allData, expressionDomainConfig, setExpressionDomainConfig, setCriteria, issueDraftId } =
     useCreateIssueContext();
   const { selectedModel, criteria, alternatives = [] } = allData;
 
@@ -145,6 +149,43 @@ export const ExpressionDomainStep = () => {
   const [editingDomain, setEditingDomain] = useState(null);
 
   const leafCriteria = useMemo(() => getLeafCriteria(criteria), [criteria]);
+  const gisLeafCriteria = useMemo(
+    () => leafCriteria.filter((criterion) => criterion?.gisSource?.provider === "cretevalley-gis"),
+    [leafCriteria]
+  );
+
+  const gisReferenceKey = useMemo(() => JSON.stringify({
+    alternatives: alternatives.filter((item) => item?.gisSource?.provider === "cretevalley-gis")
+      .map((item) => ({ id: item.id, publicationId: item.gisSource.publicationId,
+        publicationIds: item.gisSource.publicationIds, geometryId: item.gisSource.geometryId }))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id))),
+    criteria: gisLeafCriteria.map((item) => ({ id: item.id, criterionId: item.gisSource?.criterionId,
+      publicationId: item.gisSource?.publicationId, publicationIds: item.gisSource?.publicationIds,
+      cellSources: item.gisSource?.cellSources }))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id))),
+  }), [alternatives, gisLeafCriteria]);
+
+  const [verifiedGisReferences, setVerifiedGisReferences] = useState({ status: "idle", key: "", criteria: [] });
+  useEffect(() => {
+    if (!issueDraftId || !gisLeafCriteria.length) {
+      setVerifiedGisReferences({ status: "idle", key: gisReferenceKey, criteria: [] });
+      return undefined;
+    }
+    const controller = new AbortController();
+    setVerifiedGisReferences({ status: "loading", key: gisReferenceKey, criteria: [] });
+    void getIssueDraftObjectiveValues(issueDraftId, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setVerifiedGisReferences({
+        status: "ready", key: gisReferenceKey, criteria: result?.criteria ?? [],
+      });
+    }).catch(() => {
+      if (!controller.signal.aborted) setVerifiedGisReferences({ status: "error", key: gisReferenceKey, criteria: [] });
+    });
+    return () => controller.abort();
+  }, [issueDraftId, gisReferenceKey, gisLeafCriteria.length]);
+
+  const verifiedValuesByCriterion = useMemo(() => new Map(
+    verifiedGisReferences.criteria.map((item) => [item.criterionId, item])
+  ), [verifiedGisReferences.criteria]);
 
   const leafCriterionNames = useMemo(
     () => leafCriteria.map((criterion) => criterion?.name).filter(Boolean),
@@ -256,46 +297,91 @@ export const ExpressionDomainStep = () => {
   const hasCompatibleDomains = allDomains.length > 0;
   const supportsGisAutomation = String(selectedModel?.apiModelKey || "").toLowerCase().includes("topsis")
     && supportsGisObjectiveValues(selectedModel?.evaluationStructureKey);
-  const getPublishedGisValues = (criterion) => alternatives.flatMap((alternative) => {
-    const source = alternative?.gisSource;
-    if (source?.provider !== "cretevalley-gis" || source.publicationId !== criterion?.gisSource?.publicationId) return [];
-    return (source.criterionValues || [])
-      .filter((cell) => cell?.criterionId === criterion.gisSource.criterionId
-        && cell.status === "available"
-        && typeof cell.value === "number"
-        && Number.isFinite(cell.value))
-      .map((cell) => ({ value: cell.value, unit: cell.unit || "" }));
-  });
-  const getPartialGisValueCount = (criterion) => alternatives.reduce((count, alternative) => {
-    const source = alternative?.gisSource;
-    if (source?.provider !== "cretevalley-gis" || source.publicationId !== criterion?.gisSource?.publicationId) return count;
-    return count + (source.criterionValues || []).filter((cell) => cell?.criterionId === criterion.gisSource.criterionId
-      && cell.status === "partial_data" && typeof cell.value === "number" && Number.isFinite(cell.value)).length;
-  }, 0);
-  const hasGisValuesPendingIssueCreation = supportsGisAutomation && leafCriteria.some((criterion) => criterion?.gisSource
-    && getPublishedGisValues(criterion).length === 0
-    && getPartialGisValueCount(criterion) === 0);
+  const getEffectiveEvaluationMode = (criterion) => supportsGisAutomation
+    ? criterion?.gisEvaluationMode === "expert" ? "expert" : "objective"
+    : "expert";
+  const getPublishedGisValues = (criterion) => {
+    if (!issueDraftId || verifiedGisReferences.key !== gisReferenceKey || verifiedGisReferences.status !== "ready") return [];
+    return verifiedValuesByCriterion.get(criterion?.id)?.values ?? [];
+  };
+  const getNumericGisValues = (criterion) => getPublishedGisValues(criterion)
+    .filter((item) => typeof item.value === "number" && Number.isFinite(item.value));
+  const getPartialGisValueCount = (criterion) => getPublishedGisValues(criterion)
+    .filter((item) => item.status === "partial_data" && typeof item.value === "number" && Number.isFinite(item.value)).length;
+  const gisEvaluationModes = gisLeafCriteria.map(getEffectiveEvaluationMode);
+  const hasMixedGisEvaluationModes = gisEvaluationModes.includes("expert") && gisEvaluationModes.includes("objective");
+  const updateGisEvaluationMode = (criterion, nextMode) => {
+    if (!criterion?.id || !["objective", "expert"].includes(nextMode)) return;
+    setCriteria?.((previous) => {
+      const update = (nodes) => (nodes ?? []).map((item) => item.id === criterion.id
+        ? { ...item, gisEvaluationMode: nextMode }
+        : { ...item, ...(Array.isArray(item.children) ? { children: update(item.children) } : {}) });
+      return update(previous);
+    });
+  };
+  const renderGisEvaluationSelector = (criterion) => {
+    const effectiveMode = getEffectiveEvaluationMode(criterion);
+    return (
+      <Stack direction="row" spacing={0.55} alignItems="center" sx={{ minWidth: 0 }}>
+        <Typography variant="caption" sx={{ color: "text.secondary", whiteSpace: "nowrap" }}>Evaluate as</Typography>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          color="info"
+          value={effectiveMode}
+          aria-label={`Evaluation mode for ${criterion.name}`}
+          onChange={(_, value) => value && updateGisEvaluationMode(criterion, value)}
+          sx={{
+            minWidth: 0,
+            "& .MuiToggleButton-root": { px: 0.8, py: 0.35, minHeight: 30, fontSize: "0.7rem", lineHeight: 1.2, textTransform: "none", whiteSpace: "nowrap" },
+          }}
+        >
+          <ToggleButton value="objective" disabled={!supportsGisAutomation}>Objective values</ToggleButton>
+          <ToggleButton value="expert">Expert evaluation</ToggleButton>
+        </ToggleButtonGroup>
+        {!supportsGisAutomation ? (
+          <Tooltip title="Automatic Objective values require TOPSIS with the alternative-criteria matrix.">
+            <InfoOutlinedIcon fontSize="small" sx={{ color: "text.secondary", fontSize: 16, cursor: "help" }} />
+          </Tooltip>
+        ) : null}
+      </Stack>
+    );
+  };
+  const formatGisRange = (values) => {
+    if (!values.length) return "";
+    const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+    const minValue = Math.min(...values.map((item) => item.value));
+    const maxValue = Math.max(...values.map((item) => item.value));
+    const unit = values.find((item) => item.unit)?.unit || "";
+    return `${number.format(minValue)}–${number.format(maxValue)}${unit ? ` ${unit}` : ""}`;
+  };
   const renderGisDomainStatus = (criterion) => {
     if (!criterion?.gisSource) return null;
     const domainId = mode === "global"
       ? expressionDomainConfig?.globalDomainId
       : assignmentsByCriterion[criterion.name];
     const selectedDomain = allDomains.find((domain) => normalizeDomainId(domain?._id || domain?.id) === normalizeDomainId(domainId));
-    const values = getPublishedGisValues(criterion);
+    const values = getNumericGisValues(criterion);
     const partialCount = getPartialGisValueCount(criterion);
     if (values.length === 0) {
+      if (issueDraftId && verifiedGisReferences.key === gisReferenceKey && verifiedGisReferences.status === "loading") {
+        return <Typography variant="caption" color="text.secondary" sx={{ mt: 0.35 }}>Verifying published GIS references…</Typography>;
+      }
+      if (issueDraftId && verifiedGisReferences.key === gisReferenceKey && verifiedGisReferences.status === "error") {
+        return <Alert severity="warning" sx={{ mt: 0.5, py: 0 }}>Published GIS references could not be verified. Expert ratings remain available.</Alert>;
+      }
       return partialCount
-        ? <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>{partialCount} partial GIS {partialCount === 1 ? "measurement is" : "measurements are"} retained as reference; enter these cells manually.</Alert>
-        : null;
+        ? <CreateIssueInfoNote sx={{ mt: 0.45 }}>{partialCount} partial GIS {partialCount === 1 ? "measurement is" : "measurements are"} retained as reference; objective auto-evaluation is unavailable for those cells.</CreateIssueInfoNote>
+        : <CreateIssueInfoNote sx={{ mt: 0.45 }}>No numeric GIS reference is available for this criterion.</CreateIssueInfoNote>;
     }
-    if (!supportsGisAutomation) {
-      return <CreateIssueInfoNote sx={{ mt: 0.6 }}>GIS values are retained as references. Automatic cells require TOPSIS with the alternative-criteria matrix.</CreateIssueInfoNote>;
+    const range = formatGisRange(values);
+    if (getEffectiveEvaluationMode(criterion) === "expert") {
+      return <CreateIssueInfoNote sx={{ mt: 0.45 }}>GIS reference range: {range}. Expert ratings are entered separately.</CreateIssueInfoNote>;
     }
-    const minValue = Math.min(...values.map((item) => item.value));
-    const maxValue = Math.max(...values.map((item) => item.value));
+    const objectiveValues = values.filter((item) => item.status === "available" && item.evaluationEligible !== false);
     let compatibleCount = 0;
     if (selectedDomain?.typeKey === "numericContinuous") {
-      for (const item of values) {
+      for (const item of objectiveValues) {
         try {
           validateExpressionDomainEvaluation({ value: item.value, expressionDomain: selectedDomain });
           compatibleCount += 1;
@@ -304,15 +390,12 @@ export const ExpressionDomainStep = () => {
         }
       }
     }
-    const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-    const unit = values.find((item) => item.unit)?.unit || "";
-    const range = `${number.format(minValue)}–${number.format(maxValue)}${unit ? ` ${unit}` : ""}`;
     const message = selectedDomain?.typeKey === "numericContinuous"
-      ? `${compatibleCount}/${values.length} available GIS values fit the selected numeric domain. The published range is ${range}. Values outside it remain editable references; choose a domain covering the physical values to automate those cells.`
-      : `${values.length} GIS values are available (${range}). Choose a numeric continuous domain covering these physical values to automate compatible cells; other values remain editable references.`;
-    return compatibleCount === values.length
+      ? `${compatibleCount}/${objectiveValues.length} eligible GIS values fit the selected domain. Published range: ${range}. Other cells remain editable.`
+      : `${objectiveValues.length} eligible GIS values are available. Published range: ${range}. Choose a numeric continuous domain to automate compatible cells.`;
+    return objectiveValues.length > 0 && compatibleCount === objectiveValues.length
       ? <CreateIssueInfoNote sx={{ mt: 0.6 }}>{message}</CreateIssueInfoNote>
-      : <Alert severity="warning" sx={{ mt: 0.6, py: 0 }}>{message}</Alert>;
+      : <Alert severity="warning" sx={{ mt: 0.6, py: 0 }}>{message}{values.length > objectiveValues.length ? ` ${values.length - objectiveValues.length} cells are missing, partial or not eligible for automatic evaluation.` : ""}</Alert>;
   };
 
   return (
@@ -468,87 +551,95 @@ export const ExpressionDomainStep = () => {
                 />
               </Stack>
 
-              {hasGisValuesPendingIssueCreation ? (
+              {mode === "global" && hasMixedGisEvaluationModes ? (
                 <CreateIssueInfoNote>
-                  GIS values are checked against the selected domain when the Issue is created. Missing or incompatible cells remain editable.
+                  {requiresHomogeneousExpressionDomains
+                    ? "This model requires one domain for every criterion, including objective and expert evaluation."
+                    : "One domain applies to both modes. Choose By criterion to use a physical scale for Objective values and a separate expert scale."}
                 </CreateIssueInfoNote>
               ) : null}
             </Stack>
 
             {mode === "global" ? (
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: {
-                    xs: "1fr",
-                    sm: "max-content 360px",
-                    md: "max-content 400px",
-                  },
-                  columnGap: 1.4,
-                  alignItems: "center",
-                  width: "fit-content",
-                  maxWidth: "100%",
-                  p: 1,
-                  borderRadius: 2,
-                  border: `1px solid ${alpha(theme.palette.common.white, 0.08)}`,
-                  background: alpha(theme.palette.common.white, 0.012),
-                }}
-              >
-                <Typography variant="body2" sx={{ fontWeight: 950 }}>
-                  Common domain
-                </Typography>
+              <Fragment>
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                      xs: "1fr",
+                      sm: "max-content 360px",
+                      md: "max-content 400px",
+                    },
+                    columnGap: 1.4,
+                    alignItems: "center",
+                    width: "fit-content",
+                    maxWidth: "100%",
+                    p: 1,
+                    borderRadius: 2,
+                    border: `1px solid ${alpha(theme.palette.common.white, 0.08)}`,
+                    background: alpha(theme.palette.common.white, 0.012),
+                  }}
+                >
+                  <Typography variant="body2" sx={{ fontWeight: 950 }}>
+                    Common domain
+                  </Typography>
 
-                <Stack spacing={0.4}>
                   <DomainSelect
                     label="Domain"
                     value={expressionDomainConfig?.globalDomainId}
                     allDomains={allDomains}
                     onChange={updateGlobalDomainId}
                   />
-                  {leafCriteria.filter((criterion) => criterion?.gisSource).map((criterion) => (
-                    <Box key={criterion.id}>{renderGisDomainStatus(criterion)}</Box>
-                  ))}
-                </Stack>
-              </Box>
+                </Box>
+                {gisLeafCriteria.map((criterion) => (
+                  <Stack key={criterion.id} direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ py: 0.25 }}>
+                    <Typography variant="body2" sx={{ minWidth: { sm: 160 }, fontWeight: 800 }}>{criterion.name}</Typography>
+                    <Stack spacing={0.25} sx={{ minWidth: 0 }}>
+                      {renderGisEvaluationSelector(criterion)}
+                      {renderGisDomainStatus(criterion)}
+                    </Stack>
+                  </Stack>
+                ))}
+              </Fragment>
             ) : (
               <Stack
                 sx={{
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    sm: "max-content 360px",
-                    md: "max-content 400px",
+                    sm: "minmax(230px, 1fr) minmax(300px, 400px)",
                   },
                   columnGap: 1.4,
                   rowGap: 0.85,
                   alignItems: "center",
-                  width: "fit-content",
+                  width: "100%",
                   maxWidth: "100%",
                 }}
               >
-                {leafCriterionNames.map((criterionName) => (
-                  <Fragment key={criterionName}>
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        fontWeight: 950,
-                        color: "text.primary",
-                        minWidth: 0,
-                        pr: { sm: 0.5 },
-                      }}
-                    >
-                      {criterionName}
-                    </Typography>
+                {leafCriteria.map((criterion) => (
+                  <Fragment key={criterion.id || criterion.name}>
+                    {criterion?.gisSource ? (
+                      <Stack spacing={0.45} sx={{ minWidth: 0 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 950, color: "text.primary", minWidth: 0, pr: { sm: 0.5 } }}>
+                          {criterion.name}
+                        </Typography>
+                        {renderGisEvaluationSelector(criterion)}
+                      </Stack>
+                    ) : (
+                      <Typography variant="body2" sx={{ fontWeight: 950, color: "text.primary", minWidth: 0, pr: { sm: 0.5 } }}>
+                        {criterion.name}
+                      </Typography>
+                    )}
 
-                    <Stack spacing={0.4}>
+                    <Stack spacing={0.4} sx={{ minWidth: 0 }}>
                       <DomainSelect
                         label="Domain"
-                        value={assignmentsByCriterion[criterionName]}
+                        value={assignmentsByCriterion[criterion.name]}
                         allDomains={allDomains}
-                        onChange={(domainId) => updateCriterionDomainId(criterionName, domainId)}
+                        onChange={(domainId) => updateCriterionDomainId(criterion.name, domainId)}
                       />
-                      {leafCriteria.find((criterion) => criterion.name === criterionName)?.gisSource
-                        ? renderGisDomainStatus(leafCriteria.find((criterion) => criterion.name === criterionName))
+                      {criterion?.gisSource
+                        ? renderGisDomainStatus(criterion)
                         : null}
                     </Stack>
                   </Fragment>
