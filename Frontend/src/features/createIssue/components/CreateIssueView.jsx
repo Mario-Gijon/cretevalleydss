@@ -2,10 +2,6 @@ import { useState } from "react";
 import {
   Stack,
   Alert,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   MobileStepper,
   Typography,
   Stepper,
@@ -28,6 +24,9 @@ import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import CancelOutlinedIcon from "@mui/icons-material/CancelOutlined";
+import DeleteForeverOutlinedIcon from "@mui/icons-material/DeleteForeverOutlined";
+import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
+import RefreshIcon from "@mui/icons-material/Refresh";
 
 import { AlternativesStep } from "../alternatives/AlternativesStep";
 import { CriteriaStep } from "../criteria/CriteriaStep";
@@ -40,6 +39,7 @@ import { GisPublicationReturnDialog } from "../alternatives/GisPublicationReturn
 import { ColorlibConnector, ColorlibStepIcon } from "./StepperLibConnector";
 import { CircularLoading } from "../../../components/LoadingProgress/CircularLoading";
 import { GlassPaper } from "../../../components/StyledComponents/GlassPaper";
+import { ConfirmationDialog } from "../../../components/StyledComponents/ConfirmationDialog";
 import { CreateIssueProvider } from "../context/createIssue.provider";
 import { useCreateIssueContext } from "../context/createIssue.context";
 import {
@@ -66,6 +66,7 @@ const CreateIssueViewContent = () => {
   const [discardOpen, setDiscardOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [discardError, setDiscardError] = useState("");
+  const [reloadDraftConfirmOpen, setReloadDraftConfirmOpen] = useState(false);
 
   const {
     loading,
@@ -97,6 +98,23 @@ const CreateIssueViewContent = () => {
       : ScheduleIcon;
   const draftStatusColor = draftStatus?.kind === "saved" ? "success.main"
     : ["error", "conflict"].includes(draftStatus?.kind) ? "error.main" : "warning.main";
+
+  const handleConfirmDiscard = async () => {
+    setDiscarding(true);
+    try {
+      await discardDraft();
+      setDiscardOpen(false);
+    } catch (error) {
+      setDiscardError(error.message);
+    } finally {
+      setDiscarding(false);
+    }
+  };
+
+  const handleReloadSavedDraft = () => {
+    setReloadDraftConfirmOpen(false);
+    reloadDraft();
+  };
 
   if (loading) {
     return <CircularLoading color="secondary" size={50} height="30vh" />;
@@ -204,31 +222,78 @@ const CreateIssueViewContent = () => {
             {["conflict", "error"].includes(draftStatus?.kind) && <Alert severity="error" action={
               draftStatus.kind === "conflict"
                 ? <Button color="inherit" onClick={() => {
-                  if (window.confirm("Reload the saved version and discard your unsaved changes in this tab?")) reloadDraft();
+                  setReloadDraftConfirmOpen(true);
                 }}>Reload draft</Button>
                 : <Button color="inherit" onClick={() => { void persistDraftNow().catch(() => {}); }}>Retry save</Button>
             }>{draftStatus.message}</Alert>}
-            <Dialog open={discardOpen} onClose={discarding ? undefined : () => setDiscardOpen(false)} aria-labelledby="discard-draft-title">
-              <DialogTitle id="discard-draft-title">Discard this draft?</DialogTitle>
-              <DialogContent>
-                The saved Issue draft and its GIS selection will be removed.
-                {discardError && <Alert severity="error">{discardError}</Alert>}
-              </DialogContent>
-              <DialogActions>
-                <Button disabled={discarding} onClick={() => setDiscardOpen(false)}>Cancel</Button>
-                <Button color="error" disabled={discarding} onClick={async () => {
-                  setDiscarding(true);
-                  try {
-                    await discardDraft();
-                    setDiscardOpen(false);
-                  } catch (error) {
-                    setDiscardError(error.message);
-                  } finally {
-                    setDiscarding(false);
-                  }
-                }}>Discard</Button>
-              </DialogActions>
-            </Dialog>
+            <ConfirmationDialog
+              open={discardOpen}
+              onClose={discarding ? undefined : () => setDiscardOpen(false)}
+              tone="error"
+              headerIcon={<DeleteForeverOutlinedIcon />}
+              title="Discard this draft?"
+              subtitle="The saved Issue draft and its GIS selection will be removed."
+              titleId="discard-draft-title"
+              descriptionId="discard-draft-description"
+              actions={[
+                {
+                  id: "cancel-discard-draft",
+                  label: "Cancel",
+                  color: "secondary",
+                  icon: <CancelOutlinedIcon />,
+                  iconOnly: true,
+                  ariaLabel: "Cancel draft discard",
+                  tooltip: "Cancel",
+                  disabled: discarding,
+                  onClick: () => setDiscardOpen(false),
+                },
+                {
+                  id: "confirm-discard-draft",
+                  label: "Discard",
+                  color: "error",
+                  icon: <DeleteForeverOutlinedIcon />,
+                  loading: discarding,
+                  autoFocus: true,
+                  onClick: handleConfirmDiscard,
+                },
+              ]}
+              maxWidth="xs"
+              fullWidth
+            >
+              {discardError && <Alert severity="error">{discardError}</Alert>}
+            </ConfirmationDialog>
+            <ConfirmationDialog
+              open={reloadDraftConfirmOpen}
+              onClose={() => setReloadDraftConfirmOpen(false)}
+              tone="warning"
+              headerIcon={<WarningAmberOutlinedIcon />}
+              title="Reload saved draft?"
+              subtitle="Reload the saved version and discard your unsaved changes in this tab?"
+              titleId="reload-saved-draft-title"
+              descriptionId="reload-saved-draft-description"
+              actions={[
+                {
+                  id: "cancel-reload-saved-draft",
+                  label: "Cancel",
+                  color: "secondary",
+                  icon: <CancelOutlinedIcon />,
+                  iconOnly: true,
+                  ariaLabel: "Cancel draft reload",
+                  tooltip: "Cancel",
+                  onClick: () => setReloadDraftConfirmOpen(false),
+                },
+                {
+                  id: "confirm-reload-saved-draft",
+                  label: "Reload draft",
+                  color: "warning",
+                  icon: <RefreshIcon />,
+                  onClick: handleReloadSavedDraft,
+                  autoFocus: true,
+                },
+              ]}
+              maxWidth="xs"
+              fullWidth
+            />
             <Typography
               variant="body2"
               sx={{ color: "text.secondary", fontWeight: 650, mb: 1.1, maxWidth: 760 }}
