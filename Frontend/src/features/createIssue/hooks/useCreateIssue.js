@@ -22,7 +22,10 @@ import {
 import {
   buildStoredCreateIssueData,
   clearStoredCreateIssueData,
+  clearStoredCreateIssueActiveStep,
   persistStoredCreateIssueData,
+  persistStoredCreateIssueActiveStep,
+  readStoredCreateIssueActiveStep,
   readStoredCreateIssueData,
   resolveInitialConsensusMaxPhases,
   resolveInitialConsensusThreshold,
@@ -85,7 +88,7 @@ const getCreateIssueModelIdentity = (model) =>
  *
  * @returns {Object}
  */
-export const useCreateIssue = (storageKey, draft = null, reloadDraft = null) => {
+export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, stepStorageKey = null) => {
   const { loading, setLoading, setIssueCreated, globalDomains, expressionDomains } =
     useIssuesDataContext();
   const { showSnackbarAlert } = useSnackbarAlertContext();
@@ -97,7 +100,9 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null) => 
   );
 
   const [gisDraftContextId] = useState(() => draft?.id || storedData.gisDraftContextId || createDraftContextId());
-  const [activeStep, setActiveStep] = useState(storedData.activeStep || 0);
+  const [activeStep, setActiveStep] = useState(() =>
+    readStoredCreateIssueActiveStep(stepStorageKey, storedData.activeStep || 0)
+  );
   const [completed] = useState(storedData.completed || {});
   const [selectedModel, setSelectedModel] = useState(storedData.selectedModel || null);
   const [showConsensusModels, setShowConsensusModels] = useState(
@@ -183,6 +188,10 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null) => 
     expressionDomainConfig, paramValues, criteriaWeightingConfig, closureDate, consensusMaxPhases,
     consensusThreshold, simulateConsensus, gisDraftContextId]);
 
+  useEffect(() => {
+    persistStoredCreateIssueActiveStep(stepStorageKey, activeStep);
+  }, [activeStep, stepStorageKey]);
+
   const wizardSnapshot = useMemo(() => {
     return Object.fromEntries(
       Object.entries(localSnapshot).filter(([key]) => key !== "gisDraftContextId"),
@@ -205,6 +214,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null) => 
   const submitting = useRef(false);
   const discardDraft = async () => {
     await draftSync.discard();
+    clearStoredCreateIssueActiveStep(stepStorageKey);
     reloadDraft?.();
   };
 
@@ -505,6 +515,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null) => 
       draftSync.stop();
       setIssueCreated(result);
       if (storageKey) clearStoredCreateIssueData(storageKey);
+      clearStoredCreateIssueActiveStep(stepStorageKey);
       navigate("/dashboard", { replace: true });
       return;
     }

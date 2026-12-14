@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   buildStoredCreateIssueData,
+  clearStoredCreateIssueActiveStep,
   CREATE_ISSUE_DRAFT_VERSION,
+  persistStoredCreateIssueActiveStep,
   persistStoredCreateIssueData,
+  readStoredCreateIssueActiveStep,
   readStoredCreateIssueData,
   resolveInitialConsensusMaxPhases,
   resolveInitialConsensusThreshold,
@@ -12,6 +15,16 @@ import {
 } from "../../../src/features/createIssue/logic/createIssueDraftState.js";
 
 describe("createIssueDraftState", () => {
+  it("stores and restores the wizard position independently of server draft data", () => {
+    const key = "create-issue-active-step:test-account";
+    persistStoredCreateIssueActiveStep(key, 4);
+
+    expect(readStoredCreateIssueActiveStep(key, 1)).toBe(4);
+    expect(readStoredCreateIssueActiveStep("missing-step", 1)).toBe(1);
+    clearStoredCreateIssueActiveStep(key);
+    expect(readStoredCreateIssueActiveStep(key, 1)).toBe(1);
+  });
+
   it("returns safe defaults when the draft is missing", () => {
     expect(readStoredCreateIssueData("missing-create-issue-draft")).toEqual({});
   });

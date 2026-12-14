@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useIssueDraftAutosave } from "../../../src/features/createIssue/hooks/useIssueDraftAutosave";
 import { updateIssueDraft } from "../../../src/services/issueDraft.service";
 
@@ -12,6 +12,8 @@ vi.mock("../../../src/services/issueDraft.service", () => ({
 const draft = { id: crypto.randomUUID(), version: 3, wizard: {} };
 
 describe("shared draft autosave", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("retries an uncertain update with the same operation before navigation", async () => {
     updateIssueDraft.mockReset();
     updateIssueDraft.mockRejectedValueOnce(new Error("Connection interrupted"));
@@ -41,5 +43,56 @@ describe("shared draft autosave", () => {
     });
     expect(updateIssueDraft).toHaveBeenCalledTimes(1);
     expect(result.current.status).toEqual({ kind: "conflict", message: "Another tab saved" });
+  });
+
+  it("does not send a request when only the active wizard step changes", async () => {
+    vi.useFakeTimers();
+    updateIssueDraft.mockReset();
+    const { rerender } = renderHook(({ wizard }) => useIssueDraftAutosave(draft, wizard), {
+      initialProps: { wizard: { activeStep: 0, issueName: "Budget" } },
+    });
+
+    rerender({ wizard: { activeStep: 4, issueName: "Budget" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+
+    expect(updateIssueDraft).not.toHaveBeenCalled();
+  });
+
+  it("groups consecutive Issue edits into one request after the 1200ms debounce", async () => {
+    vi.useFakeTimers();
+    updateIssueDraft.mockReset();
+    updateIssueDraft.mockResolvedValue({ ...draft, version: 4 });
+    const { rerender } = renderHook(({ wizard }) => useIssueDraftAutosave(draft, wizard), {
+      initialProps: { wizard: { activeStep: 0, issueName: "Initial" } },
+    });
+
+    rerender({ wizard: { activeStep: 1, issueName: "First change" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    rerender({ wizard: { activeStep: 2, issueName: "Final change" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1199); });
+    expect(updateIssueDraft).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+
+    expect(updateIssueDraft).toHaveBeenCalledTimes(1);
+    expect(updateIssueDraft.mock.calls[0][1].wizard).toMatchObject({
+      activeStep: 2,
+      issueName: "Final change",
+    });
+  });
+
+  it("flushes pending edits immediately for manual save and GIS synchronization", async () => {
+    updateIssueDraft.mockReset();
+    updateIssueDraft.mockResolvedValue({ ...draft, version: 4 });
+    const { result, rerender } = renderHook(({ wizard }) => useIssueDraftAutosave(draft, wizard), {
+      initialProps: { wizard: { activeStep: 1, issueName: "Before edit" } },
+    });
+    const next = { activeStep: 1, issueName: "GIS ready" };
+
+    rerender({ wizard: next });
+    await act(async () => { await result.current.flush(next); });
+
+    expect(updateIssueDraft).toHaveBeenCalledTimes(1);
+    expect(updateIssueDraft.mock.calls[0][1].wizard).toEqual(next);
+    expect(result.current.status.kind).toBe("saved");
   });
 });

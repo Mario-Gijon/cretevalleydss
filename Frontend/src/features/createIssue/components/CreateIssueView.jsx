@@ -13,6 +13,10 @@ import {
   StepLabel,
   StepButton,
   Button,
+  IconButton,
+  Tooltip,
+  Menu,
+  MenuItem,
   Box,
   Avatar,
 } from "@mui/material";
@@ -22,6 +26,10 @@ import ArrowBackIosIcon from "@mui/icons-material/ArrowBackIos";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
 import DoneIcon from "@mui/icons-material/Done";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 
 import { AlternativesStep } from "../alternatives/AlternativesStep";
 import { CriteriaStep } from "../criteria/CriteriaStep";
@@ -60,6 +68,7 @@ const CreateIssueViewContent = () => {
   const [discardOpen, setDiscardOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [discardError, setDiscardError] = useState("");
+  const [draftMenuAnchor, setDraftMenuAnchor] = useState(null);
 
   const {
     loading,
@@ -76,6 +85,21 @@ const CreateIssueViewContent = () => {
     goNextStep,
     goPrevStep,
   } = useCreateIssueContext();
+
+  const draftStatusTitle = {
+    new: "Draft not saved yet. Click to save now.",
+    saved: "Draft saved. Click to save now.",
+    saving: "Saving draft. Click to synchronize now.",
+    error: "Save failed. Click to retry.",
+    conflict: "Draft changed elsewhere. Reload the saved version to continue.",
+  }[draftStatus?.kind] || "Save draft";
+  const DraftStatusIcon = draftStatus?.kind === "saved"
+    ? CheckCircleOutlineIcon
+    : ["error", "conflict"].includes(draftStatus?.kind)
+      ? ErrorOutlineIcon
+      : ScheduleIcon;
+  const draftStatusColor = draftStatus?.kind === "saved" ? "success.main"
+    : ["error", "conflict"].includes(draftStatus?.kind) ? "error.main" : "warning.main";
 
   if (loading) {
     return <CircularLoading color="secondary" size={50} height="30vh" />;
@@ -110,9 +134,44 @@ const CreateIssueViewContent = () => {
               </Stack>
             </Stack>
 
-            {draftStatus && draftStatus.kind !== "new" && <Stack alignItems="flex-end">
-              <Typography variant="caption" role="status">{draftStatus.kind === "saving" ? "Saving…" : draftStatus.kind === "saved" ? "Draft saved" : "Draft needs attention"}</Typography>
-              <Button size="small" color="inherit" onClick={() => { setDiscardError(""); setDiscardOpen(true); }}>Discard draft</Button>
+            {draftStatus && <Stack direction="row" alignItems="center" spacing={0.25} aria-live="polite">
+              <Tooltip title={draftStatusTitle}>
+                <span>
+                  <IconButton
+                    size="small"
+                    aria-label={draftStatusTitle}
+                    onClick={() => { if (draftStatus.kind !== "conflict") void persistDraftNow().catch(() => {}); }}
+                    disabled={draftStatus.kind === "conflict"}
+                    sx={{ color: draftStatusColor }}
+                  >
+                    <DraftStatusIcon fontSize="small" />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              {draftStatus.kind !== "new" && <>
+                <Tooltip title="Draft options">
+                  <IconButton
+                    size="small"
+                    aria-label="Draft options"
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(draftMenuAnchor)}
+                    onClick={(event) => setDraftMenuAnchor(event.currentTarget)}
+                  >
+                    <MoreVertIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Menu
+                  anchorEl={draftMenuAnchor}
+                  open={Boolean(draftMenuAnchor)}
+                  onClose={() => setDraftMenuAnchor(null)}
+                >
+                  <MenuItem onClick={() => {
+                    setDraftMenuAnchor(null);
+                    setDiscardError("");
+                    setDiscardOpen(true);
+                  }}>Discard draft</MenuItem>
+                </Menu>
+              </>}
             </Stack>}
             <Typography
               sx={{

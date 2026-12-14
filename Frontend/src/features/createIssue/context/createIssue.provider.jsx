@@ -70,11 +70,11 @@ function AccountDraftProvider({ accountId, children }) {
       <Alert severity="error" action={<Button color="inherit" onClick={reload}>Open current draft</Button>}>{load.message}</Alert>
     </Stack>;
   }
-  return <IssueDraftProvider key={load.draft.id} draft={load.draft} reload={reload}>{children}</IssueDraftProvider>;
+  return <IssueDraftProvider key={load.draft.id} accountId={accountId} draft={load.draft} reload={reload}>{children}</IssueDraftProvider>;
 }
 
-function IssueDraftProvider({ draft, reload, children }) {
-  const state = useCreateIssue(null, draft, reload);
+function IssueDraftProvider({ accountId, draft, reload, children }) {
+  const state = useCreateIssue(null, draft, reload, `createIssueActiveStep:${accountId}`);
   return <CreateIssueContext.Provider value={state}>{children}</CreateIssueContext.Provider>;
 }
 

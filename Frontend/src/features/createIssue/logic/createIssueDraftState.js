@@ -156,6 +156,35 @@ export const clearStoredCreateIssueData = (storageKey) => {
   removeStoredCreateIssueData(storageKey);
 };
 
+export const readStoredCreateIssueActiveStep = (storageKey, fallback = 0) => {
+  if (typeof window === "undefined" || !storageKey) return fallback;
+
+  try {
+    const stored = localStorage.getItem(storageKey);
+    if (stored === null) return fallback;
+    const step = Number(stored);
+    return Number.isInteger(step) && step >= 0 && step < 6 ? step : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+export const persistStoredCreateIssueActiveStep = (storageKey, activeStep) => {
+  if (typeof window === "undefined" || !storageKey || !Number.isInteger(activeStep) || activeStep < 0 || activeStep >= 6) return;
+
+  try {
+    localStorage.setItem(storageKey, String(activeStep));
+  } catch {
+    // The local step is a convenience; the server draft remains authoritative for Issue data.
+  }
+};
+
+export const clearStoredCreateIssueActiveStep = (storageKey) => {
+  if (typeof window === "undefined" || !storageKey) return;
+
+  removeStoredCreateIssueData(storageKey);
+};
+
 export const resolveInitialConsensusMaxPhases = (storedData) => {
   if (Object.hasOwn(storedData, "consensusMaxPhases") && storedData.consensusMaxPhases === null) {
     return null;

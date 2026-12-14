@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { discardIssueDraft, startIssueDraft, updateIssueDraft } from "../../../services/issueDraft.service";
 
-const WAIT_MS = 650;
+const WAIT_MS = 1200;
+const LOCAL_ONLY_FIELDS = new Set([
+  "activeStep",
+  "completed",
+  "showConsensusModels",
+  "draftVersion",
+  "gisDraftContextId",
+]);
+
+const issueDataSnapshot = (wizard) => JSON.stringify(
+  Object.fromEntries(
+    Object.entries(wizard || {}).filter(([key]) => !LOCAL_ONLY_FIELDS.has(key)),
+  ),
+);
 
 export function useIssueDraftAutosave(draft, wizard) {
   const [status, setStatus] = useState({ kind: draft?.id ? "saved" : "new" });
@@ -9,18 +22,18 @@ export function useIssueDraftAutosave(draft, wizard) {
   const autosaveEnabled = useRef(Boolean(draft));
   const latest = useRef(wizard);
   latest.current = wizard;
-  const lastSaved = useRef(JSON.stringify(wizard));
+  const lastSaved = useRef(issueDataSnapshot(wizard));
   const lastSubmission = useRef(null);
   const active = useRef(true);
   const write = useRef(null);
   const pending = useRef(null);
   const timer = useRef(null);
-  const snapshot = JSON.stringify(wizard);
+  const snapshot = issueDataSnapshot(wizard);
 
   const flush = useCallback(async (next = latest.current, submission = null) => {
     if (!current.current || !autosaveEnabled.current) return null;
     clearTimeout(timer.current);
-    const serialized = JSON.stringify(next);
+    const dataSnapshot = issueDataSnapshot(next);
     const submissionKey = submission ? JSON.stringify(submission) : null;
 
     while (true) {
@@ -42,7 +55,7 @@ export function useIssueDraftAutosave(draft, wizard) {
         }).finally(() => { write.current = null; });
         await write.current;
       }
-      if (!pending.current && lastSaved.current === serialized
+      if (!pending.current && lastSaved.current === dataSnapshot
         && (!submissionKey || lastSubmission.current === submissionKey)) return current.current;
       if (!pending.current) {
         pending.current = {
@@ -57,7 +70,7 @@ export function useIssueDraftAutosave(draft, wizard) {
       write.current = updateIssueDraft(current.current.id, operation, { keepalive: JSON.stringify(operation).length < 15_000 })
         .then((saved) => {
           current.current = saved;
-          lastSaved.current = JSON.stringify(operation.wizard);
+          lastSaved.current = issueDataSnapshot(operation.wizard);
           lastSubmission.current = operation.submission ? JSON.stringify(operation.submission) : null;
           pending.current = null;
           if (active.current) setStatus({ kind: "saved" });
@@ -82,7 +95,7 @@ export function useIssueDraftAutosave(draft, wizard) {
     if (!draft) return;
     active.current = true;
     const warn = (event) => {
-      if (!autosaveEnabled.current || (lastSaved.current === JSON.stringify(latest.current) && !pending.current)) return;
+      if (!autosaveEnabled.current || (lastSaved.current === issueDataSnapshot(latest.current) && !pending.current)) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -90,7 +103,7 @@ export function useIssueDraftAutosave(draft, wizard) {
     return () => {
       active.current = false;
       window.removeEventListener("beforeunload", warn);
-      if (autosaveEnabled.current && !pending.current && lastSaved.current !== JSON.stringify(latest.current)) {
+      if (autosaveEnabled.current && !pending.current && lastSaved.current !== issueDataSnapshot(latest.current)) {
         void flush().catch(() => {});
       }
     };
