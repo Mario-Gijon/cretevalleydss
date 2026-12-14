@@ -15,19 +15,24 @@ export const AlternativeItem = ({
   handleEditAlternative,
   handleRemoveAlternative,
 }) => {
+  const gisSource = item?.gisSource;
+  const isGisAlternative = gisSource?.provider === "cretevalley-gis"
+    && Boolean(gisSource.publicationId && gisSource.geometryId);
+  const isEditing = !isGisAlternative && editingAlternative?.id === item.id;
+
   return (
     <ListItem
       secondaryAction={
         <Stack direction="row" spacing={0.5}>
-          {editingAlternative?.id !== item.id && (
-            <IconButton
-              aria-label="edit"
-              title="Edit"
-              onClick={() => handleEditAlternative(item)}
-            >
+          {!isEditing && (isGisAlternative ? (
+            <Tooltip title="Edit in GIS">
+              <span><IconButton aria-label="Edit in GIS" disabled><EditIcon color="inherit" /></IconButton></span>
+            </Tooltip>
+          ) : (
+            <IconButton aria-label="edit" title="Edit" onClick={() => handleEditAlternative(item)}>
               <EditIcon color="warning" />
             </IconButton>
-          )}
+          ))}
           <IconButton
             aria-label="delete"
             title="Delete"
@@ -38,7 +43,7 @@ export const AlternativeItem = ({
         </Stack>
       }
     >
-      {editingAlternative?.id === item.id ? (
+      {isEditing ? (
         <Stack spacing={1} sx={{ width: "100%", pr: { xs: 0, sm: 8 } }}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={0.5} alignItems="stretch">
           <TextField variant="outlined" size="small" value={editValue} fullWidth

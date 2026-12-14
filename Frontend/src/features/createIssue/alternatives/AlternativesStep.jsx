@@ -34,6 +34,9 @@ import {
   getCreateIssueStepScrollableSx,
 } from "../styles/createIssueStep.styles";
 
+const isGisAlternative = (item) => item?.gisSource?.provider === "cretevalley-gis"
+  && Boolean(item.gisSource.publicationId && item.gisSource.geometryId);
+
 export const AlternativesStep = () => {
   const theme = useTheme();
   const { alternatives, setAlternatives, persistDraftNow } = useCreateIssueContext();
@@ -96,6 +99,8 @@ export const AlternativesStep = () => {
   };
 
   const handleSaveEdit = () => {
+    const currentAlternative = alternatives.find((item) => item.id === editingAlternative?.id);
+    if (!currentAlternative || isGisAlternative(currentAlternative)) return;
     saveEditAlternative(
       editValue,
       editDescription,
@@ -116,6 +121,7 @@ export const AlternativesStep = () => {
   };
 
   const handleEditAlternative = (item) => {
+    if (isGisAlternative(item)) return;
     setEditingAlternative(item);
     setEditValue(item.name);
     setEditDescription(item.description || "");

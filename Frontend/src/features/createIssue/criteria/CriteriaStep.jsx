@@ -58,6 +58,16 @@ import { CriteriaWeightingPanel } from "./components/CriteriaWeightingPanel";
 
 const WEIGHT_SUM_TOLERANCE = 0.01;
 const EMPTY_WEIGHTS_BY_CRITERION = Object.freeze({});
+const isGisCriterion = (item) => item?.gisSource?.provider === "cretevalley-gis"
+  && Boolean(item.gisSource.publicationId && item.gisSource.criterionId);
+
+const collectGisCriterionKeys = (items, result = new Set()) => {
+  for (const item of items || []) {
+    if (isGisCriterion(item)) result.add(`${item.gisSource.publicationId}:${item.gisSource.criterionId}`);
+    collectGisCriterionKeys(item?.children, result);
+  }
+  return result;
+};
 
 const applyTypeToBranch = (criterion, type) => ({
   ...criterion,
@@ -187,10 +197,7 @@ export const CriteriaStep = () => {
     }
     return [...candidates.values()];
   }, [alternatives]);
-  const selectedGisCriterionKeys = useMemo(() => new Set(
-    leafCriteria.filter((criterion) => criterion?.gisSource)
-      .map((criterion) => `${criterion.gisSource.publicationId}:${criterion.gisSource.criterionId}`)
-  ), [leafCriteria]);
+  const selectedGisCriterionKeys = useMemo(() => collectGisCriterionKeys(criteria), [criteria]);
   const leafCriterionItems = useMemo(
     () =>
       leafCriteria
@@ -315,6 +322,7 @@ export const CriteriaStep = () => {
   };
 
   const handleEditCriterion = (item) => {
+    if (isGisCriterion(item)) return;
     setEditingCriterion(item);
     setEditCriterionValue(item.name);
     setEditCriterionDescription(item.description || "");
@@ -322,6 +330,7 @@ export const CriteriaStep = () => {
   };
 
   const handleSaveCriterionEdit = () => {
+    if (!editingCriterion || isGisCriterion(editingCriterion)) return;
     const error = validateCriterion(editCriterionValue, criteria, editingCriterion);
     if (error) {
       setEditCriterionError(error);
@@ -348,6 +357,13 @@ export const CriteriaStep = () => {
     setEditingCriterion(null);
     setEditCriterionError("");
     setEditBlur(true);
+  };
+
+  const handleGisCriterionTypeChange = (item, type) => {
+    if (!isGisCriterion(item) || !["benefit", "cost"].includes(type)) return;
+    setCriteria((previous) => previous.map((criterion) => (
+      criterion.id === item.id ? applyTypeToBranch(criterion, type) : criterion
+    )));
   };
 
   const handleCancelCriterionEdit = () => {
@@ -684,6 +700,7 @@ export const CriteriaStep = () => {
                   weightsByCriterion={weightsByCriterion}
                   onManualWeightChange={handleManualWeightChange}
                   onFuzzyVectorChange={handleFuzzyWeightChange}
+                  onGisTypeChange={handleGisCriterionTypeChange}
                 />
                 {index !== reversed.length - 1 ? (
                   <Divider sx={getCreateIssueRowDividerSx(theme)} />
@@ -723,6 +740,12 @@ export const CriteriaStep = () => {
                   </Typography>
                 ) : null}
               </Stack>
+
+              {isGisCriterion(selectedParent) && !(selectedParent.children || []).length ? (
+                <Alert severity="info" sx={{ py: 0.25 }}>
+                  This GIS criterion will become a group. Its published value stays in the draft but will no longer be evaluated as a leaf.
+                </Alert>
+              ) : null}
 
               <TextField
                 color="secondary"

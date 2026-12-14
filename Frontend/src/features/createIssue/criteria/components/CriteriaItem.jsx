@@ -9,6 +9,7 @@ import {
   Stack,
   TextField,
   Typography,
+  Tooltip,
 } from "@mui/material";
 import { Fragment } from "react";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -48,11 +49,15 @@ export const CriteriaItem = ({
   weightsByCriterion = {},
   onManualWeightChange,
   onFuzzyVectorChange,
+  onGisTypeChange,
 }) => {
   const hasChildren = Array.isArray(item?.children) && item.children.length > 0;
   const isLeaf = !hasChildren;
   const isFirstLevel = level === 0;
   const isEditing = editingCriterion?.id === item.id;
+  const gisSource = item?.gisSource;
+  const isGisCriterion = gisSource?.provider === "cretevalley-gis"
+    && Boolean(gisSource.publicationId && gisSource.criterionId);
 
   const weightFieldMode =
     isLeaf && (creatorWeightMode === "manual" || creatorWeightMode === "fuzzy")
@@ -89,9 +94,11 @@ export const CriteriaItem = ({
       >
         <AddCircleIcon color="info" fontSize="small" />
       </IconButton>
-      <IconButton edge="end" aria-label="edit" title="Edit" size="small" onClick={() => handleEditCriterion(item)}>
-        <EditIcon color="warning" />
-      </IconButton>
+      {!isGisCriterion && (
+        <IconButton edge="end" aria-label="edit" title="Edit" size="small" onClick={() => handleEditCriterion(item)}>
+          <EditIcon color="warning" />
+        </IconButton>
+      )}
       <IconButton edge="end" aria-label="delete" title="Delete" size="small" onClick={() => handleRemoveCriteria(item)}>
         <DeleteIcon color="error" />
       </IconButton>
@@ -140,14 +147,16 @@ export const CriteriaItem = ({
                   sx={{ "& .MuiInputBase-input": { fontWeight: 850 } }}
                 />
               ) : (
-                <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-                  <Typography
-                    variant="body2"
-                    sx={{ fontWeight: 900, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                  >
-                    {item.name}
-                  </Typography>
-                </Stack>
+                <Tooltip title={isGisCriterion ? "Defined by GIS" : ""}>
+                  <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{ fontWeight: 900, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                    >
+                      {item.name}
+                    </Typography>
+                  </Stack>
+                </Tooltip>
               )}
             </Stack>
 
@@ -159,11 +168,14 @@ export const CriteriaItem = ({
               flexWrap="wrap"
               sx={{ flexShrink: 0, minWidth: 0 }}
             >
-              {isEditing && isFirstLevel && showCriterionTypes ? (
+              {isFirstLevel && showCriterionTypes && (isEditing || isGisCriterion) ? (
                 <Select
                   variant="outlined"
-                  value={editCriterionType}
-                  onChange={(event) => setEditCriterionType(event.target.value)}
+                  value={isEditing ? editCriterionType : (item.type === "cost" ? "cost" : "benefit")}
+                  onChange={(event) => {
+                    if (isEditing) setEditCriterionType(event.target.value);
+                    else onGisTypeChange?.(item, event.target.value);
+                  }}
                   size="small"
                   color="secondary"
                   sx={{ minWidth: 118, flexShrink: 0 }}
@@ -221,21 +233,23 @@ export const CriteriaItem = ({
               helperText={`${editCriterionDescription.length} / 500`}
             />
           ) : item.description ? (
-            <Typography
-              variant="caption"
-              sx={{
-                color: "text.secondary",
-                whiteSpace: "pre-wrap",
-                overflowWrap: "anywhere",
-                display: "-webkit-box",
-                WebkitBoxOrient: "vertical",
-                WebkitLineClamp: 3,
-                overflow: "hidden",
-                width: "100%",
-              }}
-            >
-              {item.description}
-            </Typography>
+            <Tooltip title={isGisCriterion ? "Defined by GIS" : ""}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                  display: "-webkit-box",
+                  WebkitBoxOrient: "vertical",
+                  WebkitLineClamp: 3,
+                  overflow: "hidden",
+                  width: "100%",
+                }}
+              >
+                {item.description}
+              </Typography>
+            </Tooltip>
           ) : null}
         </Stack>
       </ListItem>
@@ -271,6 +285,7 @@ export const CriteriaItem = ({
                   weightsByCriterion={weightsByCriterion}
                   onManualWeightChange={onManualWeightChange}
                   onFuzzyVectorChange={onFuzzyVectorChange}
+                  onGisTypeChange={onGisTypeChange}
                 />
               </Fragment>
             ))}

@@ -50,24 +50,27 @@ const renderControlledCriteriaStep = ({
   criteriaWeightingModels,
   initialCriteriaWeightingConfig,
   selectedModel = criteriaWeightModelFixture,
+  alternatives = [],
 }) => {
   let currentConfig = initialCriteriaWeightingConfig;
   const setDefaultModelParams = vi.fn();
 
   const ControlledCriteriaStep = () => {
+    const [currentCriteria, setCurrentCriteria] = useState(criteria);
     const [criteriaWeightingConfig, setCriteriaWeightingConfig] = useState(
       initialCriteriaWeightingConfig
     );
     currentConfig = criteriaWeightingConfig;
 
     mockUseCreateIssueContext.mockReturnValue({
-      criteria,
-      setCriteria: vi.fn(),
+      criteria: currentCriteria,
+      setCriteria: setCurrentCriteria,
       selectedModel,
       criteriaWeightingConfig,
       setCriteriaWeightingConfig,
       setDefaultModelParams,
       expressionDomainConfig: { mode: "global", globalDomainId: "" },
+      alternatives,
     });
 
     return <CriteriaStep />;
@@ -83,6 +86,7 @@ const renderControlledCriteriaStep = ({
   return {
     ...renderWithProviders(<ControlledCriteriaStep />),
     getConfig: () => currentConfig,
+    getCriteria: () => mockUseCreateIssueContext.mock.results.at(-1)?.value?.criteria,
     setDefaultModelParams,
   };
 };
@@ -104,6 +108,63 @@ describe("CriteriaStep criterion type accessibility", () => {
     const criterionType = screen.getByRole("combobox", { name: "Type" });
 
     expect(criterionType).toHaveTextContent("Benefit");
+  });
+
+  it("keeps GIS criterion text read-only while allowing its hierarchical type to change", async () => {
+    const criterion = {
+      id: "criterion-gis",
+      name: "Solar irradiation",
+      description: "Annual horizontal irradiation",
+      type: "benefit",
+      children: [],
+      gisSource: { provider: "cretevalley-gis", publicationId: "pub-1", criterionId: "solar-era5" },
+    };
+    const controlled = renderControlledCriteriaStep({
+      criteria: [criterion],
+      criteriaWeightingModels: [],
+      initialCriteriaWeightingConfig: null,
+      selectedModel: { ...criteriaWeightModelFixture, isMultiCriteria: true, usesCriterionTypes: true },
+    });
+
+    expect(screen.getByText("Solar irradiation")).toBeInTheDocument();
+    expect(screen.getByText("Annual horizontal irradiation")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "edit" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getAllByRole("combobox").at(-1));
+    await userEvent.click(screen.getByRole("option", { name: "Cost" }));
+
+    expect(controlled.getCriteria()[0]).toMatchObject({
+      name: "Solar irradiation",
+      description: "Annual horizontal irradiation",
+      type: "cost",
+      gisSource: criterion.gisSource,
+    });
+  });
+
+  it("warns before turning a GIS leaf into a group and retains its publication reference", async () => {
+    const criterion = {
+      id: "criterion-gis",
+      name: "Solar irradiation",
+      type: "benefit",
+      children: [],
+      gisSource: { provider: "cretevalley-gis", publicationId: "pub-1", criterionId: "solar-era5" },
+    };
+    const controlled = renderControlledCriteriaStep({
+      criteria: [criterion],
+      criteriaWeightingModels: [],
+      initialCriteriaWeightingConfig: null,
+      selectedModel: { ...criteriaWeightModelFixture, isMultiCriteria: true },
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "add child" }));
+    expect(screen.getByText(/published value stays in the draft but will no longer be evaluated as a leaf/i)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Child name"), "Additional indicator");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(controlled.getCriteria()[0]).toMatchObject({
+      gisSource: criterion.gisSource,
+      children: [expect.objectContaining({ name: "Additional indicator" })],
+    });
   });
 });
 
