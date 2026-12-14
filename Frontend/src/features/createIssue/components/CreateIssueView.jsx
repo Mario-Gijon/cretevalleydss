@@ -27,7 +27,7 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import CancelOutlinedIcon from "@mui/icons-material/CancelOutlined";
 
 import { AlternativesStep } from "../alternatives/AlternativesStep";
 import { CriteriaStep } from "../criteria/CriteriaStep";
@@ -156,7 +156,7 @@ const CreateIssueViewContent = () => {
                       "&:hover": { color: "error.main", bgcolor: "action.hover" },
                     }}
                   >
-                    <DeleteOutlineIcon fontSize="small" />
+                    <CancelOutlinedIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
               </>}
