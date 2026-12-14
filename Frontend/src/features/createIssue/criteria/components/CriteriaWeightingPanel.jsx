@@ -50,6 +50,7 @@ import {
 } from "../../../decisionPlugins/evaluations/registry";
 import { requireCompleteEvaluationObject } from "../../../issueEvaluation/logic/requireCompleteEvaluationObject";
 import { ConfirmationDialog } from "../../../../components/StyledComponents/ConfirmationDialog";
+import { CreateIssueInfoNote } from "../../components/CreateIssueInfoNote";
 
 export const CriteriaWeightingPanel = ({
   selectedModel,
@@ -763,17 +764,17 @@ export const CriteriaWeightingPanel = ({
         : null}
 
       {manualByExpertsSelected ? (
-        <Alert severity="info">
+        <CreateIssueInfoNote>
           Criteria weights will be collected from experts and aggregated before
           alternative evaluation.
-        </Alert>
+        </CreateIssueInfoNote>
       ) : null}
 
       {mode === CRITERIA_WEIGHTING_MODES.EXPERT_API_MODEL ? (
-        <Alert severity="info">
+        <CreateIssueInfoNote>
           Preferences will be collected from experts and aggregated before
           alternative evaluation.
-        </Alert>
+        </CreateIssueInfoNote>
       ) : null}
 
       {mode === CRITERIA_WEIGHTING_MODES.CREATOR_API_MODEL ? (

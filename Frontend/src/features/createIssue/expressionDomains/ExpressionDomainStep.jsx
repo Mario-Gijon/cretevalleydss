@@ -40,6 +40,7 @@ import {
   formatSupportedExpressionDomainRequirement,
 } from "../../../utils/expressionDomains";
 import { validateExpressionDomainEvaluation } from "../../expressionDomains";
+import { CreateIssueInfoNote } from "../components/CreateIssueInfoNote";
 
 const normalizeDomainId = (value) => String(value || "").trim();
 
@@ -288,7 +289,7 @@ export const ExpressionDomainStep = () => {
         : null;
     }
     if (!supportsGisAutomation) {
-      return <Alert severity="info" sx={{ mt: 0.6, py: 0 }}>GIS values are retained as references. Automatic cells require TOPSIS with the alternative-criteria matrix.</Alert>;
+      return <CreateIssueInfoNote sx={{ mt: 0.6 }}>GIS values are retained as references. Automatic cells require TOPSIS with the alternative-criteria matrix.</CreateIssueInfoNote>;
     }
     const minValue = Math.min(...values.map((item) => item.value));
     const maxValue = Math.max(...values.map((item) => item.value));
@@ -309,7 +310,9 @@ export const ExpressionDomainStep = () => {
     const message = selectedDomain?.typeKey === "numericContinuous"
       ? `${compatibleCount}/${values.length} available GIS values fit the selected numeric domain. The published range is ${range}. Values outside it remain editable references; choose a domain covering the physical values to automate those cells.`
       : `${values.length} GIS values are available (${range}). Choose a numeric continuous domain covering these physical values to automate compatible cells; other values remain editable references.`;
-    return <Alert severity={compatibleCount === values.length ? "success" : "warning"} sx={{ mt: 0.6, py: 0 }}>{message}</Alert>;
+    return compatibleCount === values.length
+      ? <CreateIssueInfoNote sx={{ mt: 0.6 }}>{message}</CreateIssueInfoNote>
+      : <Alert severity="warning" sx={{ mt: 0.6, py: 0 }}>{message}</Alert>;
   };
 
   return (
@@ -441,9 +444,9 @@ export const ExpressionDomainStep = () => {
               </Typography>
 
               {requiresHomogeneousExpressionDomains ? (
-                <Alert severity="info">
+                <CreateIssueInfoNote>
                   This model requires the same expression domain for every leaf criterion.
-                </Alert>
+                </CreateIssueInfoNote>
               ) : null}
 
               <Stack direction={{ xs: "column", sm: "row" }} spacing={0.8}>
@@ -466,9 +469,9 @@ export const ExpressionDomainStep = () => {
               </Stack>
 
               {hasGisValuesPendingIssueCreation ? (
-                <Alert severity="info" sx={{ py: 0.35 }}>
+                <CreateIssueInfoNote>
                   GIS values are checked against the selected domain when the Issue is created. Missing or incompatible cells remain editable.
-                </Alert>
+                </CreateIssueInfoNote>
               ) : null}
             </Stack>
 

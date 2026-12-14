@@ -12,7 +12,6 @@ import {
   Select,
   MenuItem,
   Typography,
-  Alert,
   Checkbox,
   FormControlLabel,
 } from "@mui/material";
@@ -55,6 +54,7 @@ import {
 import { resolveAssignedDomainIds } from "../logic/createIssueAssignedDomains";
 import { useIssuesDataContext } from "../../../context/issues/issues.context";
 import { CriteriaWeightingPanel } from "./components/CriteriaWeightingPanel";
+import { CreateIssueInfoNote } from "../components/CreateIssueInfoNote";
 
 const WEIGHT_SUM_TOLERANCE = 0.01;
 const EMPTY_WEIGHTS_BY_CRITERION = Object.freeze({});
@@ -581,9 +581,9 @@ export const CriteriaStep = () => {
               />
             );
           })}
-          <Alert severity="info" sx={{ py: 0 }}>
+          <CreateIssueInfoNote>
             GIS values are verified by the DSS. Automatic entry is currently limited to TOPSIS with a compatible numeric continuous domain.
-          </Alert>
+          </CreateIssueInfoNote>
         </Stack>
       ) : null}
 
@@ -742,9 +742,9 @@ export const CriteriaStep = () => {
               </Stack>
 
               {isGisCriterion(selectedParent) && !(selectedParent.children || []).length ? (
-                <Alert severity="info" sx={{ py: 0.25 }}>
+                <CreateIssueInfoNote>
                   This GIS criterion will become a group. Its published value stays in the draft but will no longer be evaluated as a leaf.
-                </Alert>
+                </CreateIssueInfoNote>
               ) : null}
 
               <TextField

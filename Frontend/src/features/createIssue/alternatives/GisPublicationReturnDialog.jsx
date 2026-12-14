@@ -21,6 +21,7 @@ import {
 } from "../../../services/gisIntegration.service";
 import { buildCreateIssueAlternativeId } from "../logic/createIssueAlternativeIds";
 import { normalizeGisAlternativeName, validateGisAlternativeImportNames } from "../logic/gisAlternativeImport";
+import { CreateIssueInfoNote } from "../components/CreateIssueInfoNote";
 
 const formatValue = (value, unit, status) => {
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -223,7 +224,7 @@ export function GisPublicationReturnDialog() {
               </Typography>
             </Stack>;
           })}
-          {selectedGeometryIds.length + alternatives.length < 2 && <Alert severity="info">The draft needs at least two alternatives before an Issue can be created.</Alert>}
+          {selectedGeometryIds.length + alternatives.length < 2 && <CreateIssueInfoNote>The draft needs at least two alternatives before an Issue can be created.</CreateIssueInfoNote>}
         </Stack>}
         {!preview && phase === "error" && <Typography variant="body2">Retry the request or close the handoff without changing the draft.</Typography>}
       </DialogContent>
