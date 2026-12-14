@@ -4,6 +4,7 @@ import {
   buildStoredCreateIssueData,
   clearStoredCreateIssueActiveStep,
   CREATE_ISSUE_DRAFT_VERSION,
+  createCreateIssueActiveStepStorageKey,
   persistStoredCreateIssueActiveStep,
   persistStoredCreateIssueData,
   readStoredCreateIssueActiveStep,
@@ -23,6 +24,18 @@ describe("createIssueDraftState", () => {
     expect(readStoredCreateIssueActiveStep("missing-step", 1)).toBe(1);
     clearStoredCreateIssueActiveStep(key);
     expect(readStoredCreateIssueActiveStep(key, 1)).toBe(1);
+  });
+
+  it("scopes the locally stored wizard position to its server draft", () => {
+    const firstDraft = createCreateIssueActiveStepStorageKey("account-1", "draft-a");
+    const secondDraft = createCreateIssueActiveStepStorageKey("account-1", "draft-b");
+    persistStoredCreateIssueActiveStep(firstDraft, 4);
+
+    expect(firstDraft).not.toBe(secondDraft);
+    expect(readStoredCreateIssueActiveStep(firstDraft, 0)).toBe(4);
+    expect(readStoredCreateIssueActiveStep(secondDraft, 0)).toBe(0);
+    clearStoredCreateIssueActiveStep(firstDraft);
+    expect(readStoredCreateIssueActiveStep(firstDraft, 0)).toBe(0);
   });
 
   it("returns safe defaults when the draft is missing", () => {

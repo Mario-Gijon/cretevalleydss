@@ -36,6 +36,16 @@ vi.mock(
   }
 );
 
+vi.mock("../../../src/features/decisionPlugins/evaluations/registry", () => ({
+  EVALUATION_STAGES: {
+    CRITERIA_WEIGHTING: "criteriaWeighting",
+    ALTERNATIVE_EVALUATION: "alternativeEvaluation",
+  },
+  getDefaultEvaluationStructureEntryForStage: (stage) => stage === "criteriaWeighting"
+    ? { key: "manualCriteriaWeights" }
+    : null,
+}));
+
 vi.mock("../../../src/services/issue.service", () => ({
   createIssue: vi.fn(),
 }));

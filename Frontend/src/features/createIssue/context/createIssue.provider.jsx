@@ -8,7 +8,7 @@ import {
 import { CreateIssueContext } from "./createIssue.context";
 import { useCreateIssue } from "../hooks/useCreateIssue";
 import {
-  clearStoredCreateIssueData, readStoredCreateIssueData,
+  clearStoredCreateIssueData, createCreateIssueActiveStepStorageKey, readStoredCreateIssueData,
 } from "../logic/createIssueDraftState";
 
 export const CreateIssueProvider = ({ children }) => {
@@ -74,7 +74,8 @@ function AccountDraftProvider({ accountId, children }) {
 }
 
 function IssueDraftProvider({ accountId, draft, reload, children }) {
-  const state = useCreateIssue(null, draft, reload, `createIssueActiveStep:${accountId}`);
+  const stepStorageKey = createCreateIssueActiveStepStorageKey(accountId, draft.id);
+  const state = useCreateIssue(null, draft, reload, stepStorageKey);
   return <CreateIssueContext.Provider value={state}>{children}</CreateIssueContext.Provider>;
 }
 

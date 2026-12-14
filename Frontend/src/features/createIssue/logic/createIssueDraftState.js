@@ -169,6 +169,9 @@ export const readStoredCreateIssueActiveStep = (storageKey, fallback = 0) => {
   }
 };
 
+export const createCreateIssueActiveStepStorageKey = (accountId, draftId) =>
+  `createIssueActiveStep:${accountId}:${draftId || "new"}`;
+
 export const persistStoredCreateIssueActiveStep = (storageKey, activeStep) => {
   if (typeof window === "undefined" || !storageKey || !Number.isInteger(activeStep) || activeStep < 0 || activeStep >= 6) return;
 
