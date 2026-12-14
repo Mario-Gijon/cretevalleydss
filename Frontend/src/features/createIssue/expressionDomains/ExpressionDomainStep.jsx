@@ -1,4 +1,4 @@
-import { supportsGisObjectiveValues } from "../../decisionPlugins/evaluations/registry";
+import { getEffectiveGisEvaluationMode, supportsGisObjectiveAutomation } from "../logic/createIssueDisplayLabels";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -307,11 +307,8 @@ export const ExpressionDomainStep = () => {
   };
 
   const hasCompatibleDomains = allDomains.length > 0;
-  const supportsGisAutomation = String(selectedModel?.apiModelKey || "").toLowerCase().includes("topsis")
-    && supportsGisObjectiveValues(selectedModel?.evaluationStructureKey);
-  const getEffectiveEvaluationMode = (criterion) => supportsGisAutomation
-    ? criterion?.gisEvaluationMode === "expert" ? "expert" : "objective"
-    : "expert";
+  const supportsGisAutomation = supportsGisObjectiveAutomation(selectedModel);
+  const getEffectiveEvaluationMode = (criterion) => getEffectiveGisEvaluationMode(criterion, selectedModel);
   const getPublishedGisValues = (criterion) => {
     if (!issueDraftId || !issueDraftSynchronized || verifiedGisReferences.key !== objectiveRequestKey
       || verifiedGisReferences.status !== "ready") return [];
@@ -485,59 +482,9 @@ export const ExpressionDomainStep = () => {
           </Stack>
 
           {supportedDomainLabels.length > 0 ? (
-            <Box
-              sx={{
-                gap: 1,
-                width: { xs: "100%", sm: "fit-content" },
-                maxWidth: "100%",
-                p: 1,
-                borderRadius: 2,
-                border: `1px solid ${alpha(theme.palette.info.main, 0.18)}`,
-                background: alpha(theme.palette.info.main, 0.045),
-              }}
-            >
-              <Stack direction="row" spacing={1} alignItems="center">
-                <InfoOutlinedIcon
-                  sx={{
-                    flexShrink: 0,
-                    fontSize: 18,
-                    color: alpha(theme.palette.info.main, 0.85),
-                  }}
-                />
-                <Typography variant="caption" sx={{ fontWeight: 950 }}>
-                  Selected model supports
-                </Typography>
-              </Stack>
-
-              <Stack
-                direction="row"
-                spacing={0.6}
-                useFlexGap
-                flexWrap="wrap"
-                justifyContent="flex-start"
-                sx={{ mt: 0.45 }}
-              >
-                {supportedDomainLabels.map((label) => (
-                  <Box
-                    key={label}
-                    component="span"
-                    sx={{
-                      px: 0.75,
-                      py: 0.3,
-                      borderRadius: 1.25,
-                      border: `1px solid ${alpha(theme.palette.info.main, 0.22)}`,
-                      background: alpha(theme.palette.info.main, 0.07),
-                      color: "text.secondary",
-                      fontSize: "0.72rem",
-                      fontWeight: 800,
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {label}
-                  </Box>
-                ))}
-              </Stack>
-            </Box>
+            <CreateIssueInfoNote>
+              Supported domains: {supportedDomainLabels.join(" · ")}
+            </CreateIssueInfoNote>
           ) : null}
         </Stack>
 

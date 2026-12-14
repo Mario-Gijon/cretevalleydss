@@ -31,6 +31,12 @@ All routes require the existing DSS Bearer authentication:
 
 The handoff state is held in memory, so a DSS backend restart invalidates in-progress returns. Each publication response is bounded to 6 MiB, matching the GIS API response limit; the total responses referenced by one Issue are bounded to 8 MiB, and the embedded verified snapshot is capped below MongoDB's 16 MiB document limit. The GIS cookie session is renewed through DSS `/api/auth/refresh`; direct GIS access sends unauthenticated users to the DSS login and returns to GIS without tokens in the URL. `GET /api/objective-comparison-publications/{id}` is available to its owner, administrators, or an explicitly granted DSS account. The owner can create/revoke a reader grant; GIS verifies that target user against the DSS backend first. This development bridge does not authorize public deployment.
 
+## Borrador y recuperación de Create Issue
+
+Create Issue recupera el borrador activo del servidor autenticado mediante `GET /api/auth/gis/drafts/current`. El cliente conserva el `id` y la versión del borrador y envía cambios de datos con `PATCH /api/auth/gis/drafts/{id}`; las operaciones llevan versión e identificador de operación para serializar actualizaciones, detectar conflictos y reconciliar reintentos idempotentes. El autoguardado espera 1,2 s y compara un snapshot de los datos del Issue: el paso activo y el contexto transitorio GIS quedan fuera del snapshot, por lo que navegar no escribe al servidor. Guardar manualmente, iniciar la transferencia GIS y crear el Issue sincronizan primero los datos pendientes.
+
+El paso del asistente se guarda localmente con una clave asociada a la cuenta y al id del borrador actual. Al volver de GIS, la API restaura la selección revisada en el mismo borrador; no crea una publicación por sí sola. El handoff requiere estado firmado por servidor, vinculado a la cuenta y al `draftContextId`, dura ocho horas y se consume al confirmar o cancelar. Un conflicto de versión bloquea nuevas escrituras hasta que el usuario recargue el estado guardado; los fallos de red conservan el borrador y ofrecen reintento. El descarte borra primero el borrador remoto y no debe reutilizarse un identificador anterior para empezar uno nuevo.
+
 
 ## Consulta conjunta de Issues en GIS
 
@@ -45,3 +51,13 @@ Mantén el backend GIS unido a la red privada cretevalleygis-dss-integration y D
 ## Guion local de demostración
 
 Para un Issue sintético nuevo, combina dos alternativas manuales con dos alternativas geográficas importadas desde una publicación confirmada. Añade criterios GIS de superficie y perímetro y al menos un criterio subjetivo. En la matriz, las celdas GIS compatibles se completan y bloquean por separado; las alternativas manuales o sin dato conservan campos editables. El selector de dominios informa del rango publicado: configura un dominio numérico que cubra las unidades físicas antes de crear el Issue. Usa únicamente cuentas locales existentes, mantén `DISABLE_OUTBOUND_EMAILS=true` y no reutilices Issues reales ni Issues con evaluaciones entregadas.
+
+## Presentación vigente del asistente
+
+Los criterios GIS hoja muestran en Summary su modo efectivo: **Objective values** solo cuando TOPSIS con `alternativeCriteriaMatrix` admite la automatización y el borrador conserva esa opción; los demás casos muestran **Expert evaluation**. Los nodos GIS organizativos con hijos no reciben una etiqueta de celda. La etiqueta no modifica el criterio, los pesos ni la referencia publicada.
+
+Las ayudas de procedencia permiten consultar el nombre y la descripción completos; las etiquetas solares breves no sustituyen los identificadores, las unidades ni la fuente guardada. Expression domains indica los dominios admitidos mediante una nota compacta. Una medición solar válida basada en una celda nativa se identifica como limitación de representatividad, no como una advertencia de cobertura. Los avisos de cobertura parcial, ausencia de datos e incompatibilidad conservan su tratamiento existente.
+
+## Límite de despliegue
+
+La integración descrita es de desarrollo local. `docker-compose.yml` de DSS no habilita ni enruta el puente GIS; el `compose.yaml` de GIS es el entorno Vite local ligado a loopback. Las cookies, los orígenes, TLS/proxy inverso, DNS, redes y URLs públicas no se han certificado para producción. Antes de desplegar GIS–DSS en un servidor compartido se requiere conocer los recursos asignados, definir el perímetro de red y orígenes públicos, revisar cookies/CORS, provisionar secretos fuera del repositorio y diseñar un Compose de producción que exponga explícitamente el puente interno. El Compose de desarrollo no debe publicarse como configuración de servidor.

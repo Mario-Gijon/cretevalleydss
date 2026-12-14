@@ -325,7 +325,7 @@ export const SummaryStep = () => {
           <AccordionDetails sx={{ pt: 0 }}>
             <Stack spacing={0.8}>
               {criteria.map((criterion) => (
-                <CriterionAccordion key={criterion.id} criterion={criterion} />
+                <CriterionAccordion key={criterion.id} criterion={criterion} selectedModel={selectedModel} />
               ))}
               {showCriteriaWeighting ? (
                 <Stack spacing={0.2} sx={{ pt: 0.65 }}>

@@ -11,7 +11,10 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
-import { getCreateIssueCriterionDisplayName } from "../../logic/createIssueDisplayLabels";
+import {
+  getCreateIssueCriterionDisplayName,
+  getEffectiveGisEvaluationMode,
+} from "../../logic/createIssueDisplayLabels";
 
 const GlassAccordion = styled(Accordion)(() => ({
   transition: "transform 0.2s, boxShadow 0.2s, background 0.3s",
@@ -27,7 +30,7 @@ const GlassAccordion = styled(Accordion)(() => ({
   },
 }));
 
-export const CriterionAccordion = ({ criterion, weightMap, elevation = 1 }) => {
+export const CriterionAccordion = ({ criterion, weightMap, selectedModel, elevation = 1 }) => {
   const isLeaf = !criterion.children || criterion.children.length === 0;
   const isGisCriterion = criterion?.gisSource?.provider === "cretevalley-gis";
 
@@ -70,6 +73,13 @@ export const CriterionAccordion = ({ criterion, weightMap, elevation = 1 }) => {
                 size="small"
               />
               )}
+              {isGisCriterion && isLeaf ? (
+                <Chip
+                  variant="outlined"
+                  label={getEffectiveGisEvaluationMode(criterion, selectedModel) === "objective" ? "Objective values" : "Expert evaluation"}
+                  size="small"
+                />
+              ) : null}
             </Stack>
             {criterion.description ? (
               <Typography variant="body2" sx={{ color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
@@ -101,6 +111,7 @@ export const CriterionAccordion = ({ criterion, weightMap, elevation = 1 }) => {
                 key={child.id}
                 criterion={child}
                 weightMap={weightMap}
+                selectedModel={selectedModel}
                 elevation={0}
               />
             ))}

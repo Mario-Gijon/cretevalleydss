@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { getCreateIssueCriterionDisplayName } from "../../../src/features/createIssue/logic/createIssueDisplayLabels";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("../../../src/features/decisionPlugins/evaluations/registry", () => ({
+  supportsGisObjectiveValues: (structureKey) => structureKey === "alternativeCriteriaMatrix",
+}));
+import {
+  getCreateIssueCriterionDisplayName,
+  getEffectiveGisEvaluationMode,
+  supportsGisObjectiveAutomation,
+} from "../../../src/features/createIssue/logic/createIssueDisplayLabels";
 
 describe("Create Issue criterion display labels", () => {
   it.each([
@@ -29,5 +36,13 @@ describe("Create Issue criterion display labels", () => {
       name: "Published criterion",
       gisSource: { provider: "cretevalley-gis", criterionId: "future-criterion-id" },
     })).toBe("Published criterion");
+  });
+
+  it("reports the effective evaluation mode from model support and the saved GIS choice", () => {
+    const model = { apiModelKey: "TOPSIS", evaluationStructureKey: "alternativeCriteriaMatrix" };
+    expect(supportsGisObjectiveAutomation(model)).toBe(true);
+    expect(getEffectiveGisEvaluationMode({ gisEvaluationMode: "expert" }, model)).toBe("expert");
+    expect(getEffectiveGisEvaluationMode({}, model)).toBe("objective");
+    expect(getEffectiveGisEvaluationMode({}, { apiModelKey: "ARAS" })).toBe("expert");
   });
 });

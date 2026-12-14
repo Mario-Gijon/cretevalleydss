@@ -180,18 +180,6 @@ const CreateIssueViewContent = () => {
                 </Tooltip>
               </>}
             </Stack>}
-            <Typography
-              sx={{
-                display: { xs: "block", md: "none" },
-                maxWidth: { xs: "38%", sm: "none" },
-                textAlign: "right",
-                fontWeight: 900,
-                color: "text.secondary",
-              }}
-              variant="caption"
-            >
-              {steps[activeStep]}
-            </Typography>
           </Stack>
         </Box>
 

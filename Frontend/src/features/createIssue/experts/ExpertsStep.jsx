@@ -273,6 +273,32 @@ export const ExpertsStep = ({
 
   const headCellSx = getCreateIssueExpertsHeadCellSx(theme);
   const bodyCellSx = getCreateIssueExpertsBodyCellSx(theme);
+  const responsiveNameCellSx = isMdUp
+    ? headCellSx
+    : { ...headCellSx, width: "30%", px: 1, overflowWrap: "anywhere" };
+  const responsiveEmailCellSx = isMdUp
+    ? headCellSx
+    : { ...headCellSx, width: "52%", px: 1, overflowWrap: "anywhere" };
+  const responsiveActionCellSx = {
+    ...headCellSx,
+    width: isMdUp ? 72 : "18%",
+    minWidth: isMdUp ? undefined : 56,
+    px: isMdUp ? headCellSx.px : 0.5,
+    textAlign: "center",
+  };
+  const responsiveBodyNameCellSx = isMdUp
+    ? bodyCellSx
+    : { ...bodyCellSx, width: "30%", px: 1, overflowWrap: "anywhere" };
+  const responsiveBodyEmailCellSx = isMdUp
+    ? bodyCellSx
+    : { ...bodyCellSx, width: "52%", px: 1, overflowWrap: "anywhere" };
+  const responsiveBodyActionCellSx = {
+    ...bodyCellSx,
+    width: isMdUp ? 72 : "18%",
+    minWidth: isMdUp ? undefined : 56,
+    px: isMdUp ? bodyCellSx.px : 0.5,
+    textAlign: "center",
+  };
 
   return (
     <Stack spacing={1.6} sx={createIssueStepContainerSx}>
@@ -328,13 +354,17 @@ export const ExpertsStep = ({
         <Stack direction="row" spacing={1.4} alignItems="stretch" sx={{ minHeight: 0 }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <TableContainer sx={getCreateIssueExpertsTableContainerSx(theme)}>
-              <Table stickyHeader size="small">
+              <Table
+                stickyHeader
+                size="small"
+                sx={!isMdUp ? { width: "100%", minWidth: 0, tableLayout: "fixed" } : undefined}
+              >
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={headCellSx}>Name</TableCell>
-                    <TableCell sx={headCellSx}>Email</TableCell>
-                    <TableCell sx={headCellSx}>University</TableCell>
-                    <TableCell sx={{ ...headCellSx, width: 72, textAlign: "center" }}>
+                    <TableCell sx={responsiveNameCellSx}>Name</TableCell>
+                    <TableCell sx={responsiveEmailCellSx}>Email</TableCell>
+                    {isMdUp ? <TableCell sx={headCellSx}>University</TableCell> : null}
+                    <TableCell sx={responsiveActionCellSx}>
                       Add
                     </TableCell>
                   </TableRow>
@@ -343,7 +373,7 @@ export const ExpertsStep = ({
                 <TableBody>
                   {filteredExperts.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} sx={{ ...bodyCellSx, py: 3 }}>
+                      <TableCell colSpan={isMdUp ? 4 : 3} sx={{ ...bodyCellSx, py: 3 }}>
                         <Typography variant="body2" sx={{ color: "text.secondary", fontWeight: 850 }}>
                           No experts match this search.
                         </Typography>
@@ -352,10 +382,10 @@ export const ExpertsStep = ({
                   ) : (
                     filteredExperts.map((expert) => (
                       <TableRow key={expert.email} hover sx={getCreateIssueExpertsHoverRowSx(theme)}>
-                        <TableCell sx={bodyCellSx}>{expert.name}</TableCell>
-                        <TableCell sx={bodyCellSx}>{expert.email}</TableCell>
-                        <TableCell sx={bodyCellSx}>{expert.university}</TableCell>
-                        <TableCell sx={{ ...bodyCellSx, textAlign: "center" }}>
+                        <TableCell sx={responsiveBodyNameCellSx}>{expert.name}</TableCell>
+                        <TableCell sx={responsiveBodyEmailCellSx}>{expert.email}</TableCell>
+                        {isMdUp ? <TableCell sx={bodyCellSx}>{expert.university}</TableCell> : null}
+                        <TableCell sx={responsiveBodyActionCellSx}>
                           <Tooltip title="Add expert" arrow placement="top">
                             <IconButton onClick={() => handleAddExpert(expert.email)} size="small">
                               <AddCircleOutlineIcon color="success" />
