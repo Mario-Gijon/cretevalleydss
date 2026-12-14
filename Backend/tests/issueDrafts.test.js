@@ -88,6 +88,62 @@ describe("private Issue drafts", () => {
     expect(publicDraft(removed, "session").generatedSelectionCurrent).toBe(false);
   });
 
+  it("removes deleted GIS alternatives from solar cell references without changing the publications", async () => {
+    const projectId = "a3000000-0000-0000-0000-000000000011";
+    const geometryIds = [
+      "a4000000-0000-0000-0000-000000000011",
+      "a4000000-0000-0000-0000-000000000012",
+      "a4000000-0000-0000-0000-000000000013",
+    ];
+    const solarId = "solar-irradiation-mean-pvgis6-sarah3-horizontal-2014-2024";
+    const publicationId = "a5000000-0000-0000-0000-000000000011";
+    const cellSources = geometryIds.map((geometryId, index) => ({
+      criterionId: solarId,
+      geometryId,
+      projectId,
+      publicationId,
+      snapshotId: `snapshot-${index}`,
+      compatibilitySha256: String(index).repeat(64),
+    }));
+    const wizard = {
+      alternatives: geometryIds.map((geometryId, index) => ({
+        id: `gis-alt-${index}`,
+        name: `Area ${index + 1}`,
+        gisSource: { provider: "cretevalley-gis", projectId, geometryId },
+      })),
+      criteria: [{
+        id: "solar-criterion",
+        name: "Solar irradiation",
+        children: [],
+        gisSource: {
+          provider: "cretevalley-gis",
+          criterionId: solarId,
+          publicationId,
+          publicationIds: [publicationId],
+          cellSources,
+        },
+      }],
+    };
+    const gis = {
+      step: 2,
+      criteria: [solarId],
+      alternatives: geometryIds.map((geometryId) => ({ projectId, geometryId, publicationId, version: "f".repeat(64) })),
+    };
+    const draft = await IssueDraft.create({ owner: new mongoose.Types.ObjectId(alice), wizard, gis });
+
+    const remaining = await changeDraft(draft._id, alice, draft.version, {
+      wizard: {
+        ...wizard,
+        alternatives: wizard.alternatives.filter((item) => item.gisSource.geometryId !== geometryIds[1]),
+      },
+    });
+
+    expect(remaining.gis.alternatives.map((item) => item.geometryId)).toEqual([geometryIds[0], geometryIds[2]]);
+    expect(remaining.wizard.criteria[0].gisSource.cellSources).toEqual([cellSources[0], cellSources[2]]);
+    expect(remaining.wizard.criteria[0].gisSource).toMatchObject({ publicationId, publicationIds: [publicationId] });
+    expect(remaining.gis.criteria).toEqual([solarId]);
+  });
+
   it("uses the same draft from DSS bearer and the GIS session, with CAS and retry", async () => {
     const initial = await request(app).post(`${path}/current`).set("Authorization", bearer(alice)).send({});
     expect(initial.status).toBe(200);

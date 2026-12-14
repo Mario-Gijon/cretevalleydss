@@ -71,7 +71,7 @@ export const getIssueDraftObjectiveValues = async (req, res) => {
       geometryId: cell.geometryId ?? null,
     })),
   }));
-  return sendSuccess(res, "Verified GIS objective references.", { criteria });
+  return sendSuccess(res, "Verified GIS objective references.", { draftVersion: draft.version, criteria });
 };
 
 export const saveIssueDraft = async (req, res) => {

@@ -576,6 +576,8 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     loading,
     gisDraftContextId,
     issueDraftId: draft?.id || null,
+    issueDraftSynchronized: draft ? draftSync.isSynchronized : false,
+    issueDraftVersion: draftSync.version,
     persistDraftNow,
     draftStatus: draft ? draftSync.status : null,
     discardDraft,

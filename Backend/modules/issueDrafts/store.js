@@ -38,15 +38,39 @@ function sameSet(left, right) {
 function reconcileRemovedWizardSources(previousWizard, nextWizard, gis) {
   const previous = collectWizardGisSources(previousWizard);
   const next = collectWizardGisSources(nextWizard);
-  if (sameSet(previous.alternatives, next.alternatives) && sameSet(previous.criteria, next.criteria)) return gis;
+  const selectionChanged = !sameSet(previous.alternatives, next.alternatives)
+    || !sameSet(previous.criteria, next.criteria);
+  let wizardChanged = false;
+  const pruneCellSources = (nodes = []) => nodes.map((item) => {
+    const children = Array.isArray(item?.children) ? pruneCellSources(item.children) : item?.children;
+    const cellSources = item?.gisSource?.cellSources;
+    const retainedCellSources = Array.isArray(cellSources)
+      ? cellSources.filter((source) => next.alternatives.has(`${source.projectId}:${source.geometryId}`))
+      : cellSources;
+    const childrenChanged = Array.isArray(item?.children) && children.some((child, index) => child !== item.children[index]);
+    const cellSourcesChanged = Array.isArray(cellSources) && retainedCellSources.length !== cellSources.length;
+    if (!childrenChanged && !cellSourcesChanged) return item;
+    wizardChanged = true;
+    return {
+      ...item,
+      ...(childrenChanged ? { children } : {}),
+      ...(cellSourcesChanged ? { gisSource: { ...item.gisSource, cellSources: retainedCellSources } } : {}),
+    };
+  });
+  const criteria = pruneCellSources(nextWizard?.criteria);
+  const reconciledWizard = wizardChanged ? { ...nextWizard, criteria } : nextWizard;
+  if (!selectionChanged) return { wizard: reconciledWizard, gis };
   return {
-    ...(gis ?? {}),
-    ...(Array.isArray(gis?.alternatives) ? {
-      alternatives: gis.alternatives.filter((item) => next.alternatives.has(`${item.projectId}:${item.geometryId}`)),
-    } : {}),
-    ...(Array.isArray(gis?.criteria) ? {
-      criteria: gis.criteria.filter((criterionId) => next.criteria.has(String(criterionId))),
-    } : {}),
+    wizard: reconciledWizard,
+    gis: {
+      ...(gis ?? {}),
+      ...(Array.isArray(gis?.alternatives) ? {
+        alternatives: gis.alternatives.filter((item) => next.alternatives.has(`${item.projectId}:${item.geometryId}`)),
+      } : {}),
+      ...(Array.isArray(gis?.criteria) ? {
+        criteria: gis.criteria.filter((criterionId) => next.criteria.has(String(criterionId))),
+      } : {}),
+    },
   };
 }
 
@@ -120,8 +144,9 @@ export async function changeDraft(id, owner, version, fields) {
     : null;
   if (previousDraft && previousDraft.state === "active" && nextFields.state !== "discarded") {
     nextFields.wizard = { ...(previousDraft.wizard ?? {}), ...nextFields.wizard };
-    const reconciledGis = reconcileRemovedWizardSources(previousDraft.wizard, nextFields.wizard, nextFields.gis ?? previousDraft.gis);
-    if (reconciledGis !== (nextFields.gis ?? previousDraft.gis)) nextFields.gis = reconciledGis;
+    const reconciled = reconcileRemovedWizardSources(previousDraft.wizard, nextFields.wizard, nextFields.gis ?? previousDraft.gis);
+    nextFields.wizard = reconciled.wizard;
+    if (reconciled.gis !== (nextFields.gis ?? previousDraft.gis)) nextFields.gis = reconciled.gis;
   }
   const update = {
     $set: nextFields,

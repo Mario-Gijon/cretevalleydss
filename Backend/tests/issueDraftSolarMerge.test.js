@@ -101,6 +101,55 @@ describe("solar sources across append and replace", () => {
     expect(replaced.wizard.criteria[0]).toEqual(wizard.criteria[0]);
   });
 
+  it.each(["append", "replace"])("refreshes matching GIS source criteria recursively when parent and child share a source (%s)", (mode) => {
+    const initial = mergePreparedGisSelection(wizard,
+      { step: 2, alternatives: [reference(projectA, geometryA)], criteria: [solarId] },
+      [solarPublication(publicationA, projectA, [geometryA])], "append");
+    const source = criterionSource(initial.wizard);
+    const nestedSource = {
+      ...source,
+      publicationId: publicationA,
+      publicationIds: [publicationA],
+      cellSources: [...source.cellSources],
+    };
+    const nestedWizard = {
+      ...initial.wizard,
+      criteria: initial.wizard.criteria.map((item) => item.gisSource?.criterionId === solarId
+        ? {
+          ...item,
+          gisEvaluationMode: "expert",
+          children: [{
+            id: "nested-solar-source",
+            name: "Nested solar source",
+            children: [],
+            gisEvaluationMode: "objective",
+            gisSource: nestedSource,
+          }],
+        }
+        : item),
+    };
+    const nextSelection = {
+      step: 2,
+      alternatives: [reference(projectA, geometryA), reference(projectB, geometryB)],
+      criteria: [solarId],
+    };
+    const merged = mergePreparedGisSelection(nestedWizard, nextSelection, [
+      solarPublication(publicationA2, projectA, [geometryA]),
+      solarPublication(publicationB, projectB, [geometryB]),
+    ], mode);
+    const parent = merged.wizard.criteria.find((item) => item.gisSource?.criterionId === solarId);
+    const child = parent.children.find((item) => item.gisSource?.criterionId === solarId);
+
+    expect(parent).toMatchObject({ gisEvaluationMode: "expert" });
+    expect(child).toMatchObject({ id: "nested-solar-source", gisEvaluationMode: "objective" });
+    for (const criterion of [parent, child]) {
+      expect(criterion.gisSource.cellSources.map(({ projectId, geometryId }) => `${projectId}:${geometryId}`).sort())
+        .toEqual([`${projectA}:${geometryA}`, `${projectB}:${geometryB}`].sort());
+      if (mode === "replace") expect(criterion.gisSource.cellSources.every(({ publicationId }) => [publicationA2, publicationB].includes(publicationId))).toBe(true);
+      else expect(criterion.gisSource.cellSources.find(({ geometryId }) => geometryId === geometryA).publicationId).toBe(publicationA);
+    }
+  });
+
   it("rejects ambiguous duplicate source references instead of selecting the first", () => {
     const publication = solarPublication(publicationA, projectA, [geometryA]);
     publication.solarCellSources.push({ ...publication.solarCellSources[0], snapshotId: "a6000000-0000-0000-0000-000000000001" });

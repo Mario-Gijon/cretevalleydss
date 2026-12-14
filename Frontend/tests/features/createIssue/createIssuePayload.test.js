@@ -1,4 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../../../src/features/decisionPlugins/evaluations/registry", () => ({
+  EVALUATION_STAGES: { CRITERIA_WEIGHTING: "criteriaWeighting", ALTERNATIVE_EVALUATION: "alternativeEvaluation" },
+  getDefaultEvaluationStructureEntryForStage: (stage) => stage === "criteriaWeighting"
+    ? { key: "manualCriteriaWeights" } : null,
+}));
+
+vi.mock("../../../src/features/decisionPlugins/modelParameters", () => ({
+  normalizeParameterValue: (_parameter, value) => value,
+}));
 
 import { buildCreateIssueRequestPayload } from "../../../src/features/createIssue/logic/createIssuePayload.js";
 import { buildCreateIssueEqualManualWeights } from "../../../src/features/createIssue/logic/createIssueCriteriaWeighting.js";

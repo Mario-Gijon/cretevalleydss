@@ -323,11 +323,14 @@ function publicationMap(publications, selection) {
   return { items, definitions, solarCellSources };
 }
 
-function uniqueSolarCellSources(existing, additions, criterionId) {
-  const byGeometry = new Map((existing ?? []).filter((item) => item?.criterionId === criterionId)
-    .map((item) => [item.geometryId, item]));
+function uniqueSolarCellSources(existing, additions, criterionId, selectedAlternatives) {
+  const selectedKeys = new Set(selectedAlternatives.map((item) => `${item.projectId}:${item.geometryId}`));
+  const byGeometry = new Map((existing ?? []).filter((item) => item?.criterionId === criterionId
+    && selectedKeys.has(`${item.projectId}:${item.geometryId}`))
+    .map((item) => [`${item.projectId}:${item.geometryId}`, item]));
   for (const item of additions) {
-    if (item.criterionId === criterionId && !byGeometry.has(item.geometryId)) byGeometry.set(item.geometryId, item);
+    const key = `${item.projectId}:${item.geometryId}`;
+    if (item.criterionId === criterionId && selectedKeys.has(key) && !byGeometry.has(key)) byGeometry.set(key, item);
   }
   return [...byGeometry.values()];
 }
@@ -468,11 +471,13 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
         ? [] : [currentPublicationByGeometry.get(reference.geometryId)];
     }))];
   };
+  const selectedCriterionIds = new Set(selection.criteria);
   const updateCriteria = (nodes) => nodes.map((item) => {
-    if (item.gisSource?.provider !== provider || !pending.has(item.gisSource.criterionId)) {
-      return Array.isArray(item.children) && item.children.length ? { ...item, children: updateCriteria(item.children) } : item;
+    const id = item.gisSource?.criterionId;
+    const children = Array.isArray(item.children) ? updateCriteria(item.children) : item.children;
+    if (item.gisSource?.provider !== provider || !selectedCriterionIds.has(id)) {
+      return children !== item.children ? { ...item, children } : item;
     }
-    const id = item.gisSource.criterionId;
     pending.delete(id);
     const retainedPublications = item.gisSource.publicationIds ?? [item.gisSource.publicationId];
     const additions = missingCriterionPublicationIds(item);
@@ -486,10 +491,12 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
           item.gisSource.cellSources,
           selection.alternatives.map((reference) => solarCellSources.get(`${id}:${reference.geometryId}`)).filter(Boolean),
           id,
+          selection.alternatives,
         ))
       : undefined;
     return {
       ...item,
+      ...(Array.isArray(item.children) ? { children } : {}),
       gisEvaluationMode: item.gisEvaluationMode ?? "objective",
       gisSource: {
         ...item.gisSource,

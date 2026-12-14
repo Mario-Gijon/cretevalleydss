@@ -395,7 +395,7 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
     expect(await Issue.countDocuments({ ownerId: owner._id })).toBe(0);
     expect(await Notification.countDocuments({ expert: expert._id })).toBe(0);
 
-    const result = (await dss("get", `${drafts}/${draftId}`).expect(200)).body.data;
+    let result = (await dss("get", `${drafts}/${draftId}`).expect(200)).body.data;
     const publicationDocumentsStarted = performance.now();
     const publicationDocuments = await Promise.all([...new Set(result.gis.alternatives.map(({ publicationId }) => publicationId))]
       .map((publicationId) => requireGis(owner, `/api/objective-comparison-publications/${publicationId}`, {}, 200)));
@@ -419,6 +419,41 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       && !item.gisSource.criterionId.startsWith("solar-"))) {
       expect(verifiedValuesByCriterion.get(criterion.id)?.values).toHaveLength(4);
     }
+
+    const deliberatelyRemovedGeometry = geometries[0].body.id;
+    const reducedWizard = {
+      ...result.wizard,
+      alternatives: result.wizard.alternatives.filter((item) => item.gisSource?.geometryId !== deliberatelyRemovedGeometry),
+    };
+    const reduced = await dss("patch", `${drafts}/${draftId}`).send({
+      version: result.version, operationId: randomUUID(), wizard: reducedWizard,
+    }).expect(200);
+    expect(reduced.body.data.gis.alternatives).toHaveLength(2);
+    for (const criterion of reduced.body.data.wizard.criteria.filter((item) => item.gisSource?.criterionId?.startsWith("solar-"))) {
+      expect(criterion.gisSource.cellSources).toHaveLength(2);
+      expect(criterion.gisSource.cellSources.some((item) => item.geometryId === deliberatelyRemovedGeometry)).toBe(false);
+    }
+    const reducedObjectiveValues = await dss("get", `${drafts}/${draftId}/objective-values`).expect(200);
+    const reducedSolar = reducedObjectiveValues.body.data.criteria.find((item) => item.criterionId === solarWizardCriterion.id);
+    expect(reducedSolar.values.filter((item) => item.evaluationEligible)).toHaveLength(2);
+    expect(reducedSolar.values.find((item) => item.alternativeId === manual.id)).toMatchObject({ status: "missing_source", value: null });
+    expect(reducedSolar.values.some((item) => item.geometryId === deliberatelyRemovedGeometry)).toBe(false);
+
+    const explicitGisReselection = await fromGis("patch", `${drafts}/${draftId}`).send({
+      version: reduced.body.data.version, operationId: randomUUID(), gis: result.gis,
+    }).expect(200);
+    const reselectionReview = await fromGis("post", `${drafts}/${draftId}/preparation/review`)
+      .send({ version: explicitGisReselection.body.data.version }).expect(200);
+    const reimported = await fromGis("post", `${drafts}/${draftId}/generate`).send({
+      version: explicitGisReselection.body.data.version,
+      mode: "append",
+      preparationFingerprint: reselectionReview.body.data.preview.preparation_fingerprint,
+    }).expect(200);
+    result = (await dss("get", `${drafts}/${draftId}`).expect(200)).body.data;
+    expect(result.wizard.alternatives.filter(({ gisSource }) => gisSource?.provider === "cretevalley-gis")).toHaveLength(3);
+    expect(result.wizard.criteria.find((item) => item.id === solarWizardCriterion.id).gisSource.cellSources).toHaveLength(3);
+    expect(result.wizard.alternatives.some((item) => item.gisSource?.geometryId === deliberatelyRemovedGeometry)).toBe(true);
+
     const independent = await requireGis(owner, `${firstProject}/objective-comparison/publications`, {}, 200);
     expect(independent.body.items).toEqual([]);
 

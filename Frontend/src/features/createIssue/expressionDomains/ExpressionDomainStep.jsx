@@ -135,7 +135,10 @@ const DomainSelect = ({ label, value, allDomains, onChange, sx = {} }) => (
 
 export const ExpressionDomainStep = () => {
   const theme = useTheme();
-  const { allData, expressionDomainConfig, setExpressionDomainConfig, setCriteria, issueDraftId } =
+  const {
+    allData, expressionDomainConfig, setExpressionDomainConfig, setCriteria,
+    issueDraftId, issueDraftSynchronized = true, issueDraftVersion = null, draftStatus,
+  } =
     useCreateIssueContext();
   const { selectedModel, criteria, alternatives = [] } = allData;
 
@@ -164,24 +167,32 @@ export const ExpressionDomainStep = () => {
       cellSources: item.gisSource?.cellSources }))
       .sort((a, b) => String(a.id).localeCompare(String(b.id))),
   }), [alternatives, gisLeafCriteria]);
+  const objectiveRequestKey = `${issueDraftVersion ?? "unknown"}:${gisReferenceKey}`;
 
   const [verifiedGisReferences, setVerifiedGisReferences] = useState({ status: "idle", key: "", criteria: [] });
   useEffect(() => {
     if (!issueDraftId || !gisLeafCriteria.length) {
-      setVerifiedGisReferences({ status: "idle", key: gisReferenceKey, criteria: [] });
+      setVerifiedGisReferences({ status: "idle", key: objectiveRequestKey, criteria: [] });
+      return undefined;
+    }
+    if (!issueDraftSynchronized) {
+      setVerifiedGisReferences({ status: "waiting", key: objectiveRequestKey, criteria: [] });
       return undefined;
     }
     const controller = new AbortController();
-    setVerifiedGisReferences({ status: "loading", key: gisReferenceKey, criteria: [] });
+    setVerifiedGisReferences({ status: "loading", key: objectiveRequestKey, criteria: [] });
     void getIssueDraftObjectiveValues(issueDraftId, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setVerifiedGisReferences({
-        status: "ready", key: gisReferenceKey, criteria: result?.criteria ?? [],
-      });
+      if (controller.signal.aborted) return;
+      if (Number(result?.draftVersion) !== Number(issueDraftVersion)) {
+        setVerifiedGisReferences({ status: "stale", key: objectiveRequestKey, criteria: [] });
+        return;
+      }
+      setVerifiedGisReferences({ status: "ready", key: objectiveRequestKey, criteria: result?.criteria ?? [] });
     }).catch(() => {
-      if (!controller.signal.aborted) setVerifiedGisReferences({ status: "error", key: gisReferenceKey, criteria: [] });
+      if (!controller.signal.aborted) setVerifiedGisReferences({ status: "error", key: objectiveRequestKey, criteria: [] });
     });
     return () => controller.abort();
-  }, [issueDraftId, gisReferenceKey, gisLeafCriteria.length]);
+  }, [issueDraftId, issueDraftSynchronized, issueDraftVersion, objectiveRequestKey, gisLeafCriteria.length]);
 
   const verifiedValuesByCriterion = useMemo(() => new Map(
     verifiedGisReferences.criteria.map((item) => [item.criterionId, item])
@@ -301,13 +312,14 @@ export const ExpressionDomainStep = () => {
     ? criterion?.gisEvaluationMode === "expert" ? "expert" : "objective"
     : "expert";
   const getPublishedGisValues = (criterion) => {
-    if (!issueDraftId || verifiedGisReferences.key !== gisReferenceKey || verifiedGisReferences.status !== "ready") return [];
+    if (!issueDraftId || !issueDraftSynchronized || verifiedGisReferences.key !== objectiveRequestKey
+      || verifiedGisReferences.status !== "ready") return [];
     return verifiedValuesByCriterion.get(criterion?.id)?.values ?? [];
   };
   const getNumericGisValues = (criterion) => getPublishedGisValues(criterion)
     .filter((item) => typeof item.value === "number" && Number.isFinite(item.value));
   const getPartialGisValueCount = (criterion) => getPublishedGisValues(criterion)
-    .filter((item) => item.status === "partial_data" && typeof item.value === "number" && Number.isFinite(item.value)).length;
+    .filter((item) => item.status === "partial_data" || item.dataStatus === "partial_data").length;
   const gisEvaluationModes = gisLeafCriteria.map(getEffectiveEvaluationMode);
   const hasMixedGisEvaluationModes = gisEvaluationModes.includes("expert") && gisEvaluationModes.includes("objective");
   const updateGisEvaluationMode = (criterion, nextMode) => {
@@ -364,12 +376,8 @@ export const ExpressionDomainStep = () => {
     const values = getNumericGisValues(criterion);
     const partialCount = getPartialGisValueCount(criterion);
     if (values.length === 0) {
-      if (issueDraftId && verifiedGisReferences.key === gisReferenceKey && verifiedGisReferences.status === "loading") {
-        return <Typography variant="caption" color="text.secondary" sx={{ mt: 0.35 }}>Verifying published GIS references…</Typography>;
-      }
-      if (issueDraftId && verifiedGisReferences.key === gisReferenceKey && verifiedGisReferences.status === "error") {
-        return <Alert severity="warning" sx={{ mt: 0.5, py: 0 }}>Published GIS references could not be verified. Expert ratings remain available.</Alert>;
-      }
+      if (issueDraftId && (!issueDraftSynchronized || verifiedGisReferences.key !== objectiveRequestKey
+        || ["waiting", "loading", "error", "stale"].includes(verifiedGisReferences.status))) return null;
       return partialCount
         ? <CreateIssueInfoNote sx={{ mt: 0.45 }}>{partialCount} partial GIS {partialCount === 1 ? "measurement is" : "measurements are"} retained as reference; objective auto-evaluation is unavailable for those cells.</CreateIssueInfoNote>
         : <CreateIssueInfoNote sx={{ mt: 0.45 }}>No numeric GIS reference is available for this criterion.</CreateIssueInfoNote>;
@@ -378,24 +386,52 @@ export const ExpressionDomainStep = () => {
     if (getEffectiveEvaluationMode(criterion) === "expert") {
       return <CreateIssueInfoNote sx={{ mt: 0.45 }}>GIS reference range: {range}. Expert ratings are entered separately.</CreateIssueInfoNote>;
     }
-    const objectiveValues = values.filter((item) => item.status === "available" && item.evaluationEligible !== false);
-    let compatibleCount = 0;
-    if (selectedDomain?.typeKey === "numericContinuous") {
-      for (const item of objectiveValues) {
+    const gisAlternatives = alternatives.filter((item) => item?.gisSource?.provider === "cretevalley-gis");
+    const manualAlternativeCount = alternatives.length - gisAlternatives.length;
+    const valuesByAlternative = new Map(getPublishedGisValues(criterion).map((item) => [item.alternativeId, item]));
+    const counts = { compatible: 0, outsideDomain: 0, partial: 0, unverified: 0, unavailable: 0, missing: 0 };
+    for (const alternative of gisAlternatives) {
+      const cell = valuesByAlternative.get(alternative.id);
+      const cellStatus = cell?.status;
+      const dataStatus = cell?.dataStatus;
+      if (cellStatus === "partial_data" || dataStatus === "partial_data") {
+        counts.partial += 1;
+      } else if (!cell || cellStatus === "missing_source") {
+        counts.missing += 1;
+      } else if (cellStatus === "coverage_unverified" || dataStatus === "coverage_unverified"
+        || cell?.comparability?.state === "unverified" || cell?.evaluationEligible === false) {
+        counts.unverified += 1;
+      } else if (cellStatus !== "available" || typeof cell.value !== "number" || !Number.isFinite(cell.value)) {
+        counts.unavailable += 1;
+      } else if (cell.evaluationEligible !== true) {
+        counts.unverified += 1;
+      } else if (selectedDomain?.typeKey !== "numericContinuous") {
+        counts.unavailable += 1;
+      } else {
         try {
-          validateExpressionDomainEvaluation({ value: item.value, expressionDomain: selectedDomain });
-          compatibleCount += 1;
+          validateExpressionDomainEvaluation({ value: cell.value, expressionDomain: selectedDomain });
+          counts.compatible += 1;
         } catch {
-          // Out-of-domain measurements stay visible as editable references.
+          counts.outsideDomain += 1;
         }
       }
     }
+    const details = [
+      counts.outsideDomain && `${counts.outsideDomain} outside the domain`,
+      counts.partial && `${counts.partial} partial`,
+      counts.unverified && `${counts.unverified} unverified or ineligible`,
+      counts.unavailable && `${counts.unavailable} unavailable`,
+      counts.missing && `${counts.missing} without a GIS value`,
+      manualAlternativeCount && `${manualAlternativeCount} manual alternative${manualAlternativeCount === 1 ? "" : "s"} without GIS values`,
+    ].filter(Boolean);
     const message = selectedDomain?.typeKey === "numericContinuous"
-      ? `${compatibleCount}/${objectiveValues.length} eligible GIS values fit the selected domain. Published range: ${range}. Other cells remain editable.`
-      : `${objectiveValues.length} eligible GIS values are available. Published range: ${range}. Choose a numeric continuous domain to automate compatible cells.`;
-    return objectiveValues.length > 0 && compatibleCount === objectiveValues.length
-      ? <CreateIssueInfoNote sx={{ mt: 0.6 }}>{message}</CreateIssueInfoNote>
-      : <Alert severity="warning" sx={{ mt: 0.6, py: 0 }}>{message}{values.length > objectiveValues.length ? ` ${values.length - objectiveValues.length} cells are missing, partial or not eligible for automatic evaluation.` : ""}</Alert>;
+      ? `${counts.compatible}/${gisAlternatives.length} GIS alternatives fit the domain${details.length ? ` · ${details.join(" · ")}` : ""}. Published range: ${range}.`
+      : `${values.filter((item) => item.evaluationEligible === true).length}/${gisAlternatives.length} GIS alternatives have eligible values; a numeric continuous domain is needed for automatic evaluation${details.length ? ` · ${details.join(" · ")}` : ""}. Published range: ${range}.`;
+    const hasLimitations = counts.outsideDomain > 0 || counts.partial > 0 || counts.unverified > 0
+      || counts.unavailable > 0 || counts.missing > 0 || counts.compatible < gisAlternatives.length;
+    return hasLimitations
+      ? <Alert severity="warning" sx={{ mt: 0.6, py: 0 }}>{message} Non-compatible cells remain separate from the published GIS values.</Alert>
+      : <CreateIssueInfoNote sx={{ mt: 0.6 }}>{message}</CreateIssueInfoNote>;
   };
 
   return (
@@ -505,6 +541,21 @@ export const ExpressionDomainStep = () => {
         </Stack>
 
         <Divider sx={{ borderColor: alpha(theme.palette.common.white, 0.08) }} />
+
+        {issueDraftId && !issueDraftSynchronized ? (
+          ["error", "conflict"].includes(draftStatus?.kind)
+            ? <Alert severity="warning" sx={{ py: 0 }}>Save the draft before using current GIS values.</Alert>
+            : <CreateIssueInfoNote>Saving draft changes before verifying GIS values…</CreateIssueInfoNote>
+        ) : null}
+        {issueDraftId && verifiedGisReferences.key === objectiveRequestKey && verifiedGisReferences.status === "loading" ? (
+          <Typography variant="caption" color="text.secondary">Verifying published GIS values…</Typography>
+        ) : null}
+        {issueDraftId && verifiedGisReferences.key === objectiveRequestKey && verifiedGisReferences.status === "error" ? (
+          <Alert severity="warning" sx={{ py: 0 }}>GIS values could not be verified. No objective values are shown; expert ratings remain available.</Alert>
+        ) : null}
+        {issueDraftId && verifiedGisReferences.key === objectiveRequestKey && verifiedGisReferences.status === "stale" ? (
+          <Alert severity="warning" sx={{ py: 0 }}>The draft changed in another tab. Reload it to verify the current GIS values.</Alert>
+        ) : null}
 
         {!hasCompatibleDomains ? (
           <Alert severity="warning">
