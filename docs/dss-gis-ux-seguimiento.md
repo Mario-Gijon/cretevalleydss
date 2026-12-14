@@ -1951,6 +1951,8 @@ FIX.05.2 queda cerrado para el defecto y las comprobaciones especificadas. No se
 
 **Estado: apto para una demostración de escritorio de los recorridos comprobados, con límites documentados.** Checkpoints de entrada: GIS `660766a2afbd52eb950a70cdb4e4a2f0c323ca67`; DSS `682539a702b246278e0bede25d34e42e90ac1bef`, ambos en `feat/gis-dss-integration`. GIS no recibió cambios de esta tarea; `CartographicLayerPanel.tsx` y `DrawingToolbar.tsx` conservan sus modificaciones locales sin tocar ni publicar.
 
+Checkpoint final del código y validación: DSS `6dfbf57d88e5c07f6e2ec654c0ff64dfe3031b9f` (remoto verificado).
+
 ### Defectos confirmados y correcciones DSS
 
 1. **Contrato GIS tradicional.** El flujo GIS actual emite `objective-comparison-publication-1.1` para publicaciones sin criterios solares. DSS rechazaba cualquier versión distinta de 1.3, aunque 1.1 sí es el contrato actual para ese caso tradicional. El cliente DSS acepta 1.1 únicamente cuando la selección no contiene criterios solares; las publicaciones solares continúan exigiendo 1.3. La regresión de `gisPublicationClient` pasó 8/8, incluidos aceptación del caso tradicional y rechazo de 1.1 si hay solares.

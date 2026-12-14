@@ -9,6 +9,8 @@ Checkpoints de entrada en `feat/gis-dss-integration`:
 - GIS: `660766a2afbd52eb950a70cdb4e4a2f0c323ca67`
 - DSS: `682539a702b246278e0bede25d34e42e90ac1bef`
 
+Checkpoint final del código y validación del hito: DSS `6dfbf57d88e5c07f6e2ec654c0ff64dfe3031b9f`, SHA remoto verificado antes de este apunte documental.
+
 GIS no recibió cambios en este cierre. Sus cambios locales preexistentes en `CartographicLayerPanel.tsx` y `DrawingToolbar.tsx` se dejaron intactos y fuera de cualquier publicación.
 
 ## Correcciones confirmadas
