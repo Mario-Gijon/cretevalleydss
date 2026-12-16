@@ -85,6 +85,9 @@ export const buildModelsCardsData = ({ payload, selectedExecution, executionOpti
 
   return {
     consensusEnabled: payload?.consensus?.enabled === true,
+    scenarioUnavailableReason: payload?.issue?.inputContractVersion === 2
+      ? "Scenarios are not yet available for decision contract 2. Saved results remain accessible."
+      : null,
     executions,
     scenarioCount: executions.filter((execution) => execution.type === "scenario").length,
     selectedExecution: {

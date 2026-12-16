@@ -12,6 +12,7 @@ export async function serializeGisDecisionResult({ issue, alternatives }) {
     getOrderedLeafCriteriaDb({ issueId: issue._id, issueDoc: issue, select: "_id name type isLeaf parentCriterion evaluationMode" }),
   ]);
   const ranking = getStageStandardResult(stage).rankedAlternatives;
+  const discriminates = stage?.result?.rawOutput?.discriminates;
   const alternativeIds = new Set(alternatives.map((item) => item.id));
   const valid = Array.isArray(ranking) && ranking.length === alternativeIds.size
     && new Set(ranking.map((item) => item.alternativeId)).size === alternativeIds.size
@@ -21,6 +22,7 @@ export async function serializeGisDecisionResult({ issue, alternatives }) {
   const sources = new Map((issue.gisIntegration?.criteria || []).map((item) => [toIdString(item.criterion), item]));
   return {
     version: 1,
+    ...(typeof discriminates === "boolean" ? { discriminates } : {}),
     ranking: ranking.map(({ alternativeId, name, score, rank }) => ({ alternativeId, name, score, rank })),
     criteria: criteria.map((criterion) => {
       const id = toIdString(criterion._id);

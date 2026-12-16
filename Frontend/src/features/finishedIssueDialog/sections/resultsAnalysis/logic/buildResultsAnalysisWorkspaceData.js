@@ -108,6 +108,8 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
     consensusMeasure: execution?.consensusMeasure ?? null,
     modelSpecificOutput: execution?.modelSpecificOutput ?? null,
     rawOutput: execution?.rawOutput ?? null,
+    doesNotDiscriminate: payload?.issue?.inputContractVersion === 2
+      && execution?.rawOutput?.discriminates === false,
     genericAnalysis: selectExecutionGenericAnalysis(payload, option.key),
     stageAnalyses,
     // Retained as a compatibility alias while consumers migrate to the generic

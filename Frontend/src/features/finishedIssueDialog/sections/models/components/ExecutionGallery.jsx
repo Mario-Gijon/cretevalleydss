@@ -15,7 +15,7 @@ import {
   executionGalleryGridSx,
 } from "../models.styles.js";
 
-const ExecutionGallery = ({ executions, formatDateTime, onSelect, onRemove, onAdd }) => {
+const ExecutionGallery = ({ executions, formatDateTime, onSelect, onRemove, onAdd, canAdd = true }) => {
   const theme = useTheme();
   const mobile = useMediaQuery(theme.breakpoints.down("sm"));
   const tablet = useMediaQuery(theme.breakpoints.between("sm", "lg"));
@@ -28,7 +28,7 @@ const ExecutionGallery = ({ executions, formatDateTime, onSelect, onRemove, onAd
   }, [executions]);
   const selectedIndex = orderedExecutions.findIndex((execution) => execution.selected);
   const showCarousel = orderedExecutions.length > capacity;
-  const trackItemCount = orderedExecutions.length + (showCarousel ? 1 : 0);
+  const trackItemCount = orderedExecutions.length + (showCarousel && canAdd ? 1 : 0);
   const maxStart = Math.max(0, trackItemCount - capacity);
 
   useEffect(() => {
@@ -49,14 +49,14 @@ const ExecutionGallery = ({ executions, formatDateTime, onSelect, onRemove, onAd
     </Box>
   ));
 
-  const carouselItems = showCarousel ? [...executionCards,
+  const carouselItems = showCarousel ? [...executionCards, ...(canAdd ? [
     <Box key="add-model" data-testid="models-add-model-carousel-slide" sx={executionCarouselItemSx(capacity)}>
       <AddModelCard carousel onAdd={onAdd} />
     </Box>,
-  ] : executionCards;
+  ] : [])] : executionCards;
 
   return (
-    <Box sx={executionGalleryGridSx({ executionCount: orderedExecutions.length, carousel: showCarousel })} data-testid="models-execution-gallery">
+    <Box sx={executionGalleryGridSx({ executionCount: orderedExecutions.length, carousel: showCarousel, canAdd })} data-testid="models-execution-gallery">
       {showCarousel ? <Box sx={executionCarouselShellSx} data-testid="models-execution-carousel">
           <IconButton aria-label="Previous executions" disabled={start === 0} onClick={() => setStart((current) => Math.max(0, current - 1))} sx={executionCarouselControlSx}><ChevronLeftRoundedIcon /></IconButton>
           <Box sx={executionCarouselViewportSx}>
@@ -65,7 +65,7 @@ const ExecutionGallery = ({ executions, formatDateTime, onSelect, onRemove, onAd
           <IconButton aria-label="Next executions" disabled={start >= maxStart} onClick={() => setStart((current) => Math.min(maxStart, current + 1))} sx={executionCarouselControlSx}><ChevronRightRoundedIcon /></IconButton>
         </Box> : <>
         <Box data-testid="models-execution-carousel" sx={{ display: "contents" }}>{executionCards}</Box>
-        <AddModelCard onAdd={onAdd} />
+        {canAdd && <AddModelCard onAdd={onAdd} />}
       </>}
     </Box>
   );

@@ -1,4 +1,4 @@
-import { Stack } from "@mui/material";
+import { Alert, Stack } from "@mui/material";
 
 import AddModelDialog from "./AddModelDialog.jsx";
 import ExecutionGallery from "./ExecutionGallery.jsx";
@@ -14,8 +14,10 @@ const formatDateTime = (value) => {
 
 const ModelsView = ({ data, parameterContext, addParameterContext, state, actions }) => (
   <Stack spacing={1.5} sx={modelsRootSx}>
+    {data.scenarioUnavailableReason && <Alert severity="info">{data.scenarioUnavailableReason}</Alert>}
     <ExecutionGallery
       executions={data.executions}
+      canAdd={!data.scenarioUnavailableReason}
       formatDateTime={formatDateTime}
       onSelect={actions.selectExecution}
       onRemove={actions.removeScenario}

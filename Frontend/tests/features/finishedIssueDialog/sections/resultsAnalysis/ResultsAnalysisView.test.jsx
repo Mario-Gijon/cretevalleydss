@@ -26,6 +26,12 @@ const selection = {
 };
 
 describe("ResultsAnalysisView", () => {
+  it("explains a saved result that does not distinguish alternatives", () => {
+    render(<ResultsAnalysisView data={{ ...data, selected: [{ ...data.selected[0], doesNotDiscriminate: true }] }}
+      selection={selection} navigation={{ activeView: "visualizations", setActiveView: vi.fn() }} />);
+    expect(screen.getByText(/does not distinguish the alternatives/)).toBeInTheDocument();
+  });
+
   ["visualizations", "interpretation"].forEach((activeView) => {
     it(`renders the shared execution toolbar and selection in ${activeView}`, async () => {
       const user = userEvent.setup();

@@ -41,5 +41,13 @@ describe("objective capabilities in isolated catalog synchronization", () => {
     expect(result.updated).toHaveLength(1);
     expect((await IssueModel.findOne({ apiModelKey: "candidate" }).lean()).objectiveValueCapabilities).toEqual(updated);
     expect((await IssueModel.findOne({ apiModelKey: "legacy" }).lean()).objectiveValueCapabilities).toBeNull();
+
+    const snapshot = await IssueModel.find().sort({ apiModelKey: 1 }).lean();
+    const repeated = await syncModelManifestToIssueModels();
+    expect(repeated.unchanged).toHaveLength(2);
+    expect(repeated.created).toHaveLength(0);
+    expect(repeated.updated).toHaveLength(0);
+    expect(repeated.deleted).toHaveLength(0);
+    expect(await IssueModel.find().sort({ apiModelKey: 1 }).lean()).toEqual(snapshot);
   });
 });

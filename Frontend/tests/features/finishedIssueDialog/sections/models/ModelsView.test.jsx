@@ -34,6 +34,15 @@ const renderView = (payload, selectedKey = "base", state = buildState(payload)) 
 beforeEach(() => vi.clearAllMocks());
 
 describe("ModelsView", () => {
+  it("explains the scenario limitation for contract 2 while keeping saved executions", () => {
+    const payload = buildFinishedIssuePayloadFixture();
+    payload.issue.inputContractVersion = 2;
+    renderView(payload);
+    expect(screen.getByText(/Scenarios are not yet available for decision contract 2/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Add model")).not.toBeInTheDocument();
+    expect(screen.getByTitle("Base")).toBeInTheDocument();
+  });
+
   it("keeps Base and Add model visible with no scenarios while retaining Base details", () => {
     const payload = buildFinishedIssuePayloadFixture();
     payload.scenarios = [];

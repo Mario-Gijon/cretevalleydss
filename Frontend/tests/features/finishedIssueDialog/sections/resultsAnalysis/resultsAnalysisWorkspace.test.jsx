@@ -37,6 +37,18 @@ const completeScenario = (id, ranks) => ({
 });
 
 describe("Results analysis workspace", () => {
+  it("only reports non-discrimination for a saved version 2 result", () => {
+    const payload = buildFinishedIssuePayloadFixture();
+    payload.phaseResults.forEach((phase) => {
+      if (phase.stage === "alternativeEvaluation") phase.rawOutput = { discriminates: false };
+    });
+    const legacy = buildResultsAnalysisWorkspaceData({ payload, selectedExecutionKeys: ["base"] });
+    expect(legacy.selected[0].doesNotDiscriminate).toBe(false);
+    payload.issue.inputContractVersion = 2;
+    const current = buildResultsAnalysisWorkspaceData({ payload, selectedExecutionKeys: ["base"] });
+    expect(current.selected[0].doesNotDiscriminate).toBe(true);
+  });
+
   it("normalizes ranking scores without mutating the original entries", () => {
     const ranking = [
       { id: "positive-low", score: 10, formattedScore: "10", position: 1 },

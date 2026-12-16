@@ -2,7 +2,7 @@ import { finishedIssueScrollbarSx as localScrollbarSx } from "../../shared/style
 
 export const modelsRootSx = { width: "100%", minWidth: 0 };
 
-export const executionGalleryGridSx = ({ executionCount, carousel }) => ({
+export const executionGalleryGridSx = ({ executionCount, carousel, canAdd = true }) => ({
   width: "100%",
   minWidth: 0,
   display: "grid",
@@ -11,7 +11,7 @@ export const executionGalleryGridSx = ({ executionCount, carousel }) => ({
     sm: "repeat(2, minmax(260px, 1fr))",
     lg: carousel
       ? "minmax(0, 1fr)"
-      : `repeat(${executionCount + 1}, minmax(260px, 1fr))`,
+      : `repeat(${Math.max(1, executionCount + (canAdd ? 1 : 0))}, minmax(260px, 1fr))`,
   },
   gap: 1.2,
   alignItems: "stretch",
