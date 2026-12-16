@@ -45,6 +45,9 @@ const normalizeCurrentCreateIssueDraft = (draft) => {
 
   return {
     draftVersion: CREATE_ISSUE_DRAFT_VERSION,
+    ...(Object.hasOwn(draft, "inputContractVersion") ? { inputContractVersion: draft.inputContractVersion } : {}),
+    ...(Object.hasOwn(draft, "legacyObjectiveReview") ? { legacyObjectiveReview: draft.legacyObjectiveReview } : {}),
+    ...(Object.hasOwn(draft, "objectiveDomainMemory") ? { objectiveDomainMemory: draft.objectiveDomainMemory } : {}),
     ...(UUID_RE.test(draft.gisDraftContextId || "") && { gisDraftContextId: draft.gisDraftContextId }),
     activeStep:
       Number.isInteger(draft.activeStep) && draft.activeStep >= 0
@@ -66,7 +69,7 @@ const normalizeCurrentCreateIssueDraft = (draft) => {
     issueName: typeof draft.issueName === "string" ? draft.issueName : "",
     issueDescription:
       typeof draft.issueDescription === "string" ? draft.issueDescription : "",
-    expressionDomainConfig: isPlainObject(draft.expressionDomainConfig)
+    expressionDomainConfig: draft.inputContractVersion === 2 && draft.expressionDomainConfig === null ? null : isPlainObject(draft.expressionDomainConfig)
       ? draft.expressionDomainConfig
       : { ...EMPTY_EXPRESSION_DOMAIN_CONFIG },
     paramValues: isPlainObject(draft.paramValues) ? draft.paramValues : {},
@@ -230,7 +233,8 @@ export const resolveInitialClosureDate = (storedData) => {
 };
 
 export const resolveInitialExpressionDomainConfig = (storedData) =>
-  isPlainObject(storedData.expressionDomainConfig)
+  storedData.inputContractVersion === 2 && storedData.expressionDomainConfig === null ? null :
+    isPlainObject(storedData.expressionDomainConfig)
     ? storedData.expressionDomainConfig
     : {
       mode: "global",
@@ -246,6 +250,9 @@ export const resolveInitialCriteriaWeightingConfig = ({
     : fallbackConfig;
 
 export const buildStoredCreateIssueData = ({
+  inputContractVersion,
+  legacyObjectiveReview,
+  objectiveDomainMemory,
   activeStep,
   completed,
   selectedModel,
@@ -268,6 +275,9 @@ export const buildStoredCreateIssueData = ({
   gisDraftContextId,
 }) => ({
   draftVersion: CREATE_ISSUE_DRAFT_VERSION,
+  ...(inputContractVersion !== undefined ? {
+    inputContractVersion, legacyObjectiveReview: legacyObjectiveReview ?? null, objectiveDomainMemory: objectiveDomainMemory ?? null,
+  } : {}),
   gisDraftContextId: UUID_RE.test(gisDraftContextId || "") ? gisDraftContextId : null,
   activeStep,
   completed,

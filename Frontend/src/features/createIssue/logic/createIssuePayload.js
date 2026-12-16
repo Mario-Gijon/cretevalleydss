@@ -73,6 +73,9 @@ export const buildCreateIssueRequestPayload = ({
   expertWeights,
   paramValues,
 }) => {
+  if (allData?.inputContractVersion === 2) {
+    return { ok: false, errorMessage: "Decision input version 2 is unavailable for issue creation until execution is supported." };
+  }
   if (!selectedModel || typeof selectedModel !== "object") {
     return {
       ok: false,

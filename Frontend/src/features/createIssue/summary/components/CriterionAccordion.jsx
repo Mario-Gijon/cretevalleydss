@@ -15,6 +15,7 @@ import {
   getCreateIssueCriterionDisplayName,
   getEffectiveGisEvaluationMode,
 } from "../../logic/createIssueDisplayLabels";
+import { ObjectiveCriterionStatus } from "../../objectiveValues/ObjectiveCriterionStatus";
 
 const GlassAccordion = styled(Accordion)(() => ({
   transition: "transform 0.2s, boxShadow 0.2s, background 0.3s",
@@ -30,11 +31,14 @@ const GlassAccordion = styled(Accordion)(() => ({
   },
 }));
 
-export const CriterionAccordion = ({ criterion, weightMap, selectedModel, elevation = 1 }) => {
+export const CriterionAccordion = ({ criterion, weightMap, selectedModel, elevation = 1,
+  decisionInput = false, verification, alternatives, domainAssignments, domainNameMap, weightingConfig }) => {
   const isLeaf = !criterion.children || criterion.children.length === 0;
   const isGisCriterion = criterion?.gisSource?.provider === "cretevalley-gis";
 
-  const weight = weightMap?.[criterion.name];
+  const weight = weightMap?.[criterion.name] ?? (decisionInput ? weightingConfig?.payload?.weightsByCriterion?.[criterion.id] : null);
+  const report = verification?.reports?.find((item) => item.criterionId === criterion.id);
+  const domainName = domainNameMap?.[domainAssignments?.[criterion.name]];
 
   const formatWeight = (num) =>
     new Intl.NumberFormat("en-US", {
@@ -73,14 +77,23 @@ export const CriterionAccordion = ({ criterion, weightMap, selectedModel, elevat
                 size="small"
               />
               )}
-              {isGisCriterion && isLeaf ? (
+              {(decisionInput ? isLeaf : isGisCriterion && isLeaf) ? (
                 <Chip
                   variant="outlined"
-                  label={getEffectiveGisEvaluationMode(criterion, selectedModel) === "objective" ? "Objective values" : "Expert evaluation"}
+                  label={(decisionInput ? criterion.evaluationMode : getEffectiveGisEvaluationMode(criterion, selectedModel)) === "objective" ? "Objective values" : "Expert evaluation"}
                   size="small"
                 />
               ) : null}
             </Stack>
+            {decisionInput && isLeaf && <>
+              {isGisCriterion && <Typography variant="caption" color="text.secondary" title={criterion.name}>
+                GIS · {criterion.gisSource.criterionId}
+              </Typography>}
+              {criterion.evaluationMode === "expert" && <Typography variant="caption" color="text.secondary">
+                Preference domain · {domainName || "Not assigned"}
+              </Typography>}
+              <ObjectiveCriterionStatus report={report} alternatives={alternatives} mode={criterion.evaluationMode} />
+            </>}
             {criterion.description ? (
               <Typography variant="body2" sx={{ color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                 {criterion.description}
@@ -91,7 +104,7 @@ export const CriterionAccordion = ({ criterion, weightMap, selectedModel, elevat
           <Stack direction={"row"} spacing={1.5} alignItems={"center"}>
             <Divider flexItem orientation="vertical" />
             <Stack minWidth={42}>
-              {isLeaf && weight != null && (
+              {isLeaf && weight != null && (!decisionInput || typeof weight === "number") && (
                 <Chip
                   variant="outlined"
                   label={`${formatWeight(Number(weight))}`}
@@ -112,6 +125,8 @@ export const CriterionAccordion = ({ criterion, weightMap, selectedModel, elevat
                 criterion={child}
                 weightMap={weightMap}
                 selectedModel={selectedModel}
+                decisionInput={decisionInput} verification={verification} alternatives={alternatives}
+                domainAssignments={domainAssignments} domainNameMap={domainNameMap} weightingConfig={weightingConfig}
                 elevation={0}
               />
             ))}

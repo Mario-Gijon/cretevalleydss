@@ -51,6 +51,8 @@ import {
   getExpressionDomainAssignmentsByCriterion,
 } from "../../../utils/domainAssignments.utils";
 import { getLeafCriteria } from "../../../utils/criteria.utils";
+import { DECISION_INPUT_VERSION, getDecisionDomainLeaves } from "../logic/createIssueDecisionInput";
+import { ObjectiveVerificationNotice } from "../objectiveValues/ObjectiveCriterionStatus";
 import { ActiveIssuesPill } from "../../activeIssues/shared";
 import {
   getCreateIssueSummaryAccordionSx,
@@ -122,6 +124,8 @@ export const SummaryStep = () => {
     setDefaultModelParams,
     setCriteriaWeightingConfig,
     expertWeights,
+    inputContractVersion,
+    objectiveCompatibility,
   } = useCreateIssueContext();
 
   const [unlimited, setUnlimited] = useState(consensusMaxPhases === null);
@@ -143,6 +147,7 @@ export const SummaryStep = () => {
     selectedModel?.supportsConsensusSimulation === true;
   const showExpertWeights = modelUsesExpertWeights(selectedModel);
   const showCriteriaWeighting = modelUsesCriteriaWeights(selectedModel);
+  const decisionInput = inputContractVersion === DECISION_INPUT_VERSION;
   const criteriaWeightingLevel = normalizeCriteriaWeightingLevel(
     criteriaWeightingConfig?.level
   );
@@ -159,9 +164,9 @@ export const SummaryStep = () => {
     () =>
       getExpressionDomainAssignmentsByCriterion({
         expressionDomainConfig,
-        leafCriteria: getLeafCriteria(criteria),
+        leafCriteria: getDecisionDomainLeaves(criteria, inputContractVersion),
       }),
-    [criteria, expressionDomainConfig]
+    [criteria, expressionDomainConfig, inputContractVersion]
   );
   const hasNormalModelParameters = useMemo(
     () => getRenderableNormalModelParameters(selectedModel).length > 0,
@@ -325,8 +330,12 @@ export const SummaryStep = () => {
           <AccordionDetails sx={{ pt: 0 }}>
             <Stack spacing={0.8}>
               {criteria.map((criterion) => (
-                <CriterionAccordion key={criterion.id} criterion={criterion} selectedModel={selectedModel} />
+                <CriterionAccordion key={criterion.id} criterion={criterion} selectedModel={selectedModel}
+                  decisionInput={decisionInput} verification={objectiveCompatibility} alternatives={alternatives}
+                  domainAssignments={domainAssignmentsByCriterion} domainNameMap={domainNameMap}
+                  weightingConfig={criteriaWeightingConfig} />
               ))}
+              {decisionInput && <ObjectiveVerificationNotice verification={objectiveCompatibility} />}
               {showCriteriaWeighting ? (
                 <Stack spacing={0.2} sx={{ pt: 0.65 }}>
                   <KVRow
@@ -337,6 +346,8 @@ export const SummaryStep = () => {
                         : "Leaf criteria"
                     }
                   />
+                  {decisionInput && <KVRow k="Weighting method"
+                    v={criteriaWeightingConfig?.criteriaWeightingModelKey || criteriaWeightingConfig?.method || "Not selected"} />}
                   {criteriaWeightingLevel === "parent" ? (
                     <Typography variant="caption" sx={{ color: "text.secondary" }}>
                       Parent weights are distributed equally to direct leaf criteria.
@@ -586,7 +597,9 @@ export const SummaryStep = () => {
           </AccordionSummary>
 
           <AccordionDetails sx={{ pt: 0 }}>
-            {expressionDomainConfig?.mode === "global" ? (
+            {decisionInput && !getDecisionDomainLeaves(criteria, inputContractVersion).length ? (
+              <Typography variant="body2" color="text.secondary">No preference domains required.</Typography>
+            ) : expressionDomainConfig?.mode === "global" ? (
               <Stack spacing={0.5}>
                 <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 900 }}>
                   Global

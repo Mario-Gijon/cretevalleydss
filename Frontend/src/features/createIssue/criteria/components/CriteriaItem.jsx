@@ -10,6 +10,8 @@ import {
   TextField,
   Typography,
   Tooltip,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "@mui/material";
 import { Fragment } from "react";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -24,6 +26,8 @@ import AppIconButton from "../../../../components/StyledComponents/AppIconButton
 
 import { CriterionWeightField } from "./CriterionWeightField";
 import { getCreateIssueCriterionDisplayName } from "../../logic/createIssueDisplayLabels";
+import { ObjectiveCriterionStatus } from "../../objectiveValues/ObjectiveCriterionStatus";
+import { objectiveMessage } from "../../objectiveValues/objectiveMessages";
 
 export const CriteriaItem = ({
   item,
@@ -52,6 +56,7 @@ export const CriteriaItem = ({
   onManualWeightChange,
   onFuzzyVectorChange,
   onGisTypeChange,
+  decisionInput,
 }) => {
   const hasChildren = Array.isArray(item?.children) && item.children.length > 0;
   const isLeaf = !hasChildren;
@@ -61,6 +66,8 @@ export const CriteriaItem = ({
   const isGisCriterion = gisSource?.provider === "cretevalley-gis"
     && Boolean(gisSource.publicationId && gisSource.criterionId);
   const displayName = getCreateIssueCriterionDisplayName(item);
+  const report = decisionInput?.verification.reports.find((entry) => entry.criterionId === item.id);
+  const objectiveOption = report?.objectiveOption;
 
   const weightFieldMode =
     isLeaf && (creatorWeightMode === "manual" || creatorWeightMode === "fuzzy")
@@ -219,6 +226,24 @@ export const CriteriaItem = ({
             </Stack>
           </Stack>
 
+          {decisionInput && isLeaf && isGisCriterion && !isEditing && (
+            <Stack spacing={0.45}>
+              <ToggleButtonGroup exclusive size="small" color="info" value={item.evaluationMode}
+                aria-label={`Evaluation mode for ${item.name}`}
+                onChange={(_, value) => { if (value) decisionInput.onModeChange(item.id, value); }}
+                sx={{ alignSelf: "flex-start", flexWrap: "wrap", "& .MuiToggleButton-root": { textTransform: "none" } }}>
+                <ToggleButton value="objective" disabled={!objectiveOption?.modelCompatible}>Objective values</ToggleButton>
+                <ToggleButton value="expert">Expert evaluation</ToggleButton>
+              </ToggleButtonGroup>
+              {objectiveOption && !objectiveOption.modelCompatible && (
+                <Typography variant="caption" color="text.secondary">
+                  {(objectiveOption.blockingIssues ?? []).map((issue) => objectiveMessage(issue.code)).join(" ")}
+                </Typography>
+              )}
+              <ObjectiveCriterionStatus report={report} alternatives={decisionInput.alternatives} mode={item.evaluationMode} />
+            </Stack>
+          )}
+
           {isEditing ? (
             <TextField
               variant="outlined"
@@ -295,6 +320,7 @@ export const CriteriaItem = ({
                   onManualWeightChange={onManualWeightChange}
                   onFuzzyVectorChange={onFuzzyVectorChange}
                   onGisTypeChange={onGisTypeChange}
+                  decisionInput={decisionInput}
                 />
               </Fragment>
             ))}

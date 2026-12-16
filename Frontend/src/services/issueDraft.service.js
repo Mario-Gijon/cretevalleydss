@@ -16,6 +16,8 @@ export const getCurrentIssueDraft = (signal) => draftRequest("current", { signal
 export const getIssueDraft = (id, signal) => draftRequest(encodeURIComponent(id), { signal });
 export const getIssueDraftObjectiveValues = (id, signal) =>
   draftRequest(`${encodeURIComponent(id)}/objective-values`, { signal });
+export const getIssueDraftObjectiveCompatibility = (id, signal) =>
+  draftRequest(`${encodeURIComponent(id)}/objective-values?contractVersion=2`, { signal });
 export const startIssueDraft = (signal) => draftRequest("current", { ...jsonRequest("POST"), signal });
 export const updateIssueDraft = (id, changes, options) =>
   draftRequest(encodeURIComponent(id), { ...jsonRequest("PATCH", changes), ...options });

@@ -46,6 +46,8 @@ import { validateExpressionDomainEvaluation } from "../../expressionDomains";
 import { getCreateIssueCriterionDisplayName } from "../logic/createIssueDisplayLabels";
 import { CreateIssueInfoNote } from "../components/CreateIssueInfoNote";
 import { getIssueDraftObjectiveValues } from "../../../services/issueDraft.service";
+import { DECISION_INPUT_VERSION, getDecisionDomainLeaves } from "../logic/createIssueDecisionInput";
+import { ObjectiveCriterionStatus, ObjectiveVerificationNotice } from "../objectiveValues/ObjectiveCriterionStatus";
 
 const normalizeDomainId = (value) => String(value || "").trim();
 
@@ -139,6 +141,7 @@ export const ExpressionDomainStep = () => {
   const {
     allData, expressionDomainConfig, setExpressionDomainConfig, setCriteria,
     issueDraftId, issueDraftSynchronized = true, issueDraftVersion = null, draftStatus,
+    inputContractVersion, objectiveCompatibility,
   } =
     useCreateIssueContext();
   const { selectedModel, criteria, alternatives = [] } = allData;
@@ -153,6 +156,8 @@ export const ExpressionDomainStep = () => {
   const [editingDomain, setEditingDomain] = useState(null);
 
   const leafCriteria = useMemo(() => getLeafCriteria(criteria), [criteria]);
+  const decisionInput = inputContractVersion === DECISION_INPUT_VERSION;
+  const domainLeaves = useMemo(() => getDecisionDomainLeaves(criteria, inputContractVersion), [criteria, inputContractVersion]);
   const gisLeafCriteria = useMemo(
     () => leafCriteria.filter((criterion) => criterion?.gisSource?.provider === "cretevalley-gis"),
     [leafCriteria]
@@ -172,6 +177,7 @@ export const ExpressionDomainStep = () => {
 
   const [verifiedGisReferences, setVerifiedGisReferences] = useState({ status: "idle", key: "", criteria: [] });
   useEffect(() => {
+    if (decisionInput) return undefined;
     if (!issueDraftId || !gisLeafCriteria.length) {
       setVerifiedGisReferences({ status: "idle", key: objectiveRequestKey, criteria: [] });
       return undefined;
@@ -193,15 +199,15 @@ export const ExpressionDomainStep = () => {
       if (!controller.signal.aborted) setVerifiedGisReferences({ status: "error", key: objectiveRequestKey, criteria: [] });
     });
     return () => controller.abort();
-  }, [issueDraftId, issueDraftSynchronized, issueDraftVersion, objectiveRequestKey, gisLeafCriteria.length]);
+  }, [decisionInput, issueDraftId, issueDraftSynchronized, issueDraftVersion, objectiveRequestKey, gisLeafCriteria.length]);
 
   const verifiedValuesByCriterion = useMemo(() => new Map(
     verifiedGisReferences.criteria.map((item) => [item.criterionId, item])
   ), [verifiedGisReferences.criteria]);
 
   const leafCriterionNames = useMemo(
-    () => leafCriteria.map((criterion) => criterion?.name).filter(Boolean),
-    [leafCriteria]
+    () => domainLeaves.map((criterion) => criterion?.name).filter(Boolean),
+    [domainLeaves]
   );
 
   const { allDomains, defaultDomainId } = useMemo(
@@ -229,9 +235,9 @@ export const ExpressionDomainStep = () => {
     () =>
       getExpressionDomainAssignmentsByCriterion({
         expressionDomainConfig,
-        leafCriteria,
+        leafCriteria: domainLeaves,
       }),
-    [expressionDomainConfig, leafCriteria]
+    [expressionDomainConfig, domainLeaves]
   );
 
   const handleOpenEditDomain = (domain = null) => {
@@ -271,7 +277,7 @@ export const ExpressionDomainStep = () => {
 
     const currentAssignments = getExpressionDomainAssignmentsByCriterion({
       expressionDomainConfig,
-      leafCriteria,
+      leafCriteria: domainLeaves,
     });
     const fallback = normalizeDomainId(defaultDomainId);
 
@@ -307,7 +313,7 @@ export const ExpressionDomainStep = () => {
   };
 
   const hasCompatibleDomains = allDomains.length > 0;
-  const supportsGisAutomation = supportsGisObjectiveAutomation(selectedModel);
+  const supportsGisAutomation = !decisionInput && supportsGisObjectiveAutomation(selectedModel);
   const getEffectiveEvaluationMode = (criterion) => getEffectiveGisEvaluationMode(criterion, selectedModel);
   const getPublishedGisValues = (criterion) => {
     if (!issueDraftId || !issueDraftSynchronized || verifiedGisReferences.key !== objectiveRequestKey
@@ -318,7 +324,7 @@ export const ExpressionDomainStep = () => {
     .filter((item) => typeof item.value === "number" && Number.isFinite(item.value));
   const getPartialGisValueCount = (criterion) => getPublishedGisValues(criterion)
     .filter((item) => item.status === "partial_data" || item.dataStatus === "partial_data").length;
-  const gisEvaluationModes = gisLeafCriteria.map(getEffectiveEvaluationMode);
+  const gisEvaluationModes = decisionInput ? [] : gisLeafCriteria.map(getEffectiveEvaluationMode);
   const hasMixedGisEvaluationModes = gisEvaluationModes.includes("expert") && gisEvaluationModes.includes("objective");
   const updateGisEvaluationMode = (criterion, nextMode) => {
     if (!criterion?.id || !["objective", "expert"].includes(nextMode)) return;
@@ -431,6 +437,81 @@ export const ExpressionDomainStep = () => {
       ? <Alert severity="warning" sx={{ mt: 0.6, py: 0 }}>{message} Non-compatible cells remain separate from the published GIS values.</Alert>
       : <CreateIssueInfoNote sx={{ mt: 0.6 }}>{message}</CreateIssueInfoNote>;
   };
+
+  if (decisionInput) {
+    const reports = new Map((objectiveCompatibility?.reports ?? []).map((report) => [report.criterionId, report]));
+    return (
+      <>
+        <Stack spacing={1.75} sx={createIssueStepContainerSx}>
+          <Stack direction="row" spacing={1.1} alignItems="center">
+            <Avatar sx={getCreateIssueExpressionHeaderIconSx(theme)}><TuneIcon /></Avatar>
+            <Stack spacing={0.15}>
+              <Typography variant="h6">Expression domains</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Assign preference scales to expert criteria.
+              </Typography>
+            </Stack>
+          </Stack>
+          <ObjectiveVerificationNotice verification={objectiveCompatibility} />
+          {gisLeafCriteria.length > 0 && <Stack spacing={0.8}>
+            <Typography variant="subtitle2">GIS measurements</Typography>
+            {gisLeafCriteria.map((criterion) => (
+              <Stack key={criterion.id} spacing={0.35} sx={{ minWidth: 0 }}>
+                <Typography variant="body2" title={criterion.name} fontWeight={850}>
+                  {getCreateIssueCriterionDisplayName(criterion)}
+                </Typography>
+                <ObjectiveCriterionStatus report={reports.get(criterion.id)} alternatives={alternatives} mode={criterion.evaluationMode} />
+              </Stack>
+            ))}
+          </Stack>}
+          {domainLeaves.length > 0 ? <>
+            <Divider />
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+              <Button variant="outlined" startIcon={<AddIcon />} onClick={() => handleOpenEditDomain()} color="info">
+                Create expression domain
+              </Button>
+              <Button variant="outlined" startIcon={<Inventory2OutlinedIcon />} onClick={() => setOpenViewDomainExpressions(true)}
+                color="info" disabled={!globalDomains?.length && !expressionDomains?.length}>
+                Manage domains
+              </Button>
+            </Stack>
+            {supportedDomainLabels.length > 0 && <CreateIssueInfoNote>Supported domains: {supportedDomainLabels.join(" · ")}</CreateIssueInfoNote>}
+            {!hasCompatibleDomains ? (
+              <Alert severity="warning">No compatible expression domains found. Create a compatible domain or select another model.</Alert>
+            ) : <>
+              <Typography variant="body2" fontWeight={900}>Assignment mode</Typography>
+              {requiresHomogeneousExpressionDomains && <CreateIssueInfoNote>
+                This model requires one common domain for all expert criteria.
+              </CreateIssueInfoNote>}
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={0.8}>
+                <AssignmentModeCard selected={mode === "global"} title="Global domain"
+                  description="Use the same domain for every expert criterion" onClick={() => handleModeChange("global")} />
+                <AssignmentModeCard selected={mode === "byCriterion"} title="By criterion"
+                  description={requiresHomogeneousExpressionDomains ? "Unavailable for this model" : "Choose a domain for each expert criterion"}
+                  disabled={requiresHomogeneousExpressionDomains} onClick={() => handleModeChange("byCriterion")} />
+              </Stack>
+              {mode === "global" ? <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+                <Typography variant="body2" fontWeight={900}>Common domain</Typography>
+                <DomainSelect label="Domain" value={expressionDomainConfig?.globalDomainId} allDomains={allDomains} onChange={updateGlobalDomainId} />
+              </Stack> : domainLeaves.map((criterion) => (
+                <Stack key={criterion.id} direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+                  <Typography variant="body2" title={criterion.name} fontWeight={900} sx={{ minWidth: { sm: 160 } }}>
+                    {getCreateIssueCriterionDisplayName(criterion)}
+                  </Typography>
+                  <DomainSelect label="Domain" value={assignmentsByCriterion[criterion.name]} allDomains={allDomains}
+                    onChange={(id) => updateCriterionDomainId(criterion.name, id)} />
+                </Stack>
+              ))}
+            </>}
+          </> : <CreateIssueInfoNote>No preference domains are required.</CreateIssueInfoNote>}
+        </Stack>
+        <CreateExpressionDomainDialog open={openCreateDomainExpressionDialog} editingDomain={editingDomain}
+          onClose={() => setOpenCreateDomainExpressionDialog(false)} />
+        <ViewExpressionsDomainDialog open={openViewDomainExpressions} onClose={() => setOpenViewDomainExpressions(false)}
+          handleOpenEdit={handleOpenEditDomain} handleDelete={handleDelete} />
+      </>
+    );
+  }
 
   return (
     <>

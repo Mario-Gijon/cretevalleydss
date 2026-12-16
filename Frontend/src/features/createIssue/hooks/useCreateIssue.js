@@ -52,6 +52,11 @@ import {
 } from "../logic/createIssueSummary";
 import { ensureCriteriaTreeIds } from "../logic/createIssueCriterionIds";
 import { normalizeCreateIssueAlternatives } from "../logic/createIssueAlternativeIds";
+import {
+  adaptLegacyDecisionCriteria, DECISION_INPUT_VERSION, getDecisionDomainLeaves,
+  isObjectiveReviewEnabled, normalizeDecisionCriteria,
+} from "../logic/createIssueDecisionInput";
+import { useObjectiveCompatibility } from "./useObjectiveCompatibility";
 
 const createDraftContextId = () => {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -101,6 +106,9 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
   );
 
   const [gisDraftContextId] = useState(() => draft?.id || storedData.gisDraftContextId || createDraftContextId());
+  const [inputContractVersion, setInputContractVersion] = useState(storedData.inputContractVersion);
+  const [legacyObjectiveReview, setLegacyObjectiveReview] = useState(storedData.legacyObjectiveReview ?? null);
+  const [objectiveDomainMemory, setObjectiveDomainMemory] = useState(storedData.objectiveDomainMemory ?? null);
   const [activeStep, setActiveStep] = useState(() =>
     readStoredCreateIssueActiveStep(stepStorageKey, storedData.activeStep || 0)
   );
@@ -112,9 +120,15 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
   const [alternatives, setAlternatives] = useState(() =>
     normalizeCreateIssueAlternatives(storedData.alternatives)
   );
-  const [criteria, setCriteria] = useState(
+  const [criteria, setCriteriaState] = useState(
     ensureCriteriaTreeIds(storedData.criteria || [])
   );
+  const setCriteria = useCallback((update) => {
+    setCriteriaState((previous) => {
+      const next = typeof update === "function" ? update(previous) : update;
+      return inputContractVersion === DECISION_INPUT_VERSION ? normalizeDecisionCriteria(next) : next;
+    });
+  }, [inputContractVersion]);
   const [addedExperts, setAddedExperts] = useState(storedData.addedExperts || []);
   const [expertWeights, setExpertWeights] = useState(
     modelUsesExpertWeights(storedData.selectedModel) && storedData.expertWeights
@@ -164,6 +178,9 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     selectedModel?.supportsConsensusSimulation === true;
 
   const localSnapshot = useMemo(() => buildStoredCreateIssueData({
+      inputContractVersion,
+      legacyObjectiveReview,
+      objectiveDomainMemory,
       activeStep,
       completed,
       selectedModel,
@@ -184,7 +201,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
       consensusThreshold,
       simulateConsensus,
       gisDraftContextId,
-  }), [ activeStep, completed, selectedModel, showConsensusModels, effectiveIsConsensus, alternatives,
+  }), [ inputContractVersion, legacyObjectiveReview, objectiveDomainMemory, activeStep, completed, selectedModel, showConsensusModels, effectiveIsConsensus, alternatives,
     criteria, addedExperts, expertWeights, expertWeightsCustomized, issueName, issueDescription,
     expressionDomainConfig, paramValues, criteriaWeightingConfig, closureDate, consensusMaxPhases,
     consensusThreshold, simulateConsensus, gisDraftContextId]);
@@ -199,6 +216,25 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     );
   }, [localSnapshot]);
   const draftSync = useIssueDraftAutosave(draft, wizardSnapshot);
+  const objectiveCompatibility = useObjectiveCompatibility({
+    inputContractVersion, draftId: draftSync.id, synchronized: draftSync.isSynchronized,
+    draftVersion: draftSync.version, selectedModel, criteria, alternatives,
+  });
+  const enableObjectiveReview = () => {
+    if (!isObjectiveReviewEnabled() || inputContractVersion === DECISION_INPUT_VERSION) return;
+    setLegacyObjectiveReview({ criteria, expressionDomainConfig });
+    setObjectiveDomainMemory(expressionDomainConfig);
+    setCriteriaState(adaptLegacyDecisionCriteria(criteria));
+    setInputContractVersion(DECISION_INPUT_VERSION);
+  };
+  const restoreLegacyObjectiveReview = () => {
+    if (!isObjectiveReviewEnabled() || !legacyObjectiveReview) return;
+    setCriteriaState(legacyObjectiveReview.criteria);
+    setExpressionDomainConfig(legacyObjectiveReview.expressionDomainConfig);
+    setInputContractVersion(null);
+    setLegacyObjectiveReview(null);
+    setObjectiveDomainMemory(null);
+  };
   const flushDraftSync = draftSync.flush;
   const persistDraftNow = useCallback((overrides = {}) => {
     if (draft) {
@@ -227,7 +263,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
 
   useEffect(() => {
     setCriteria((previous) => ensureCriteriaTreeIds(previous));
-  }, []);
+  }, [setCriteria]);
 
   useEffect(() => {
     if (!criteriaTreeHasMissingIds(criteria)) {
@@ -235,7 +271,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     }
 
     setCriteria((previous) => ensureCriteriaTreeIds(previous));
-  }, [criteria]);
+  }, [criteria, setCriteria]);
 
   useEffect(() => {
     const selectedModelIdentity = getCreateIssueModelIdentity(selectedModel);
@@ -299,17 +335,35 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
   }, [addedExperts, expertWeightsCustomized, selectedModel]);
 
   useEffect(() => {
-    const leafCriteria = getLeafCriteria(criteria);
-    setExpressionDomainConfig((previous) =>
-      buildInitialExpressionDomainConfig({
+    if (inputContractVersion !== DECISION_INPUT_VERSION || !expressionDomainConfig) return;
+    setObjectiveDomainMemory((previous) => {
+      const next = expressionDomainConfig.mode === "byCriterion" && previous?.mode === "byCriterion"
+        ? { ...expressionDomainConfig, domainsByCriterion: {
+          ...previous.domainsByCriterion, ...expressionDomainConfig.domainsByCriterion,
+        } } : expressionDomainConfig;
+      return isCreateIssueDeepEqual(previous, next) ? previous : next;
+    });
+  }, [inputContractVersion, expressionDomainConfig]);
+
+  useEffect(() => {
+    const leafCriteria = getDecisionDomainLeaves(criteria, inputContractVersion);
+    if (inputContractVersion === DECISION_INPUT_VERSION && !leafCriteria.length) {
+      setExpressionDomainConfig(null);
+      return;
+    }
+    setExpressionDomainConfig((previous) => {
+      const currentConfig = inputContractVersion === DECISION_INPUT_VERSION && !previous
+        ? objectiveDomainMemory : previous;
+      const next = buildInitialExpressionDomainConfig({
         selectedModel,
         leafCriteria,
-        currentConfig: previous,
+        currentConfig,
         globalDomains,
         expressionDomains,
-      })
-    );
-  }, [criteria, expressionDomains, globalDomains, selectedModel]);
+      });
+      return isCreateIssueDeepEqual(previous, next) ? previous : next;
+    });
+  }, [criteria, expressionDomains, globalDomains, selectedModel, inputContractVersion, objectiveDomainMemory]);
 
   useEffect(() => {
     if (!selectedModel) {
@@ -417,6 +471,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
 
   const allData = useMemo(() => {
     return buildCreateIssueAllData({
+      inputContractVersion,
       issueName,
       issueDescription,
       selectedModel,
@@ -434,6 +489,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
       simulateConsensus,
     });
   }, [
+    inputContractVersion,
     issueName,
     issueDescription,
     selectedModel,
@@ -457,6 +513,10 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
    * @returns {Promise<void>}
    */
   const handleComplete = async () => {
+    if (inputContractVersion === DECISION_INPUT_VERSION) {
+      showSnackbarAlert("Decision input version 2 is unavailable for issue creation until execution is supported.", "warning");
+      return;
+    }
     const hasClosureDateError = handleClosureDateError();
 
     if (hasClosureDateError || closureDateError) return;
@@ -555,7 +615,9 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
         return;
       }
     }
-    setActiveStep((previous) => previous + 1);
+    setActiveStep((previous) => previous === 3 && inputContractVersion === DECISION_INPUT_VERSION
+      && getLeafCriteria(criteria).length > 0 && !getDecisionDomainLeaves(criteria, inputContractVersion).length
+      ? 5 : previous + 1);
   };
 
   /**
@@ -564,7 +626,9 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
    * @returns {void}
    */
   const goPrevStep = () => {
-    setActiveStep((previous) => previous - 1);
+    setActiveStep((previous) => previous === 5 && inputContractVersion === DECISION_INPUT_VERSION
+      && getLeafCriteria(criteria).length > 0 && !getDecisionDomainLeaves(criteria, inputContractVersion).length
+      ? 3 : previous - 1);
   };
 
   const expertWeightValidation = modelUsesExpertWeights(selectedModel)
@@ -586,9 +650,15 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
   return {
     loading,
     gisDraftContextId,
-    issueDraftId: draft?.id || null,
+    issueDraftId: draftSync.id || null,
     issueDraftSynchronized: draft ? draftSync.isSynchronized : false,
     issueDraftVersion: draftSync.version,
+    inputContractVersion,
+    objectiveReviewEnabled: isObjectiveReviewEnabled(),
+    enableObjectiveReview,
+    restoreLegacyObjectiveReview,
+    canRestoreLegacyObjectiveReview: Boolean(legacyObjectiveReview),
+    objectiveCompatibility,
     persistDraftNow,
     draftStatus: draft ? draftSync.status : null,
     discardDraft,

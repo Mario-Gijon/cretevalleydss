@@ -24,6 +24,7 @@ export const getCreateIssueStepDescription = (activeStep) => {
 };
 
 export const buildCreateIssueAllData = ({
+  inputContractVersion,
   issueName,
   issueDescription,
   selectedModel,
@@ -40,6 +41,7 @@ export const buildCreateIssueAllData = ({
   consensusThreshold,
   simulateConsensus,
 }) => ({
+  ...(inputContractVersion === 2 ? { inputContractVersion } : {}),
   issueName,
   issueDescription,
   selectedModel,

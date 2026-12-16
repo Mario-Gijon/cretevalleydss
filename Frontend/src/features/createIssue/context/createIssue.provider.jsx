@@ -10,6 +10,7 @@ import { useCreateIssue } from "../hooks/useCreateIssue";
 import {
   clearStoredCreateIssueData, createCreateIssueActiveStepStorageKey, readStoredCreateIssueData,
 } from "../logic/createIssueDraftState";
+import { isObjectiveReviewEnabled } from "../logic/createIssueDecisionInput";
 
 export const CreateIssueProvider = ({ children }) => {
   const { value } = useAuthContext();
@@ -69,6 +70,14 @@ function AccountDraftProvider({ accountId, children }) {
     return <Stack sx={{ p: 2 }} alignItems="flex-start">
       <Alert severity="error" action={<Button color="inherit" onClick={reload}>Open current draft</Button>}>{load.message}</Alert>
     </Stack>;
+  }
+  if (load.draft.wizard?.inputContractVersion === 2 && !isObjectiveReviewEnabled()) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("objectiveReview", "1");
+    return <Alert severity="info" action={import.meta.env.DEV
+      ? <Button color="inherit" href={url.toString()}>Open local review</Button> : undefined}>
+      This draft uses decision input version 2. Open it in the local development review environment.
+    </Alert>;
   }
   return <IssueDraftProvider key={load.draft.id} accountId={accountId} draft={load.draft} reload={reload}>{children}</IssueDraftProvider>;
 }

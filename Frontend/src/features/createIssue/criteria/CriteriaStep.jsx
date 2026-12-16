@@ -14,6 +14,9 @@ import {
   Typography,
   Checkbox,
   FormControlLabel,
+  Dialog,
+  DialogTitle,
+  DialogActions,
 } from "@mui/material";
 import { TransitionGroup } from "react-transition-group";
 import AddIcon from "@mui/icons-material/Add";
@@ -55,6 +58,8 @@ import { resolveAssignedDomainIds } from "../logic/createIssueAssignedDomains";
 import { useIssuesDataContext } from "../../../context/issues/issues.context";
 import { CriteriaWeightingPanel } from "./components/CriteriaWeightingPanel";
 import { CreateIssueInfoNote } from "../components/CreateIssueInfoNote";
+import { DECISION_INPUT_VERSION, setDecisionModes } from "../logic/createIssueDecisionInput";
+import { ObjectiveVerificationNotice } from "../objectiveValues/ObjectiveCriterionStatus";
 
 const WEIGHT_SUM_TOLERANCE = 0.01;
 const EMPTY_WEIGHTS_BY_CRITERION = Object.freeze({});
@@ -132,7 +137,15 @@ export const CriteriaStep = () => {
     setDefaultModelParams,
     expressionDomainConfig,
     alternatives,
+    inputContractVersion,
+    objectiveReviewEnabled,
+    enableObjectiveReview,
+    restoreLegacyObjectiveReview,
+    canRestoreLegacyObjectiveReview,
+    objectiveCompatibility = { reports: [], status: "idle" },
   } = useCreateIssueContext();
+  const decisionInput = inputContractVersion === DECISION_INPUT_VERSION;
+  const [reviewAction, setReviewAction] = useState(null);
 
   const isMultiCriteria = selectedModel?.isMultiCriteria;
   const showCriterionTypes = selectedModel?.usesCriterionTypes === true;
@@ -167,6 +180,11 @@ export const CriteriaStep = () => {
   const reversed = useMemo(() => criteria.slice().reverse(), [criteria]);
   const leafCount = useMemo(() => countLeafCriteria(criteria), [criteria]);
   const leafCriteria = useMemo(() => getLeafCriteria(criteria), [criteria]);
+  const gisLeaves = leafCriteria.filter(isGisCriterion);
+  const changeModes = (modes) => setCriteria((previous) => setDecisionModes(previous, modes));
+  const bulkObjectiveIds = objectiveCompatibility.reports
+    .filter((report) => report.objectiveOption?.bulkModelCompatible && gisLeaves.some((leaf) => leaf.id === report.criterionId))
+    .map((report) => report.criterionId);
   const gisCriterionCandidates = useMemo(() => {
     const candidates = new Map();
     for (const alternative of alternatives || []) {
@@ -436,7 +454,7 @@ export const CriteriaStep = () => {
       description: candidate.description,
       type: selectedType || "benefit",
       children: [],
-      gisEvaluationMode: "objective",
+      ...(decisionInput ? { evaluationMode: "expert" } : { gisEvaluationMode: "objective" }),
       gisSource: {
         provider: "cretevalley-gis",
         publicationId: candidate.publicationId,
@@ -554,9 +572,38 @@ export const CriteriaStep = () => {
         </Typography>
       </Stack>
 
+      {objectiveReviewEnabled && (
+        <Stack spacing={0.6}>
+          <Button size="small" variant="outlined" sx={{ alignSelf: "flex-start" }}
+            onClick={() => setReviewAction(decisionInput ? "restore" : "enable")}
+            disabled={decisionInput && !canRestoreLegacyObjectiveReview}>
+            {decisionInput ? "Restore legacy configuration" : "Review objective configuration"}
+          </Button>
+          {decisionInput && <CreateIssueInfoNote>Local review of decision input version 2. Issue creation is disabled.</CreateIssueInfoNote>}
+        </Stack>
+      )}
+      <Dialog open={Boolean(reviewAction)} onClose={() => setReviewAction(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{reviewAction === "restore" ? "Restore legacy configuration?" : "Review objective configuration?"}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">
+            {reviewAction === "restore"
+              ? "This restores the original criteria and domain assignments. Changes to criteria and domains made during review will be replaced."
+              : "The current criteria and domains will be saved for restoration. The draft will use version 2 during local review. Final issue creation remains disabled."}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setReviewAction(null)}>Cancel</Button>
+          <Button onClick={() => {
+            if (reviewAction === "restore") restoreLegacyObjectiveReview();
+            else enableObjectiveReview();
+            setReviewAction(null);
+          }}>{reviewAction === "restore" ? "Restore" : "Enable review"}</Button>
+        </DialogActions>
+      </Dialog>
+
       {gisCriterionCandidates.length > 0 ? (
         <Stack spacing={0.5}>
-          <Typography variant="subtitle2">GIS objective criteria</Typography>
+          <Typography variant="subtitle2">{decisionInput ? "GIS criteria" : "GIS objective criteria"}</Typography>
           <Typography variant="caption" color="text.secondary">
             Select published measurements to include them in the existing criterion tree. You can still add manual criteria.
           </Typography>
@@ -573,7 +620,7 @@ export const CriteriaStep = () => {
                     <Typography variant="caption" color="text.secondary">
                       {candidate.available}/{candidate.alternativeCount} complete
                       {candidate.partial ? ` · ${candidate.partial} partial; reference only` : ""}
-                      {missingCount ? ` · ${missingCount} unavailable; manual entry` : ""}
+                      {missingCount ? ` · ${missingCount} unavailable${decisionInput ? "" : "; manual entry"}` : ""}
                       {!candidate.definitionAvailable ? " · definition unavailable in publication" : ""}
                     </Typography>
                   </Stack>
@@ -582,9 +629,24 @@ export const CriteriaStep = () => {
               />
             );
           })}
-          <CreateIssueInfoNote>
+          {decisionInput ? (
+            <Stack spacing={0.6}>
+              <Stack direction="row" spacing={0.6} flexWrap="wrap">
+                <Button size="small" variant="outlined"
+                  disabled={!bulkObjectiveIds.length}
+                  onClick={() => changeModes(new Map(bulkObjectiveIds.map((id) => [id, "objective"])))}>
+                  Objective for compatible GIS criteria
+                </Button>
+                <Button size="small" variant="outlined" disabled={!gisLeaves.length}
+                  onClick={() => changeModes(new Map(gisLeaves.map((leaf) => [leaf.id, "expert"])))}>
+                  Expert for GIS criteria
+                </Button>
+              </Stack>
+              <ObjectiveVerificationNotice verification={objectiveCompatibility} />
+            </Stack>
+          ) : <CreateIssueInfoNote>
             GIS values are verified by the DSS. Automatic entry is currently limited to TOPSIS with a compatible numeric continuous domain.
-          </CreateIssueInfoNote>
+          </CreateIssueInfoNote>}
         </Stack>
       ) : null}
 
@@ -702,6 +764,10 @@ export const CriteriaStep = () => {
                   onManualWeightChange={handleManualWeightChange}
                   onFuzzyVectorChange={handleFuzzyWeightChange}
                   onGisTypeChange={handleGisCriterionTypeChange}
+                  decisionInput={decisionInput ? {
+                    verification: objectiveCompatibility, alternatives,
+                    onModeChange: (id, value) => changeModes(new Map([[id, value]])),
+                  } : null}
                 />
                 {index !== reversed.length - 1 ? (
                   <Divider sx={getCreateIssueRowDividerSx(theme)} />

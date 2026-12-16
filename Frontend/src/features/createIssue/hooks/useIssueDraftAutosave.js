@@ -237,8 +237,8 @@ export function useIssueDraftAutosave(draft, wizard) {
     }
   };
 
-  const isSynchronized = Boolean(draft?.id
-    && current.current?.id === draft.id
+  const isSynchronized = Boolean(current.current?.id
+    && (!draft?.id || current.current.id === draft.id)
     && snapshot === lastSaved.current
     && !pending.current
     && !write.current
@@ -248,6 +248,7 @@ export function useIssueDraftAutosave(draft, wizard) {
     flush,
     status,
     isSynchronized,
+    id: current.current?.id ?? draft?.id ?? null,
     version: current.current?.version ?? draft?.version ?? null,
     discard,
     stop,
