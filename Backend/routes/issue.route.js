@@ -33,6 +33,7 @@ import {
   removeScenario,
 } from "../controllers/issue.controller.js";
 
+import { previewCriteriaWeighting } from "../controllers/issues/criteriaWeightingPreview.controller.js";
 import { requireToken } from "../middlewares/requireToken.js";
 
 const router = Router();
@@ -53,6 +54,7 @@ router
   .patch(asyncHandler(updateExpressionDomain))
   .delete(asyncHandler(removeExpressionDomain));
 
+router.post("/criteria-weighting/preview", asyncHandler(previewCriteriaWeighting));
 router.post("/", asyncHandler(createIssue));
 
 router.get("/active", asyncHandler(getAllActiveIssues));

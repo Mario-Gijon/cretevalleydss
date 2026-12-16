@@ -5,6 +5,14 @@ import { buildDecisionContext } from "../../issueEvaluation/context";
 const toCanonicalId = (value) =>
   typeof value === "string" ? value.trim() : "";
 
+export const buildCreatorWeightingPreviewSignature = ({ config, criteria }) =>
+  JSON.stringify([
+    config?.criteriaWeightingModelKey,
+    config?.criteriaWeightingParameters ?? {},
+    criteria.map(({ id, name, type }) => [id, name, type ?? null]),
+    config?.payload,
+  ]);
+
 export const buildCriteriaWeightingDecisionContext = ({
   criteriaWeightingModel,
   structureEntry,

@@ -20,6 +20,7 @@ import {
   isManualCriteriaWeightingApiModel,
   normalizeCriteriaWeightingLevel,
   normalizeMode,
+  isExpertCriteriaWeightingMode,
   resolveCriteriaWeightingLevel,
 } from "../../logic/createIssueCriteriaWeightingModes";
 import { isParentCriteriaWeightingAvailable } from "../../logic/createIssueParentCriteriaWeighting";
@@ -42,6 +43,7 @@ import {
   normalizeManualWeightsByRoot,
 } from "../../logic/createIssueCriteriaWeightValues";
 import { CriteriaWeightingMethodCard } from "./CriteriaWeightingMethodCard";
+import CreatorCriteriaWeightingPreview from "./CreatorCriteriaWeightingPreview";
 import { CriteriaWeightingMccAction } from "./CriteriaWeightingMccAction";
 import { resolveCriteriaWeightingMccAvailability } from "../../logic/createIssueCriteriaWeightingMcc";
 import {
@@ -238,7 +240,7 @@ export const CriteriaWeightingPanel = ({
       mode: CRITERIA_WEIGHTING_MODES.CREATOR_API_MODEL,
       leafCriteria,
       criteriaWeightingModel: criteriaModel,
-      level: requestedLevel,
+      level: "leaf",
     });
 
     return {
@@ -580,7 +582,7 @@ export const CriteriaWeightingPanel = ({
                 <ToggleButton
                   value="parent"
                   aria-label="Parent criteria weighting"
-                  disabled={!parentLevelAvailable}
+                  disabled={!parentLevelAvailable || !isExpertCriteriaWeightingMode(mode)}
                 >
                   Parent criteria
                 </ToggleButton>
@@ -674,7 +676,7 @@ export const CriteriaWeightingPanel = ({
                 buildConfigByMode({
                   mode: CRITERIA_WEIGHTING_MODES.CREATOR_MANUAL,
                   leafCriteria,
-                  level: requestedLevel,
+                  level: "leaf",
                 }),
                 { markDirty: true }
               )
@@ -731,37 +733,9 @@ export const CriteriaWeightingPanel = ({
         </Stack>
       )}
 
-      {!isFuzzyModel && !isSingleCriterion && !manualExpertWeightingAvailable ? (
-        <Alert severity="warning">
-          Manual expert weighting is unavailable because the manual criteria
-          weighting ApiModel is missing or does not support expert-side
-          weighting.
-        </Alert>
+      {manualByExpertsSelected && !isFuzzyModel && !isSingleCriterion && !manualExpertWeightingAvailable ? (
+        <Alert severity="warning">Manual weighting by experts is currently unavailable. Select another method.</Alert>
       ) : null}
-
-      {!isFuzzyModel
-        ? apiCriteriaWeightingOptions
-            .filter((option) => option.model?.supportsCreatorCriteriaWeighting === true)
-            .filter((option) => !option.canInitialize)
-            .map((option) => {
-              const supportsExperts =
-                option.model?.supportsExpertCriteriaWeighting === true;
-              return (
-                <Alert
-                  severity="warning"
-                  key={`${String(
-                    option.model?._id || option.model?.apiModelKey
-                  )}-creator-unavailable`}
-                >
-                  {getCriteriaWeightingModelLabel(option.model)} creator-side
-                  computation is unavailable during issue creation because its
-                  evaluation structure does not expose both a View and
-                  buildInitialEvaluation.
-                  {supportsExperts ? " Experts can evaluate it later." : ""}
-                </Alert>
-              );
-            })
-        : null}
 
       {manualByExpertsSelected ? (
         <CreateIssueInfoNote>
@@ -780,22 +754,34 @@ export const CriteriaWeightingPanel = ({
       {mode === CRITERIA_WEIGHTING_MODES.CREATOR_API_MODEL ? (
         canRenderCreatorEvaluation ? (
           criteriaWeightingEvaluation !== null ? (
-            <SelectedCriteriaWeightingView
-              decisionContext={criteriaWeightingDecisionContext}
-              evaluation={criteriaWeightingEvaluation}
-              setEvaluation={(nextEvaluation) =>
-                updateConfig(
-                  {
-                    ...safeConfig,
-                    payload: requireCompleteEvaluationObject(nextEvaluation),
-                  },
+            <Stack spacing={1.25}>
+              <SelectedCriteriaWeightingView
+                decisionContext={criteriaWeightingDecisionContext}
+                evaluation={criteriaWeightingEvaluation}
+                setEvaluation={(nextEvaluation) =>
+                  updateConfig(
+                    {
+                      ...safeConfig,
+                      creatorWeightingApplication: null,
+                      payload: requireCompleteEvaluationObject(nextEvaluation),
+                    },
+                    { markDirty: true }
+                  )
+                }
+                collectiveEvaluation={null}
+                readOnly={false}
+                loading={false}
+              />
+              <CreatorCriteriaWeightingPreview
+                config={safeConfig}
+                criteria={criteriaWeightingDecisionContext.leafCriteria}
+                ResultDetails={selectedCriteriaWeightingStructureEntry?.CreatorResultDetails}
+                onApply={(application) => updateConfig(
+                  { ...safeConfig, creatorWeightingApplication: application },
                   { markDirty: true }
-                )
-              }
-              collectiveEvaluation={null}
-              readOnly={false}
-              loading={false}
-            />
+                )}
+              />
+            </Stack>
           ) : (
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
               Preparing the criteria weighting evaluation…
@@ -803,9 +789,8 @@ export const CriteriaWeightingPanel = ({
           )
         ) : (
           <Alert severity="warning">
-            This criteria weighting model cannot be computed during issue
-            creation because its structure does not expose both a View and
-            buildInitialEvaluation.
+            This weighting method is unavailable during issue creation.
+            Select another method or use expert evaluation when available.
           </Alert>
         )
       ) : null}

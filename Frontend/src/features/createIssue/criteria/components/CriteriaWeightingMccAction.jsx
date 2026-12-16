@@ -110,7 +110,7 @@ export const CriteriaWeightingMccAction = ({
         mode: CRITERIA_WEIGHTING_MODES.CREATOR_API_MODEL,
         leafCriteria,
         criteriaWeightingModel: selectedApiModel,
-        level: currentLevel,
+        level: "leaf",
       }),
       payload: initialization.evaluation,
       initializationIdentity: initialization.initializationIdentity,
@@ -131,7 +131,7 @@ export const CriteriaWeightingMccAction = ({
                 ? CRITERIA_WEIGHTING_MODES.CREATOR_MANUAL
                 : CRITERIA_WEIGHTING_MODES.EXPERT_MANUAL,
               leafCriteria,
-              level: currentLevel,
+              level: active ? "leaf" : currentLevel,
             })
           );
         } else if (selectedApiModel) {
