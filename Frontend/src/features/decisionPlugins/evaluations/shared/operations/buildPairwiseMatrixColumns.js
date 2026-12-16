@@ -21,7 +21,8 @@ export const buildPairwiseMatrixColumns = ({ items, labelField, labelHeader, ren
       const rowId = params.row.id;
       const columnId = column.id;
       const diagonal = rowId === columnId;
-      return renderCell({ rowId, columnId, diagonal, value: diagonal ? undefined : params.row[columnId] });
+      return renderCell({ rowId, columnId, diagonal, tabIndex: params.tabIndex,
+        value: diagonal ? undefined : params.row[columnId] });
     },
   })),
 ];

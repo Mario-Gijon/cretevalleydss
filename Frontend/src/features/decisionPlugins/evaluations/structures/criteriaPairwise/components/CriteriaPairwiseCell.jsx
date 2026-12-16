@@ -1,12 +1,15 @@
 import { MenuItem, TextField } from "@mui/material";
 import PairwiseMatrixCell from "../../../shared/components/PairwiseMatrixCell.jsx";
 
-const CriteriaPairwiseCell = ({ row, column, value, diagonal, readOnly, options, onChange }) => {
+const CriteriaPairwiseCell = ({ row, column, value, diagonal, readOnly, options, onChange, ComparisonInput, tabIndex }) => {
   const selected = options?.find((option) => value !== null && Math.abs(option.value - value) <= 1e-12);
   const label = `${row.name} compared with ${column.name}`;
   return (
     <PairwiseMatrixCell diagonal={diagonal} diagonalLabel="1 — Neutral">
-      {options ? (
+      {ComparisonInput ? (
+        <ComparisonInput row={row} column={column} value={value} options={options} readOnly={readOnly}
+          label={label} tabIndex={tabIndex} onChange={onChange} />
+      ) : options ? (
         <TextField select color="info" fullWidth disabled={readOnly}
           value={selected ? String(selected.value) : ""}
           onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))}

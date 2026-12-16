@@ -7,7 +7,7 @@ import { getComparison, isCollectiveEvaluationUsable, resolveCriteria, updateCom
 
 const CriteriaPairwiseView = ({
   decisionContext, evaluation, setEvaluation, collectiveEvaluation, readOnly,
-  comparisonOptions = null, maximumCriteria = null,
+  comparisonOptions = null, comparisonInput: ComparisonInput = null, maximumCriteria = null,
 }) => {
   let criteria;
   try {
@@ -26,10 +26,10 @@ const CriteriaPairwiseView = ({
   const rows = buildPairwiseMatrixRows({ items: criteria, labelField: "criterionLabel" });
   const columns = buildPairwiseMatrixColumns({
     items: criteria, labelField: "criterionLabel", labelHeader: "Criteria",
-    renderCell: ({ rowId, columnId, diagonal }) => (
+    renderCell: ({ rowId, columnId, diagonal, tabIndex }) => (
       <CriteriaPairwiseCell row={byId.get(rowId)} column={byId.get(columnId)} diagonal={diagonal}
         value={diagonal ? null : getComparison(comparisons, rowId, columnId)}
-        readOnly={readOnly} options={comparisonOptions}
+        readOnly={readOnly} options={comparisonOptions} ComparisonInput={ComparisonInput} tabIndex={tabIndex}
         onChange={(value) => { if (!readOnly) setEvaluation(updateComparison(evaluation, rowId, columnId, value)); }} />
     ),
   });

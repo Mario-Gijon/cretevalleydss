@@ -45,15 +45,15 @@ describe("pairwise criteria creator and expert views", () => {
     const setEvaluation = vi.fn();
     const evaluation = { comparisons: [{ criterionId: "q", comparedCriterionId: "c", value: 3 }] };
     renderWithProviders(<AHPView decisionContext={decisionContext} evaluation={evaluation} setEvaluation={setEvaluation} />);
-    const reverse = screen.getByRole("combobox", { name: "Cost compared with Quality" });
+    const reverse = screen.getByRole("button", { name: "Cost compared with Quality" });
     expect(reverse).toHaveTextContent("1/3");
-    fireEvent.mouseDown(reverse);
-    fireEvent.click(screen.getByRole("option", { name: "2" }));
+    fireEvent.click(reverse);
+    fireEvent.click(screen.getByRole("button", { name: "2", exact: true }));
     expect(setEvaluation).toHaveBeenLastCalledWith({ comparisons: [
       { criterionId: "c", comparedCriterionId: "q", value: 2 },
     ] });
-    fireEvent.mouseDown(reverse);
-    fireEvent.click(screen.getByRole("option", { name: "Clear comparison" }));
+    fireEvent.click(reverse);
+    fireEvent.click(screen.getByRole("button", { name: "Clear comparison" }));
     expect(setEvaluation).toHaveBeenLastCalledWith({ comparisons: [] });
   });
   it("enforces the AHP limit before rendering the grid", () => {
@@ -71,7 +71,7 @@ describe("pairwise criteria creator and expert views", () => {
       setEvaluation={vi.fn()} collectiveEvaluation={collectiveEvaluation} readOnly />);
     expect(screen.getByText(/Quality · 60.00%/)).toBeInTheDocument();
     expect(screen.getByText(/0.0200/)).toBeInTheDocument();
-    expect(screen.getAllByRole("combobox").every((input) => input.getAttribute("aria-disabled") === "true")).toBe(true);
+    expect(screen.getAllByRole("button", { name: /compared with/ }).every((input) => input.disabled)).toBe(true);
   });
   it("shows a review warning for inconsistent AHP judgments", () => {
     renderWithProviders(<AHPView decisionContext={decisionContext} evaluation={{ comparisons: [] }} readOnly
