@@ -17,6 +17,14 @@ const legacy = [
 const domains = { mode: "byCriterion", domainsByCriterion: { Area: "old", Slope: "s", Access: "a" } };
 
 describe("decision input draft configuration", () => {
+  it("preserves explicit modes and restores the original default for unmarked GIS criteria", () => {
+    const unmarked = [{ id: "a", name: "Area", gisSource: gis, children: [] }];
+    const topsis = { apiModelKey: "topsis", evaluationStructureKey: "alternativeCriteriaMatrix" };
+    expect(adaptLegacyDecisionCriteria(unmarked, topsis)[0].evaluationMode).toBe("objective");
+    expect(adaptLegacyDecisionCriteria(unmarked, { apiModelKey: "other" })[0].evaluationMode).toBe("expert");
+    expect(adaptLegacyDecisionCriteria(legacy, { apiModelKey: "other" })[0].children[0].evaluationMode).toBe("objective");
+  });
+
   it("adapts only explicitly selected legacy modes while preserving identity and hierarchy", () => {
     const next = adaptLegacyDecisionCriteria(legacy);
     expect(next[0]).not.toHaveProperty("evaluationMode");

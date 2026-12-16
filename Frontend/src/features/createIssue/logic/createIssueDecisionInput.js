@@ -1,16 +1,17 @@
 import { getLeafCriteria } from "../../../utils/criteria.utils";
+import { getEffectiveGisEvaluationMode } from "./createIssueDisplayLabels";
 
 export const DECISION_INPUT_VERSION = 2;
 
 export const isObjectiveExecutionEnabled = () =>
   import.meta.env.VITE_OBJECTIVE_DECISION_V2_ENABLED === "true";
 
-export function isObjectiveReviewEnabled() {
-  if (isObjectiveExecutionEnabled()) return true;
-  if (!import.meta.env.DEV || typeof window === "undefined") return false;
-  return ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
-    && new URLSearchParams(window.location.search).get("objectiveReview") === "1";
-}
+export const supportsObjectiveValues = (model) => {
+  const capability = model?.objectiveValueCapabilities;
+  return capability?.executionEnabled === true
+    && capability.inputContractVersions?.includes(DECISION_INPUT_VERSION) === true
+    && capability.evaluationStructureKeys?.includes(model?.evaluationStructureKey) === true;
+};
 
 export const requiresPreferenceDomain = (criterion) => criterion?.evaluationMode !== "objective";
 
@@ -38,13 +39,34 @@ export function normalizeDecisionCriteria(nodes = []) {
   });
 }
 
-// Conversion is an explicit user action. The original tree and domains can be restored.
-export function adaptLegacyDecisionCriteria(nodes = []) {
-  return normalizeDecisionCriteria(nodes.map((node) => ({
+// Recovered drafts retain their choices and source identities without a conversion step.
+export function adaptLegacyDecisionCriteria(nodes = [], selectedModel = null) {
+  const adapt = (items) => items.map((node) => ({
     ...node,
-    evaluationMode: node.gisSource && node.gisEvaluationMode === "objective" ? "objective" : "expert",
-    children: adaptLegacyDecisionCriteria(node.children ?? []),
-  })));
+    evaluationMode: node.evaluationMode ?? (node.gisSource
+      ? node.gisEvaluationMode ?? getEffectiveGisEvaluationMode(node, selectedModel) : "expert"),
+    children: adapt(node.children ?? []),
+  }));
+  return normalizeDecisionCriteria(adapt(nodes));
+}
+
+export function hasObjectiveCriteria(criteria) {
+  return getLeafCriteria(criteria).some((criterion) => criterion.evaluationMode === "objective");
+}
+
+// Expert-only decisions use the established model request format, including models
+// which have no objective execution capability.
+export function toExpertDecisionCriteria(nodes = []) {
+  return nodes.map((node) => {
+    const rest = { ...node };
+    delete rest.evaluationMode;
+    delete rest.gisEvaluationMode;
+    return {
+      ...rest,
+      ...(node.gisSource ? { gisEvaluationMode: "expert" } : {}),
+      children: toExpertDecisionCriteria(node.children ?? []),
+    };
+  });
 }
 
 export function setDecisionModes(nodes, modes) {

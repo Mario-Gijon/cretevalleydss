@@ -471,6 +471,11 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
         ? [] : [currentPublicationByGeometry.get(reference.geometryId)];
     }))];
   };
+  const capability = wizard.selectedModel?.objectiveValueCapabilities;
+  const defaultGisMode = wizard.inputContractVersion !== 2 || (capability?.executionEnabled === true
+    && capability.inputContractVersions?.includes(2)
+    && capability.evaluationStructureKeys?.includes(wizard.selectedModel?.evaluationStructureKey))
+    ? "objective" : "expert";
   const selectedCriterionIds = new Set(selection.criteria);
   const updateCriteria = (nodes) => nodes.map((item) => {
     const id = item.gisSource?.criterionId;
@@ -497,7 +502,7 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
     return {
       ...item,
       ...(Array.isArray(item.children) ? { children } : {}),
-      gisEvaluationMode: item.gisEvaluationMode ?? "objective",
+      gisEvaluationMode: item.gisEvaluationMode ?? item.evaluationMode ?? defaultGisMode,
       gisSource: {
         ...item.gisSource,
         ...(mode === "replace" ? { publicationId: nextPublicationIds[0] } : {}),
@@ -520,7 +525,7 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
       description: previous?.description ?? String(definition.description || "").slice(0, CRITERION_DESCRIPTION_MAX_LENGTH),
       type: previous?.type ?? "benefit",
       children: [],
-      gisEvaluationMode: previous?.gisEvaluationMode ?? "objective",
+      gisEvaluationMode: previous?.gisEvaluationMode ?? previous?.evaluationMode ?? defaultGisMode,
       gisSource: {
         provider, draftManaged: true, publicationId: publicationIds[0], publicationIds, criterionId: id,
         categoryId: definition.category,
@@ -532,6 +537,19 @@ export function mergePreparedGisSelection(wizard, selection, publications, mode)
   if (supportsHierarchicalCriteria(wizard)) {
     const hierarchicalCriteria = createCategoryHierarchy(criteria, definitions);
     if (parentWeightingAvailable(hierarchicalCriteria)) criteria = hierarchicalCriteria;
+  }
+  if (wizard.inputContractVersion === 2) {
+    const normalizeModes = (nodes) => nodes.map((node) => {
+      const { gisEvaluationMode, evaluationMode, ...rest } = node;
+      const children = normalizeModes(node.children ?? []);
+      return {
+        ...rest, children,
+        ...(children.length ? {} : {
+          evaluationMode: node.gisSource?.criterionId ? evaluationMode ?? gisEvaluationMode ?? defaultGisMode : "expert",
+        }),
+      };
+    });
+    criteria = normalizeModes(criteria);
   }
   if (wizard.selectedModel?.isMultiCriteria === false && criterionLeaves(criteria).length > 1) {
     throw createBadRequestError("The selected model supports one criterion. Reduce the criteria or change the model in DSS.");

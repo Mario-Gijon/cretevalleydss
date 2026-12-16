@@ -15,7 +15,6 @@ import {
   getCreateIssueCriterionDisplayName,
   getEffectiveGisEvaluationMode,
 } from "../../logic/createIssueDisplayLabels";
-import { ObjectiveCriterionStatus } from "../../objectiveValues/ObjectiveCriterionStatus";
 
 const GlassAccordion = styled(Accordion)(() => ({
   transition: "transform 0.2s, boxShadow 0.2s, background 0.3s",
@@ -86,13 +85,12 @@ export const CriterionAccordion = ({ criterion, weightMap, selectedModel, elevat
               ) : null}
             </Stack>
             {decisionInput && isLeaf && <>
-              {isGisCriterion && <Typography variant="caption" color="text.secondary" title={criterion.name}>
-                GIS · {criterion.gisSource.criterionId}
-              </Typography>}
               {criterion.evaluationMode === "expert" && <Typography variant="caption" color="text.secondary">
-                Preference domain · {domainName || "Not assigned"}
+                Domain · {domainName || "Not assigned"}
               </Typography>}
-              <ObjectiveCriterionStatus report={report} alternatives={alternatives} mode={criterion.evaluationMode} />
+              {criterion.evaluationMode === "objective" && report?.unit && <Typography variant="caption" color="text.secondary">
+                Unit · {report.unit}
+              </Typography>}
             </>}
             {criterion.description ? (
               <Typography variant="body2" sx={{ color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>

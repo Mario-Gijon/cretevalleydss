@@ -52,7 +52,6 @@ import {
 } from "../../../utils/domainAssignments.utils";
 import { getLeafCriteria } from "../../../utils/criteria.utils";
 import { DECISION_INPUT_VERSION, getDecisionDomainLeaves, requiresIssueExperts } from "../logic/createIssueDecisionInput";
-import { ObjectiveVerificationNotice } from "../objectiveValues/ObjectiveCriterionStatus";
 import { ActiveIssuesPill } from "../../activeIssues/shared";
 import {
   getCreateIssueSummaryAccordionSx,
@@ -99,7 +98,7 @@ const ContextualHelp = ({ description }) => (
 
 export const SummaryStep = () => {
   const theme = useTheme();
-  const { globalDomains, expressionDomains } = useIssuesDataContext();
+  const { globalDomains, expressionDomains, criteriaWeightingModels = [] } = useIssuesDataContext();
   const {
     allData,
     issueName,
@@ -337,7 +336,6 @@ export const SummaryStep = () => {
                   domainAssignments={domainAssignmentsByCriterion} domainNameMap={domainNameMap}
                   weightingConfig={criteriaWeightingConfig} />
               ))}
-              {decisionInput && <ObjectiveVerificationNotice verification={objectiveCompatibility} />}
               {showCriteriaWeighting ? (
                 <Stack spacing={0.2} sx={{ pt: 0.65 }}>
                   <KVRow
@@ -349,7 +347,8 @@ export const SummaryStep = () => {
                     }
                   />
                   {decisionInput && <KVRow k="Weighting method"
-                    v={criteriaWeightingConfig?.criteriaWeightingModelKey || criteriaWeightingConfig?.method || "Not selected"} />}
+                    v={criteriaWeightingModels.find((model) => model.apiModelKey === criteriaWeightingConfig?.criteriaWeightingModelKey)?.name
+                      || ({ manual: "Manual", fuzzy: "Fuzzy", apiModel: "Model" })[criteriaWeightingConfig?.method] || "Not selected"} />}
                   {criteriaWeightingLevel === "parent" ? (
                     <Typography variant="caption" sx={{ color: "text.secondary" }}>
                       Parent weights are distributed equally to direct leaf criteria.
@@ -607,7 +606,7 @@ export const SummaryStep = () => {
                   Global
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 900 }}>
-                  {domainNameMap[expressionDomainConfig?.globalDomainId] || "undefined"}
+                  {domainNameMap[expressionDomainConfig?.globalDomainId] || "Not assigned"}
                 </Typography>
               </Stack>
             ) : (
@@ -627,7 +626,7 @@ export const SummaryStep = () => {
                       <TableRow key={criterionName} hover>
                         <TableCell sx={{ fontWeight: 850 }}>{criterionName}</TableCell>
                         <TableCell sx={{ fontWeight: 850 }}>
-                          {domainNameMap[domainId] || "undefined"}
+                          {domainNameMap[domainId] || "Not assigned"}
                         </TableCell>
                       </TableRow>
                     ))}

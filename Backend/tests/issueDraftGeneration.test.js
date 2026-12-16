@@ -55,6 +55,25 @@ describe("apply published GIS sources to an Issue draft", () => {
     expect(gis.alternatives[0].publicationId).toBe(publicationB);
   });
 
+  it("keeps versioned GIS modes when importing or refreshing a draft", () => {
+    const versioned = { ...wizard, inputContractVersion: 2, selectedModel: {
+      ...wizard.selectedModel, evaluationStructureKey: "alternativeCriteriaMatrix",
+      objectiveValueCapabilities: { executionEnabled: true, inputContractVersions: [2],
+        evaluationStructureKeys: ["alternativeCriteriaMatrix"] },
+    } };
+    const first = mergePreparedGisSelection(versioned, selection, publications, "append");
+    const gis = first.wizard.criteria.find((item) => item.gisSource?.criterionId === areaCriterion.id);
+    expect(gis.evaluationMode).toBe("objective");
+    expect(gis).not.toHaveProperty("gisEvaluationMode");
+    const changed = { ...first.wizard, criteria: first.wizard.criteria.map((item) =>
+      item.id === gis.id ? { ...item, evaluationMode: "expert" } : item) };
+    const refreshed = mergePreparedGisSelection(changed, selection, publications, "append");
+    expect(refreshed.wizard.criteria.find((item) => item.id === gis.id)).toMatchObject({ evaluationMode: "expert" });
+    expect(refreshed.wizard.criteria.find((item) => item.id === gis.id)).not.toHaveProperty("gisEvaluationMode");
+    const incompatible = mergePreparedGisSelection({ ...versioned, selectedModel: wizard.selectedModel }, selection, publications, "append");
+    expect(incompatible.wizard.criteria.find((item) => item.gisSource?.criterionId === areaCriterion.id).evaluationMode).toBe("expert");
+  });
+
   it("does not duplicate repeated sources and replaces only managed entries", () => {
     const initial = mergePreparedGisSelection(wizard, selection, publications, "append");
     const repeated = mergePreparedGisSelection(initial.wizard, selection, publications, "append");

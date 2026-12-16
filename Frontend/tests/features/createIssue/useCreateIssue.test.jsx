@@ -50,6 +50,14 @@ vi.mock("../../../src/services/issue.service", () => ({
   createIssue: vi.fn(),
 }));
 
+vi.mock("../../../src/services/issueDraft.service", () => ({
+  getIssueDraftObjectiveCompatibility: vi.fn().mockResolvedValue(null),
+  updateIssueDraft: vi.fn(async (id, operation) => ({
+    id, version: operation.version + 1, wizard: operation.wizard,
+  })),
+  startIssueDraft: vi.fn(), getIssueDraft: vi.fn(), discardIssueDraft: vi.fn(),
+}));
+
 import { useCreateIssue } from "../../../src/features/createIssue/hooks/useCreateIssue.js";
 import { createIssue } from "../../../src/services/issue.service";
 import {
@@ -62,9 +70,11 @@ import {
   createIssueManualCriteriaWeightingConfigFixture,
   expertWeightModelFixture,
   globalContinuousDomainFixture,
+  globalDiscreteDomainFixture,
   basicCreateIssueModelFixture,
 } from "../../mocks/fixtures/createIssue.fixtures.js";
 import { CREATE_ISSUE_DRAFT_VERSION } from "../../../src/features/createIssue/logic/createIssueDraftState.js";
+import { setDecisionModes } from "../../../src/features/createIssue/logic/createIssueDecisionInput.js";
 
 const LOCAL_STORAGE_KEY = "prevCreateIssueData";
 
@@ -172,7 +182,7 @@ describe("useCreateIssue", () => {
         expect.objectContaining({ name: "Stored A", description: "" }),
       ]);
       expect(result.current.criteria).toEqual([
-        { id: "stored-criterion", name: "Cost", description: "", children: [] },
+        { id: "stored-criterion", name: "Cost", description: "", children: [], evaluationMode: "expert" },
       ]);
       expect(result.current.addedExperts).toEqual(["stored@example.com"]);
       expect(result.current.consensusMaxPhases).toBe(9);
@@ -182,6 +192,82 @@ describe("useCreateIssue", () => {
       );
     });
 
+    unmount();
+  });
+
+  it("recovers legacy modes and restores expert domains after mode and model changes", async () => {
+    mockUseIssuesDataContext.mockReturnValue(createIssuesContextValue({
+      globalDomains: [globalContinuousDomainFixture, globalDiscreteDomainFixture],
+    }));
+    const source = { provider: "cretevalley-gis", publicationId: "pub", criterionId: "area" };
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
+      draftVersion: CREATE_ISSUE_DRAFT_VERSION,
+      selectedModel: basicCreateIssueModelFixture,
+      criteria: [
+        { id: "area", name: "Area", gisSource: source, gisEvaluationMode: "objective", children: [] },
+        { id: "cost", name: "Cost", children: [] },
+      ],
+      expressionDomainConfig: { mode: "byCriterion", domainsByCriterion: {
+        Area: globalDiscreteDomainFixture._id, Cost: globalContinuousDomainFixture._id,
+      } },
+    }));
+    const { result } = renderCreateIssueHook();
+    await waitFor(() => expect(result.current.expressionDomainConfig?.domainsByCriterion).toEqual({
+      Cost: globalContinuousDomainFixture._id,
+    }));
+    expect(result.current.criteria[0].evaluationMode).toBe("objective");
+    await act(async () => result.current.setSelectedModel(complexCreateIssueModelFixture));
+    expect(result.current.criteria[0].evaluationMode).toBe("objective");
+    await act(async () => result.current.setCriteria((previous) => setDecisionModes(previous, new Map([["area", "expert"]]))));
+    await waitFor(() => expect(result.current.expressionDomainConfig?.domainsByCriterion).toEqual({
+      Area: globalDiscreteDomainFixture._id, Cost: globalContinuousDomainFixture._id,
+    }));
+    await act(async () => result.current.setCriteria((previous) => setDecisionModes(previous, new Map([["area", "objective"]]))));
+    await waitFor(() => expect(result.current.expressionDomainConfig?.domainsByCriterion).toEqual({
+      Cost: globalContinuousDomainFixture._id,
+    }));
+  });
+
+  it("uses current model capabilities when a recovered draft contains an older model snapshot", async () => {
+    const currentModel = { ...basicCreateIssueModelFixture,
+      objectiveValueCapabilities: { executionEnabled: true, inputContractVersions: [2],
+        evaluationStructureKeys: ["alternativeCriteriaMatrix"] },
+      evaluationStructureKey: "alternativeCriteriaMatrix" };
+    mockUseIssuesDataContext.mockReturnValue(createIssuesContextValue({ models: [currentModel] }));
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
+      draftVersion: CREATE_ISSUE_DRAFT_VERSION, selectedModel: basicCreateIssueModelFixture,
+      criteria: [{ id: "area", name: "Area", children: [], gisEvaluationMode: "objective",
+        gisSource: { provider: "cretevalley-gis", publicationId: "pub", criterionId: "area" } }],
+    }));
+    const { result } = renderCreateIssueHook();
+    await waitFor(() => expect(result.current.selectedModel).toEqual(currentModel));
+    expect(result.current.criteria[0].evaluationMode).toBe("objective");
+  });
+
+  it("opens a saved legacy server draft without a conversion action", async () => {
+    const source = { provider: "cretevalley-gis", publicationId: "pub", criterionId: "area" };
+    const wizard = {
+      draftVersion: CREATE_ISSUE_DRAFT_VERSION, selectedModel: basicCreateIssueModelFixture,
+      alternatives: createIssueAlternativesFixture, addedExperts: createIssueExpertsFixture,
+      criteria: [
+        { id: "area", name: "Area", gisSource: source, gisEvaluationMode: "objective", children: [] },
+        { id: "cost", name: "Cost", children: [] },
+      ],
+      expressionDomainConfig: { mode: "byCriterion", domainsByCriterion: {
+        Area: globalContinuousDomainFixture._id, Cost: globalContinuousDomainFixture._id,
+      } },
+      criteriaWeightingConfig: createIssueManualCriteriaWeightingConfigFixture,
+    };
+    const draft = { id: "legacy-draft", version: 7, wizard };
+    const { result, unmount } = renderHook(() => useCreateIssue(null, draft));
+    await waitFor(() => expect(result.current.expressionDomainConfig?.domainsByCriterion).toEqual({
+      Cost: globalContinuousDomainFixture._id,
+    }));
+    expect(result.current.criteria[0]).toMatchObject({ id: "area", gisSource: source, evaluationMode: "objective" });
+    expect(result.current.criteria[1].evaluationMode).toBe("expert");
+    expect(result.current.alternatives).toEqual(createIssueAlternativesFixture);
+    expect(result.current.addedExperts).toEqual(createIssueExpertsFixture);
+    expect(result.current.criteriaWeightingConfig).toEqual(createIssueManualCriteriaWeightingConfigFixture);
     unmount();
   });
 
@@ -262,6 +348,7 @@ describe("useCreateIssue", () => {
           children: criterion.children.map((child) => ({
             ...child,
             description: "",
+            evaluationMode: "expert",
           })),
         }))
       );

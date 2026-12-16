@@ -85,9 +85,9 @@ describe("AlternativeCriteriaMatrixView", () => {
         setEvaluation={vi.fn()} collectiveEvaluation={null} readOnly={false}
       />
     );
-    expect(screen.getByText("Verified GIS measurements are read-only for Area.")).toBeInTheDocument();
+    expect(screen.queryByText(/Verified GIS measurements are read-only/)).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: /Alternative A — Area, verified measurement, read only/ }))
-      .toHaveTextContent("12.3456789");
+      .toHaveTextContent(new Intl.NumberFormat(undefined, { maximumSignificantDigits: 8 }).format(12.3456789));
     expect(screen.getByRole("group", { name: /Alternative B — Area, verified measurement, read only/ }))
       .toHaveTextContent("0");
     expect(screen.getAllByRole("textbox")).toHaveLength(2);

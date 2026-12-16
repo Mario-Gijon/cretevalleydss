@@ -1,5 +1,5 @@
 import { getLeafCriteria } from "../../../utils/criteria.utils";
-import { getDecisionDomainLeaves, decisionDomainConfig, requiresIssueExperts } from "./createIssueDecisionInput";
+import { getDecisionDomainLeaves, decisionDomainConfig, requiresIssueExperts, hasObjectiveCriteria, toExpertDecisionCriteria } from "./createIssueDecisionInput";
 import { isPlainObject } from "../../../utils/common/objects";
 import {
   resolveExpressionDomainOptions,
@@ -248,6 +248,10 @@ export const buildCreateIssueRequestPayload = ({
   const issueInfoPayload = { ...allData };
   if (allData?.inputContractVersion === 2) {
     issueInfoPayload.expressionDomainConfig = decisionDomainConfig(expressionDomainConfig, criteria, 2);
+    if (!hasObjectiveCriteria(criteria)) {
+      delete issueInfoPayload.inputContractVersion;
+      issueInfoPayload.criteria = toExpertDecisionCriteria(criteria);
+    }
   }
   delete issueInfoPayload.expertWeights;
   issueInfoPayload.criteriaWeightingConfig =
@@ -279,7 +283,7 @@ export const buildCreateIssueRequestPayload = ({
   issueInfoPayload.alternatives = normalizedAlternatives.map((alternative) => ({
     name: alternative?.name,
     description: alternative?.description ?? "",
-    ...(allData?.inputContractVersion === 2 ? { id: alternative.id } : {}),
+    ...(issueInfoPayload.inputContractVersion === 2 ? { id: alternative.id } : {}),
     ...(alternative.gisSource ? {
       id: alternative.id,
       gisSource: {

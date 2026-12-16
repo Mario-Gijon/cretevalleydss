@@ -56,8 +56,6 @@ const AlternativeCriteriaMatrixView = ({
   }, [alternatives, collectiveEvaluation, criteria]);
   const gisCriteria = criteria.filter((criterion) => criterion.gisObjective);
   const versionedCriteria = criteria.some((criterion) => Boolean(criterion.evaluationMode));
-  const objectiveNames = gisCriteria.filter((criterion) => criterion.evaluationMode === "objective").map((criterion) => criterion.name);
-  const referenceNames = gisCriteria.filter((criterion) => criterion.evaluationMode === "expert").map((criterion) => criterion.name);
   const gisCellCounts = gisCriteria.reduce((counts, criterion) => {
     for (const alternative of alternatives) {
       const source = criterion.gisObjective.values?.find((item) => item.alternativeId === alternative.id);
@@ -138,16 +136,9 @@ const AlternativeCriteriaMatrixView = ({
           {collectiveResolution.message}
         </Alert>
       ) : null}
-      {gisCriteria.length > 0 ? (
+      {gisCriteria.length > 0 && !versionedCriteria ? (
         <Alert severity="info" sx={{ mb: 1.5 }}>
-          {versionedCriteria ? (
-            <>
-              {objectiveNames.length > 0 ? `Verified GIS measurements are read-only for ${objectiveNames.join(", ")}. ` : ""}
-              {referenceNames.length > 0 ? `GIS references for ${referenceNames.join(", ")} are informational.` : ""}
-            </>
-          ) : (
-            <>{gisCriteria.map((criterion) => criterion.name).join(", ")}: {gisCellCounts.automatic} verified GIS {gisCellCounts.automatic === 1 ? "cell is" : "cells are"} filled and locked. {gisCellCounts.available - gisCellCounts.automatic} available {gisCellCounts.available - gisCellCounts.automatic === 1 ? "value remains" : "values remain"} reference data; missing cells are editable.</>
-          )}
+          {gisCriteria.map((criterion) => criterion.name).join(", ")}: {gisCellCounts.automatic} verified GIS {gisCellCounts.automatic === 1 ? "cell is" : "cells are"} filled and locked. {gisCellCounts.available - gisCellCounts.automatic} available {gisCellCounts.available - gisCellCounts.automatic === 1 ? "value remains" : "values remain"} reference data; missing cells are editable.
         </Alert>
       ) : null}
       <DataGrid

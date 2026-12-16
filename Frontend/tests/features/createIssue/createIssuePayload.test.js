@@ -195,6 +195,26 @@ describe("createIssuePayload", () => {
     expect(result.payload.criteria[1]).not.toHaveProperty("gisEvaluationMode");
   });
 
+  it("submits expert-only choices to the established models and preserves objective choices in mixed issues", () => {
+    const gis = { provider: "cretevalley-gis", publicationId: "publication", criterionId: "area" };
+    const physical = { id: "area", name: "Area", type: "benefit", children: [], gisSource: gis, evaluationMode: "expert" };
+    const manual = { id: "access", name: "Access", type: "benefit", children: [], evaluationMode: "expert" };
+    const build = (criteria) => buildCreateIssueRequestPayload(buildPayloadInput({
+      selectedModel: basicCreateIssueModelFixture, criteria,
+      allData: { inputContractVersion: 2, criteria, selectedModel: basicCreateIssueModelFixture },
+    }));
+    const expertOnly = build([physical, manual]);
+    expect(expertOnly.ok).toBe(true);
+    expect(expertOnly.payload).not.toHaveProperty("inputContractVersion");
+    expect(expertOnly.payload.criteria[0]).toMatchObject({ gisSource: gis, gisEvaluationMode: "expert" });
+    expect(expertOnly.payload.criteria[0]).not.toHaveProperty("evaluationMode");
+    const mixed = build([{ ...physical, evaluationMode: "objective" }, manual]);
+    expect(mixed.ok).toBe(true);
+    expect(mixed.payload.inputContractVersion).toBe(2);
+    expect(mixed.payload.criteria[0].evaluationMode).toBe("objective");
+    expect(mixed.payload.expressionDomainConfig).toEqual(createIssueGlobalExpressionDomainConfigFixture);
+  });
+
   it("keeps supplied numberGlobal drafts raw and allows an optional omitted value", () => {
     const selectedModel = {
       ...basicCreateIssueModelFixture,

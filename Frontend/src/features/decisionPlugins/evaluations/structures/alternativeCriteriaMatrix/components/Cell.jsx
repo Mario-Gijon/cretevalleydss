@@ -7,6 +7,15 @@ import {
 import { cellSx } from "../styles/Cell.styles";
 import { formatCollectiveValue } from "../operations/formatCollectiveValue";
 
+const formatMeasurement = (value) => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+  const magnitude = Math.abs(value);
+  return new Intl.NumberFormat(undefined, {
+    maximumSignificantDigits: 8,
+    ...(magnitude >= 1e9 || (magnitude > 0 && magnitude < 1e-4) ? { notation: "scientific" } : {}),
+  }).format(value);
+};
+
 const Cell = ({
   alternativeName,
   criterionName,
@@ -24,7 +33,7 @@ const Cell = ({
       <Stack direction="row" alignItems="center" spacing={0.75} role="group"
         aria-label={`${alternativeName} — ${criterionName}, verified measurement, read only`}
         sx={cellSx.container}>
-        <Box>{typeof value === "number" && Number.isFinite(value) ? String(value) : "—"}</Box>
+        <Box title={typeof value === "number" ? String(value) : undefined}>{formatMeasurement(value)}</Box>
         <Chip label={`GIS${gisObjective?.unit ? ` · ${gisObjective.unit}` : ""}`}
           title={`${gisObjective?.sourceName || criterionName} · verified measurement · read only`}
           variant="outlined" size="small" sx={cellSx.chip} color="info" />
