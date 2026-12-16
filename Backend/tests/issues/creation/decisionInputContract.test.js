@@ -184,7 +184,26 @@ describe("objective evidence and compatibility", () => {
       resolved: { criteria: [source()] }, model, structure,
     });
     expect(reports[0]).toMatchObject({ requestedMode: "expert", admittedMode: "expert" });
-    expect(reports[0]).not.toHaveProperty("measurements");
+    expect(reports[0].measurements).toHaveLength(2);
+    expect(reports[0].measurements[0]).toMatchObject({ alternativeId: "a", referenceValue: 0, unit: "ha" });
+    expect(reports[0].measurements[0]).not.toHaveProperty("evaluationValue");
+    expect(reports[0].objectiveOption).toMatchObject({ modelCompatible: true, executionReady: false });
+  });
+
+  it("offers objective modes only for declared capabilities and considers mixed selections", () => {
+    const noMixed = { ...model, objectiveValueCapabilities: { ...capability, supportsMixed: false } };
+    const expert = { ...criterion, evaluationMode: "expert" };
+    const manual = { id: "manual", name: "Manual", evaluationMode: "expert", children: [] };
+    const preview = (selectedModel, criteria) => buildObjectiveCompatibilityPreview({
+      criteria, alternatives, resolved: { criteria: [source()] }, model: selectedModel, structure,
+    });
+    expect(preview({ ...model, objectiveValueCapabilities: null }, [expert])[0].objectiveOption.modelCompatible).toBe(false);
+    expect(preview(noMixed, [expert, manual])[0].objectiveOption).toMatchObject({
+      modelCompatible: false, bulkModelCompatible: false,
+    });
+    expect(preview(noMixed, [expert, { ...expert, id: "other" }])[0].objectiveOption).toMatchObject({
+      modelCompatible: false, bulkModelCompatible: true,
+    });
   });
 
   it("reports invalid draft modes and unavailable expert models without admitting them", () => {

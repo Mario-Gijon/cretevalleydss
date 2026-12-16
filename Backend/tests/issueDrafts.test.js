@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { User } from "../models/Users.js";
 import { IssueDraft } from "../models/IssueDrafts.js";
+import { Issue } from "../models/Issues.js";
 import { createAuthenticatedSession } from "../services/authSession.service.js";
 import { createIssueFromDraft } from "../modules/issueDrafts/finalize.js";
 import { activeDraft, changeDraft, createGisSelectionFingerprint, getDraft, publicDraft, startDraft } from "../modules/issueDrafts/store.js";
@@ -26,6 +27,26 @@ const { default: app } = await import("../app.js");
 const signAs = (uid) => sessionTokens.get(uid);
 const bearer = (uid) => `Bearer ${signAs(uid)}`;
 const cookie = (uid) => `dssAccessToken=${signAs(uid)}`;
+
+it("rejects objective decision input through the public creation API", async () => {
+  const publicationId = "c7a39d4d-0f09-4e87-aac2-a67a1fd84625";
+  const response = await request(app).post("/api/issues")
+    .set("Authorization", bearer(alice))
+    .send({ issueInfo: {
+      inputContractVersion: 2, selectedModelId: "0123456789abcdef01234567",
+      issueName: "Synthetic objective issue", issueDescription: "Isolated API check",
+      addedExperts: ["expert@example.test"], expressionDomainConfig: null,
+      alternatives: ["a", "b"].map((id, index) => ({ id, name: `Area ${id}`, gisSource: {
+        provider: "cretevalley-gis", publicationId,
+        geometryId: index ? "b27e810d-4fe5-4ad9-9348-9067f680f4f3" : "a27e810d-4fe5-4ad9-9348-9067f680f4f3",
+      } })),
+      criteria: [{ id: "area", name: "Area", type: "benefit", evaluationMode: "objective", children: [],
+        gisSource: { provider: "cretevalley-gis", publicationId, criterionId: "geometry-area-ha" } }],
+    } });
+  expect(response.status).toBe(400);
+  expect(response.body.error.code).toBe("DECISION_INPUT_CONTRACT_DISABLED");
+  expect(await Issue.countDocuments()).toBe(0);
+});
 
 beforeEach(async () => {
   sessionTokens.clear();

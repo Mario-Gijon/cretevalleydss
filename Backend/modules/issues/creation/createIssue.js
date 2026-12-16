@@ -217,6 +217,24 @@ export const prepareIssueCreation = async ({
         if (input.inputContractVersion === 2 && criterion?.evaluationMode === "objective") {
           return { ...source, evaluationMode: "objective", autoEvaluation: false };
         }
+        if (input.inputContractVersion === 2 && criterion?.children?.length) {
+          return {
+            ...source, referenceOnly: true, autoEvaluation: false, reason: "parent_criterion",
+            values: (source.values ?? []).map((cell) => ({
+              ...cell, evaluationValue: null, autoEvaluation: false, reason: "parent_criterion",
+            })),
+          };
+        }
+        if (input.inputContractVersion === 2 && criterion?.evaluationMode === "expert") {
+          return {
+            ...source, evaluationMode: "expert", referenceOnly: false, autoEvaluation: false,
+            reason: "expert_evaluation_selected",
+            values: (source.values ?? []).map((cell) => ({
+              ...cell, referenceValue: cell.referenceValue ?? cell.value ?? null,
+              evaluationValue: null, autoEvaluation: false, reason: "expert_evaluation_selected",
+            })),
+          };
+        }
         return resolveGisObjectiveCellCompatibility({
           source,
           domain,
@@ -392,7 +410,9 @@ export const persistPreparedIssueCreation = async ({
         catalogVersion: source.catalogVersion ?? undefined,
         method: source.method ?? undefined,
       } : {}),
-      evaluationMode: source.evaluationMode ?? "objective",
+      ...(input.inputContractVersion === 2
+        ? (source.evaluationMode ? { evaluationMode: source.evaluationMode } : {})
+        : { evaluationMode: source.evaluationMode ?? "objective" }),
       referenceOnly: source.referenceOnly === true,
       autoEvaluation: source.autoEvaluation,
       reason: source.reason,

@@ -154,6 +154,14 @@ export function buildObjectiveCompatibilityPreview({ criteria, alternatives, res
   const mixed = selected.some((node) => mode(node) === "expert");
   return selected.map((criterion) => {
     const source = resolved?.criteria.find((item) => item.draftId === criterion.id);
+    const option = criterion.gisSource ? {
+      ...modelCompatibility({ model, structure, mixed: selected.some((node) => node.id !== criterion.id && mode(node) === "expert") }),
+      bulkModelCompatible: modelCompatibility({ model, structure, mixed: selected.some((node) => !node.gisSource) }).compatible,
+    } : null;
+    const objectiveOption = option ? {
+      modelCompatible: option.compatible, executionReady: option.executionReady,
+      blockingIssues: option.reasons.map((code) => issue(code)), bulkModelCompatible: option.bulkModelCompatible,
+    } : null;
     if (!["objective", "expert"].includes(mode(criterion))) {
       return {
         criterionId: criterion.id, name: criterion.name, requestedMode: mode(criterion), admittedMode: null,
@@ -168,16 +176,21 @@ export function buildObjectiveCompatibilityPreview({ criteria, alternatives, res
       const references = Array.isArray(source?.values) ? source.values : [];
       return {
         criterionId: criterion.id, name: criterion.name, requestedMode: "expert", admittedMode: modelCompatible ? "expert" : null,
-        modelCompatible, evaluationStructureKey: structure?.key ?? null,
+        modelCompatible, objectiveOption, evaluationStructureKey: structure?.key ?? null,
         unit: source?.unit ?? null, totalAlternatives: alternatives.length,
         availableMeasurements: references.filter((cell) => cell.status === "available" && finite(cell.referenceValue)).length,
         eligibleMeasurements: references.filter((cell) => cell.evaluationEligible === true && finite(cell.evaluationValue)).length,
+        measurements: references.map((cell) => ({
+          alternativeId: cell.draftId, referenceValue: finite(cell.referenceValue) ? cell.referenceValue : finite(cell.value) ? cell.value : null,
+          status: cell.status, unit: cell.unit ?? source?.unit ?? null, publicationId: cell.publicationId ?? null,
+          geometryId: cell.geometryId ?? null,
+        })),
         missingAlternatives: source ? alternatives.filter((alternative) => !references.some((cell) => cell.draftId === alternative.draftId && cell.status !== "missing_source")).map((alternative) => alternative.draftId) : [],
         blockingIssues: modelCompatible ? [] : [issue("EXPERT_MODEL_UNAVAILABLE")],
         qualityIssues: [], comparabilityIssues: [], warnings: [], creationAllowed: null,
       };
     }
-    return resolveObjectiveCriterionContract({ criterion, source, alternatives, model, structure, mixed });
+    return { ...resolveObjectiveCriterionContract({ criterion, source, alternatives, model, structure, mixed }), objectiveOption };
   });
 }
 

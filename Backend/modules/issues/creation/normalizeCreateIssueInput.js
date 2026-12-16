@@ -273,8 +273,7 @@ const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria", inputC
       type,
       gisSource,
       ...(evaluationMode ? { evaluationMode } : {}),
-      ...(gisSource ? { gisEvaluationMode: inputContractVersion === 2
-        ? evaluationMode ?? "expert" : node.gisEvaluationMode ?? "objective" } : {}),
+      ...(gisSource && inputContractVersion !== 2 ? { gisEvaluationMode: node.gisEvaluationMode ?? "objective" } : {}),
       children,
     };
   });

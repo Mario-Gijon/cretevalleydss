@@ -70,7 +70,8 @@ export const getIssueDraftObjectiveValues = async (req, res) => {
       criteria: wizard.criteria, alternatives: input.normalizedAlternatives, resolved, model, structure,
     });
     return sendSuccess(res, "Verified objective compatibility.", {
-      contractVersion: 2, draftVersion: draft.version, criteria, warnings: summarizeObjectiveMatrix(criteria),
+      contractVersion: 2, draftVersion: draft.version, modelId: modelId ? String(modelId) : null,
+      criteria, warnings: summarizeObjectiveMatrix(criteria),
     });
   }
   const criteria = (resolved?.criteria ?? []).map((criterion) => ({

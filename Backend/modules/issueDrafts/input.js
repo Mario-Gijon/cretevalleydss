@@ -10,14 +10,14 @@ const SOLAR_CRITERION_IDS = new Set([
 ]);
 
 const wizardFields = new Set([
-  "draftVersion", "activeStep", "completed", "selectedModel", "showConsensusModels",
+  "draftVersion", "inputContractVersion", "legacyObjectiveReview", "objectiveDomainMemory", "activeStep", "completed", "selectedModel", "showConsensusModels",
   "isConsensus", "alternatives", "criteria", "addedExperts", "expertWeights",
   "expertWeightsCustomized", "issueName", "issueDescription", "expressionDomainConfig",
   "paramValues", "criteriaWeightingConfig", "closureDate", "consensusMaxPhases",
   "consensusThreshold", "simulateConsensus",
 ]);
 const submissionFields = new Set([
-  "selectedModelId", "isConsensus", "alternatives", "criteria", "addedExperts", "issueName",
+  "selectedModelId", "inputContractVersion", "isConsensus", "alternatives", "criteria", "addedExperts", "issueName",
   "issueDescription", "expressionDomainConfig", "paramValues", "criteriaWeightingConfig",
   "criteriaWeightingParameters", "closureDate", "consensusMaxPhases", "consensusThreshold",
   "simulateConsensus",
@@ -93,6 +93,7 @@ export function parseDraftPatch(body) {
   const fields = { submission: null, lastOperation: body.operationId };
   if (Object.hasOwn(body, "wizard")) {
     validateFields(body.wizard, wizardFields, "wizard");
+    if (body.wizard.inputContractVersion != null && body.wizard.inputContractVersion !== 2) throw invalid("Invalid decision input version.");
     for (const key of ["alternatives", "criteria", "addedExperts"]) {
       if (Object.hasOwn(body.wizard, key) && !Array.isArray(body.wizard[key])) throw invalid(`Invalid ${key}.`);
     }
