@@ -5,8 +5,8 @@ import Cell from "../../../../../src/features/decisionPlugins/evaluations/struct
 import {
   buildPairwiseMatrixSx,
   pairwiseMatrixSx,
-} from "../../../../../src/features/decisionPlugins/evaluations/structures/alternativePairwiseByCriterion/styles/PairwiseMatrix.styles.js";
-import { cellSx } from "../../../../../src/features/decisionPlugins/evaluations/structures/alternativePairwiseByCriterion/styles/Cell.styles.js";
+} from "../../../../../src/features/decisionPlugins/evaluations/shared/styles/pairwiseMatrix.styles.js";
+import { pairwiseMatrixCellSx as cellSx } from "../../../../../src/features/decisionPlugins/evaluations/shared/styles/pairwiseMatrixCell.styles.js";
 import {
   buildEvaluationMatrixDataGridSx,
   evaluationMatrixInputBoundarySx,
@@ -104,15 +104,15 @@ describe("PairwiseMatrix layout", () => {
 
     const styles = buildPairwiseMatrixSx({
       theme: {},
-      alternativeCount: 6,
+      itemCount: 6,
       buildSharedStyles: () => ({ "& .first-column": { px: 1 } }),
     });
 
     expect(styles.minWidth).toBe(
-      Math.max(
+      `min(100%, ${Math.max(
         500,
         6 * EVALUATION_MATRIX_VALUE_COLUMN_MIN_WIDTH + ALTERNATIVE_PAIRWISE_LABEL_COLUMN_MIN_WIDTH
-      )
+      )}px)`
     );
     expect(styles["& .MuiDataGrid-cell.pairwise-grid-cell, & .MuiDataGrid-cell.diagonal-cell"]).toEqual({
       px: 0,

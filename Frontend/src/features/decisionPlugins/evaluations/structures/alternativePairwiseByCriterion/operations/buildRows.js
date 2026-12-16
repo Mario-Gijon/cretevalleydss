@@ -1,6 +1,7 @@
-export const buildRows = ({ alternatives, evaluation }) =>
-  alternatives.map((rowAlternative) => ({
-    id: rowAlternative.id,
-    alternativeLabel: rowAlternative.name,
-    ...evaluation[rowAlternative.id],
-  }));
+import { buildPairwiseMatrixRows } from "../../../shared/operations/buildPairwiseMatrixRows.js";
+
+export const buildRows = ({ alternatives, evaluation }) => buildPairwiseMatrixRows({
+  items: alternatives,
+  labelField: "alternativeLabel",
+  getRowValues: (id) => evaluation[id],
+});

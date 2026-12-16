@@ -9,7 +9,7 @@ const comparisonOptions = saatyValues.map((value) => ({ value, label: formatSaat
 const AHPView = (props) => (
   <>
     <CriteriaPairwiseView {...props} comparisonOptions={comparisonOptions}
-      formatComparison={formatSaaty} maximumCriteria={15} />
+      maximumCriteria={15} />
     {isCollectiveEvaluationUsable(props) && <AHPConsistency collectiveEvaluation={props.collectiveEvaluation} />}
   </>
 );

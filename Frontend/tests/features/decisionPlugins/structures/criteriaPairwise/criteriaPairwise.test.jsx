@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { EVALUATION_STRUCTURE_REGISTRY } from "../../../../../src/features/decisionPlugins/evaluations/registry";
+import { criteriaPairwiseAHPStructure } from "../../../../../src/features/decisionPlugins/evaluations/structures/criteriaPairwiseAHP/index.js";
 import { buildInitialEvaluation, buildPairs, getComparison, updateComparison, isCollectiveEvaluationUsable } from "../../../../../src/features/decisionPlugins/evaluations/structures/criteriaPairwise/operations/criteriaPairwise";
 import CriteriaPairwiseView from "../../../../../src/features/decisionPlugins/evaluations/structures/criteriaPairwise/CriteriaPairwiseView";
 import AHPView from "../../../../../src/features/decisionPlugins/evaluations/structures/criteriaPairwiseAHP/AHPView";
@@ -12,8 +12,8 @@ const decisionContext = { leafCriteria: [
 ] };
 
 describe("pairwise criteria creator and expert views", () => {
-  it("discovers the creator contract and initializes unique criteria before issue creation", () => {
-    const structure = EVALUATION_STRUCTURE_REGISTRY.criteriaPairwiseAHP;
+  it("declares the creator contract and initializes unique criteria before issue creation", () => {
+    const structure = criteriaPairwiseAHPStructure;
     expect(structure.stage).toBe("criteriaWeighting");
     expect(structure.View).toBeTypeOf("function");
     expect(structure.buildInitialEvaluation({ decisionContext })).toEqual({ comparisons: [] });
@@ -31,13 +31,36 @@ describe("pairwise criteria creator and expert views", () => {
     const setEvaluation = vi.fn();
     renderWithProviders(<CriteriaPairwiseView decisionContext={decisionContext} evaluation={evaluation}
       setEvaluation={setEvaluation} readOnly={false} />);
-    expect(screen.getAllByRole("spinbutton")).toHaveLength(3);
-    expect(screen.getByText(/Cost \/ Quality/)).toBeInTheDocument();
-    fireEvent.change(screen.getAllByRole("spinbutton")[1], { target: { value: "6" } });
+    expect(screen.getByRole("grid")).toBeInTheDocument();
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(6);
+    expect(screen.getAllByText("1 — Neutral")).toHaveLength(3);
+    expect(screen.getByRole("spinbutton", { name: "Cost compared with Quality" })).toHaveValue(0.3333333333333333);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Quality compared with Delivery" }), { target: { value: "6" } });
     expect(setEvaluation).toHaveBeenCalledWith({ comparisons: [
       { criterionId: "q", comparedCriterionId: "c", value: 3 },
       { criterionId: "q", comparedCriterionId: "d", value: 6 },
     ] });
+  });
+  it("edits and clears either half of the Saaty matrix with one stored comparison", () => {
+    const setEvaluation = vi.fn();
+    const evaluation = { comparisons: [{ criterionId: "q", comparedCriterionId: "c", value: 3 }] };
+    renderWithProviders(<AHPView decisionContext={decisionContext} evaluation={evaluation} setEvaluation={setEvaluation} />);
+    const reverse = screen.getByRole("combobox", { name: "Cost compared with Quality" });
+    expect(reverse).toHaveTextContent("1/3");
+    fireEvent.mouseDown(reverse);
+    fireEvent.click(screen.getByRole("option", { name: "2" }));
+    expect(setEvaluation).toHaveBeenLastCalledWith({ comparisons: [
+      { criterionId: "c", comparedCriterionId: "q", value: 2 },
+    ] });
+    fireEvent.mouseDown(reverse);
+    fireEvent.click(screen.getByRole("option", { name: "Clear comparison" }));
+    expect(setEvaluation).toHaveBeenLastCalledWith({ comparisons: [] });
+  });
+  it("enforces the AHP limit before rendering the grid", () => {
+    const leafCriteria = Array.from({ length: 16 }, (_, index) => ({ id: `c${index}`, name: `Criterion ${index}` }));
+    renderWithProviders(<AHPView decisionContext={{ leafCriteria }} evaluation={{ comparisons: [] }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("up to 15 criteria");
+    expect(screen.queryByRole("grid")).not.toBeInTheDocument();
   });
   it("shows validated collective weights and consistency in read-only mode", () => {
     const collectiveEvaluation = { weightsByCriterion: { q: 0.6, c: 0.3, d: 0.1 },
