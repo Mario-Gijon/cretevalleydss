@@ -1,3 +1,4 @@
+import { validateCreatorEvaluation } from "./operations/validateCreatorEvaluation";
 import { EVALUATION_STAGES } from "../../evaluationStages";
 import CriteriaPairwiseView from "./CriteriaPairwiseView";
 import { buildInitialEvaluation, isCollectiveEvaluationUsable } from "./operations/criteriaPairwise";
@@ -8,5 +9,6 @@ export const criteriaPairwiseStructure = Object.freeze({
   displayLabel: "Pairwise criteria",
   View: CriteriaPairwiseView,
   buildInitialEvaluation,
+  validateCreatorEvaluation,
   isCollectiveEvaluationUsable,
 });

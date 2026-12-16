@@ -109,13 +109,6 @@ export const updateExpressionDomain = async (id, updatedDomain) =>
     "Error updating domain."
   );
 
-export const previewCriteriaWeighting = (input) =>
-  requestWithAuth(
-    "/issues/criteria-weighting/preview",
-    jsonRequest("POST", input),
-    "Unable to compute criterion weights."
-  );
-
 /**
  * Crea un nuevo issue.
  *

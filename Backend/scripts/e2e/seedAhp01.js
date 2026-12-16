@@ -50,6 +50,18 @@ try {
     supportsCreatorCriteriaWeighting: true, supportsExpertCriteriaWeighting: true,
     usesCriteriaWeights: false, supportedExpressionDomains: [],
   });
+  for (const [key, name, structure] of [
+    ["bwm", "BWM", "bestWorstCriteria"],
+    ["preference_order_criteria_weights", "Preference Order", "criteriaPreferenceOrder"],
+  ]) {
+    await saveFixture(IssueModel, { apiModelKey: key }, {
+      ...common, name: `${name} Criteria Weights`, apiModelKey: key,
+      modelKind: "criteriaWeighting", visibleInIssueCreation: false, visibleInCriteriaWeighting: true,
+      apiEndpoint: { method: "POST", path: `/${key}` }, evaluationStructureKey: structure,
+      supportsCreatorCriteriaWeighting: true, supportsExpertCriteriaWeighting: true,
+      usesCriteriaWeights: false, supportedExpressionDomains: [],
+    });
+  }
   await saveFixture(ExpressionDomain, { owner: null, name: "AHP01 numeric" }, {
     owner: null, name: "AHP01 numeric", typeKey: "numericDiscrete", definition: { min: 0, max: 10, step: 1 },
   });

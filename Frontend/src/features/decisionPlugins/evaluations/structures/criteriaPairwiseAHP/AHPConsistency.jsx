@@ -12,12 +12,10 @@ const AHPConsistency = ({ collectiveEvaluation }) => {
         </Typography>
       ))}
       {diagnostics.some(([, item]) => item.consistencyStatus === "review") && (
-        <Alert severity="warning">Review the comparisons for consistency before applying these weights.</Alert>
+        <Alert severity="warning">Review the comparisons for consistency.</Alert>
       )}
     </Stack>
   );
 };
-
-export const AHPResultDetails = ({ result }) => <AHPConsistency collectiveEvaluation={result?.collectiveEvaluations} />;
 
 export default AHPConsistency;

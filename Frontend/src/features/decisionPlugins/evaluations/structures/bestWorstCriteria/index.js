@@ -1,3 +1,4 @@
+import { validateCreatorEvaluation } from "./operations/validateCreatorEvaluation";
 import { EVALUATION_STAGES } from "../../evaluationStages";
 import BestWorstCriteriaView from "./BestWorstCriteriaView";
 import { buildInitialEvaluation } from "./operations/buildInitialEvaluation";
@@ -8,4 +9,5 @@ export const bestWorstCriteriaStructure = Object.freeze({
   displayLabel: "BWM",
   View: BestWorstCriteriaView,
   buildInitialEvaluation,
+  validateCreatorEvaluation,
 });

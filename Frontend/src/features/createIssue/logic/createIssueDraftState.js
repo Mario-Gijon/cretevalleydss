@@ -10,6 +10,14 @@ const EMPTY_EXPRESSION_DOMAIN_CONFIG = {
   globalDomainId: "",
 };
 
+// Older drafts may contain a preview. Only the original preferences are restored.
+const restoreCriteriaWeightingPreferences = (config) => {
+  if (!isPlainObject(config)) return null;
+  const preferences = { ...config };
+  delete preferences.creatorWeightingApplication;
+  return preferences;
+};
+
 const hasStableModelIdentity = (model) =>
   isPlainObject(model) &&
   [model._id, model.id, model.apiModelKey].some(
@@ -62,9 +70,9 @@ const normalizeCurrentCreateIssueDraft = (draft) => {
       ? draft.expressionDomainConfig
       : { ...EMPTY_EXPRESSION_DOMAIN_CONFIG },
     paramValues: isPlainObject(draft.paramValues) ? draft.paramValues : {},
-    criteriaWeightingConfig: isPlainObject(draft.criteriaWeightingConfig)
-      ? draft.criteriaWeightingConfig
-      : null,
+    criteriaWeightingConfig: restoreCriteriaWeightingPreferences(
+      draft.criteriaWeightingConfig
+    ),
     closureDate:
       typeof draft.closureDate === "string" || draft.closureDate === null
         ? draft.closureDate
@@ -234,7 +242,7 @@ export const resolveInitialCriteriaWeightingConfig = ({
   fallbackConfig,
 }) =>
   isPlainObject(storedData.criteriaWeightingConfig)
-    ? storedData.criteriaWeightingConfig
+    ? restoreCriteriaWeightingPreferences(storedData.criteriaWeightingConfig)
     : fallbackConfig;
 
 export const buildStoredCreateIssueData = ({
@@ -275,7 +283,7 @@ export const buildStoredCreateIssueData = ({
   issueDescription,
   expressionDomainConfig,
   paramValues,
-  criteriaWeightingConfig,
+  criteriaWeightingConfig: restoreCriteriaWeightingPreferences(criteriaWeightingConfig),
   closureDate: closureDate ? closureDate.toJSON() : null,
   ...(effectiveIsConsensus && {
     consensusMaxPhases,

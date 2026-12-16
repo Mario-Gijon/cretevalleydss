@@ -188,3 +188,17 @@ describe("createIssueDraftState", () => {
     ).toEqual({ mode: "expertManual", payload: {} });
   });
 });
+
+it("restores original preferences from a legacy draft and discards preview results", () => {
+  const config = {
+    mode: "creatorApiModel", payload: { comparisons: [{ criterionId: "a", comparedCriterionId: "b", value: 3 }] },
+    initializationIdentity: "identity",
+  };
+  const legacy = { ...config, creatorWeightingApplication: { signature: "old", result: { weightsByCriterion: { a: 1 } } } };
+  expect(resolveInitialCriteriaWeightingConfig({
+    storedData: { criteriaWeightingConfig: legacy }, fallbackConfig: null,
+  })).toEqual(config);
+  const stored = buildStoredCreateIssueData({ criteriaWeightingConfig: legacy });
+  expect(stored.criteriaWeightingConfig).toEqual(config);
+  expect(legacy).toHaveProperty("creatorWeightingApplication");
+});

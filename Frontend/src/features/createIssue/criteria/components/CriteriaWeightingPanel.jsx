@@ -43,7 +43,6 @@ import {
   normalizeManualWeightsByRoot,
 } from "../../logic/createIssueCriteriaWeightValues";
 import { CriteriaWeightingMethodCard } from "./CriteriaWeightingMethodCard";
-import CreatorCriteriaWeightingPreview from "./CreatorCriteriaWeightingPreview";
 import { CriteriaWeightingMccAction } from "./CriteriaWeightingMccAction";
 import { resolveCriteriaWeightingMccAvailability } from "../../logic/createIssueCriteriaWeightingMcc";
 import {
@@ -707,7 +706,7 @@ export const CriteriaWeightingPanel = ({
                 title={getCriteriaWeightingModelLabel(criteriaModel)}
                 description={
                   creatorAvailable
-                    ? "Compute now"
+                    ? "Configure preferences"
                     : supportsExperts
                       ? "Experts evaluate later"
                       : "Unavailable"
@@ -755,6 +754,9 @@ export const CriteriaWeightingPanel = ({
         canRenderCreatorEvaluation ? (
           criteriaWeightingEvaluation !== null ? (
             <Stack spacing={1.25}>
+              <CreateIssueInfoNote>
+                Configure your preferences. Criterion weights will be calculated when the issue is created.
+              </CreateIssueInfoNote>
               <SelectedCriteriaWeightingView
                 decisionContext={criteriaWeightingDecisionContext}
                 evaluation={criteriaWeightingEvaluation}
@@ -762,7 +764,6 @@ export const CriteriaWeightingPanel = ({
                   updateConfig(
                     {
                       ...safeConfig,
-                      creatorWeightingApplication: null,
                       payload: requireCompleteEvaluationObject(nextEvaluation),
                     },
                     { markDirty: true }
@@ -771,15 +772,6 @@ export const CriteriaWeightingPanel = ({
                 collectiveEvaluation={null}
                 readOnly={false}
                 loading={false}
-              />
-              <CreatorCriteriaWeightingPreview
-                config={safeConfig}
-                criteria={criteriaWeightingDecisionContext.leafCriteria}
-                ResultDetails={selectedCriteriaWeightingStructureEntry?.CreatorResultDetails}
-                onApply={(application) => updateConfig(
-                  { ...safeConfig, creatorWeightingApplication: application },
-                  { markDirty: true }
-                )}
               />
             </Stack>
           ) : (

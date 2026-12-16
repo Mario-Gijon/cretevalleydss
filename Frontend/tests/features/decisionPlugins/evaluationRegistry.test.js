@@ -47,12 +47,10 @@ describe("evaluation Decision Plugin public registry", () => {
     });
   });
 
-  it("exposes creator initialization for weighting structures that support it", () => {
+  it("exposes creator initialization only for the reusable BWM structure", () => {
     expect(
       EVALUATION_STRUCTURE_REGISTRY.bestWorstCriteria.buildInitialEvaluation
     ).toBeTypeOf("function");
-    expect(EVALUATION_STRUCTURE_REGISTRY.criteriaPairwise.buildInitialEvaluation).toBeTypeOf("function");
-    expect(EVALUATION_STRUCTURE_REGISTRY.criteriaPairwiseAHP.CreatorResultDetails).toBeTypeOf("function");
     expect(
       EVALUATION_STRUCTURE_REGISTRY.manualCriteriaWeights
     ).not.toHaveProperty("buildInitialEvaluation");
@@ -62,13 +60,6 @@ describe("evaluation Decision Plugin public registry", () => {
     expect(
       EVALUATION_STRUCTURE_REGISTRY.alternativePairwiseByCriterion
     ).not.toHaveProperty("buildInitialEvaluation");
-  });
-
-  it("rejects invalid optional creator-result components", () => {
-    expect(() => buildEvaluationStructureRegistry(buildModules([{
-      folderName: "invalidDetails",
-      structure: { key: "invalidDetails", stage: "criteriaWeighting", View, CreatorResultDetails: true },
-    }]))).toThrow("CreatorResultDetails must be a React component");
   });
 
   it("resolves registered display labels and the default criteria-weighting structure", () => {

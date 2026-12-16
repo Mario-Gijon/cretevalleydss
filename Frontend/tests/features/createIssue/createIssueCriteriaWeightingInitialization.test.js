@@ -4,7 +4,6 @@ import {
   buildCriteriaWeightingDecisionContext,
   buildCriteriaWeightingInitializationIdentity,
   buildCreatorCriteriaWeightingInitialization,
-  buildCreatorWeightingPreviewSignature,
 } from "../../../src/features/createIssue/logic/createIssueCriteriaWeightingInitialization.js";
 import { bestWorstCriteriaStructure } from "../../../src/features/decisionPlugins/evaluations/structures/bestWorstCriteria/index.js";
 import { buildDecisionContext } from "../../../src/features/issueEvaluation/logic/buildDecisionContext.js";
@@ -29,31 +28,6 @@ const buildContext = (criteria = leafCriteria) =>
   });
 
 describe("Create Issue criteria-weighting initialization", () => {
-  it("invalidates applied previews when criteria or comparisons change", () => {
-    const config = { criteriaWeightingModelKey: "ahp", payload: { comparisons: [1] } };
-    const signature = (criteria, settings = config) => buildCreatorWeightingPreviewSignature({ config: settings, criteria });
-    const original = signature(leafCriteria);
-    for (const changed of [
-      [...leafCriteria, { id: "criterion-c", name: "Delivery" }],
-      [leafCriteria[0]],
-      [{ ...leafCriteria[0], name: "Renamed cost" }, leafCriteria[1]],
-      [...leafCriteria].reverse(),
-      [{ ...leafCriteria[0], type: "cost" }, leafCriteria[1]],
-    ]) {
-      expect(signature(changed)).not.toBe(original);
-    }
-    expect(signature(leafCriteria, { ...config, payload: { comparisons: [2] } })).not.toBe(original);
-    expect(signature(leafCriteria)).toBe(original);
-    const reorderedIdentity = buildCriteriaWeightingInitializationIdentity({
-      criteriaWeightingModel: bwmModel, structureEntry: bestWorstCriteriaStructure,
-      decisionContext: buildContext([...leafCriteria].reverse()),
-    });
-    const originalIdentity = buildCriteriaWeightingInitializationIdentity({
-      criteriaWeightingModel: bwmModel, structureEntry: bestWorstCriteriaStructure, decisionContext: buildContext(),
-    });
-    expect(reorderedIdentity).not.toBe(originalIdentity);
-  });
-
   it("builds the shared canonical decision context and canonical BWM payload", () => {
     const decisionContext = buildContext();
     const initialization = buildCreatorCriteriaWeightingInitialization({

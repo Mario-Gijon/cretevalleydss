@@ -40,8 +40,9 @@ const validateOptionalCapabilities = ({ structure, modulePath }) => {
       `${modulePath} buildInitialEvaluation must be a function when provided`
     );
   }
-  if (Object.hasOwn(structure, "CreatorResultDetails") && !isReactComponentCandidate(structure.CreatorResultDetails)) {
-    throw new Error(`${modulePath} CreatorResultDetails must be a React component when provided`);
+  if (Object.hasOwn(structure, "validateCreatorEvaluation") &&
+      typeof structure.validateCreatorEvaluation !== "function") {
+    throw new Error(`${modulePath} validateCreatorEvaluation must be a function when provided`);
   }
 };
 

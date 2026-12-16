@@ -1,3 +1,4 @@
+import { validateCreatorCriteriaWeighting } from "../logic/validateCreatorCriteriaWeighting";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
@@ -89,7 +90,7 @@ const getCreateIssueModelIdentity = (model) =>
  * @returns {Object}
  */
 export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, stepStorageKey = null) => {
-  const { loading, setLoading, setIssueCreated, globalDomains, expressionDomains } =
+  const { loading, setLoading, setIssueCreated, globalDomains, expressionDomains, criteriaWeightingModels } =
     useIssuesDataContext();
   const { showSnackbarAlert } = useSnackbarAlertContext();
   const navigate = useNavigate();
@@ -544,6 +545,16 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
    * @returns {void}
    */
   const goNextStep = () => {
+    if (activeStep === 2) {
+      const error = validateCreatorCriteriaWeighting({
+        config: criteriaWeightingConfig, models: criteriaWeightingModels,
+        criteria, leafCriteria: getLeafCriteria(criteria),
+      });
+      if (error) {
+        showSnackbarAlert(error, "error");
+        return;
+      }
+    }
     setActiveStep((previous) => previous + 1);
   };
 

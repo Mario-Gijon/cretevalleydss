@@ -201,7 +201,7 @@ describe("CriteriaWeightingPanel setEvaluation contract", () => {
     renderPanel();
 
     expect(
-      screen.getByRole("button", { name: /BWM Compute now/ })
+      screen.getByRole("button", { name: /BWM Configure preferences/ })
     ).toHaveAttribute("aria-disabled", "false");
     expect(
       screen.queryByText("BWM by experts")
@@ -216,7 +216,7 @@ describe("CriteriaWeightingPanel setEvaluation contract", () => {
     renderPanel();
 
     await userEvent.click(
-      screen.getByRole("button", { name: /BWM Compute now/ })
+      screen.getByRole("button", { name: /BWM Configure preferences/ })
     );
 
     expect(mockBuildInitialEvaluation).toHaveBeenCalledTimes(1);
@@ -267,7 +267,7 @@ describe("CriteriaWeightingPanel setEvaluation contract", () => {
     });
 
     await userEvent.click(
-      screen.getByRole("button", { name: /BWM Compute now/ })
+      screen.getByRole("button", { name: /BWM Configure preferences/ })
     );
 
     expect(mockBuildInitialEvaluation).toHaveBeenCalledTimes(1);
@@ -377,9 +377,7 @@ describe("CriteriaWeightingPanel setEvaluation contract", () => {
       screen.getByRole("button", { name: /BWM Unavailable/ })
     ).toHaveAttribute("aria-disabled", "true");
     expect(
-      screen.getByText(
-        /BWM creator-side computation is unavailable during issue creation because its evaluation structure does not expose both/
-      )
+      screen.getByText(/This weighting method is unavailable during issue creation/)
     ).toBeInTheDocument();
     expect(mockViewState.lastProps).toBeNull();
   });
