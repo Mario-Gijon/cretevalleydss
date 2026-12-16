@@ -19,8 +19,10 @@ export const buildIssueCreationDocument = ({
   consensusThreshold,
   normalizedModelParameters,
   criteriaWeightingLevel = "leaf",
+  inputContractVersion,
 }) => {
   return new Issue({
+    ...(inputContractVersion === 2 ? { inputContractVersion } : {}),
     ownerId: ownerUserId,
     createdBy: ownerUserId,
     model: model._id,

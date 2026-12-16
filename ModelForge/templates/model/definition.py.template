@@ -34,5 +34,6 @@ MODEL_DEFINITION = ModelDefinition(
     uses_fuzzy_criteria_weights={{ uses_fuzzy_criteria_weights }},
     uses_criterion_types={{ uses_criterion_types }},
     supported_expression_domains={{ supported_expression_domains }},
+    objective_value_capabilities={{ objective_value_capabilities }},
     parameters={{ parameters }},
 )

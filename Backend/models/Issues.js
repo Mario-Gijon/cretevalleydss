@@ -45,6 +45,9 @@ const gisIntegrationSchema = new Schema({
     sourceName: { type: String, default: "" },
     sourceDescription: { type: String, default: "" },
     unit: { type: String, default: "" },
+    definitionVersion: { type: String, default: undefined },
+    catalogVersion: { type: String, default: undefined },
+    method: { type: String, default: undefined },
     evaluationMode: { type: String, enum: ["objective", "expert"], default: undefined },
     referenceOnly: { type: Boolean, default: false },
     autoEvaluation: { type: Boolean, default: false },
@@ -67,6 +70,8 @@ const gisIntegrationSchema = new Schema({
       unit: { type: String, default: "" },
       geometryId: { type: String, default: null },
       publicationId: { type: String, default: undefined },
+      publicationSchemaVersion: { type: String, default: undefined },
+      preparationFingerprint: { type: String, default: undefined },
       provenance: { type: Schema.Types.Mixed, default: undefined },
       autoEvaluation: { type: Boolean, default: undefined },
       reason: { type: String, default: undefined },
@@ -76,6 +81,11 @@ const gisIntegrationSchema = new Schema({
 
 const issueSchema = new Schema(
   {
+    inputContractVersion: {
+      type: Number,
+      enum: [2],
+      default: undefined,
+    },
     ownerId: {
       type: Schema.Types.ObjectId,
       ref: "User",

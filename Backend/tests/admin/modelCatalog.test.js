@@ -19,6 +19,7 @@ describe("admin model catalog", () => {
       manifestSync: { isStale: true },
       usesCriteriaWeights: 1,
       usesExpertWeights: true,
+      objectiveValueCapabilities: { version: 1, executionEnabled: false },
     });
 
     expect(mapped).toMatchObject({
@@ -31,6 +32,7 @@ describe("admin model catalog", () => {
       visibleInCriteriaWeighting: true,
       usesCriteriaWeights: false,
       usesExpertWeights: true,
+      objectiveValueCapabilities: { version: 1, executionEnabled: false },
     });
   });
 

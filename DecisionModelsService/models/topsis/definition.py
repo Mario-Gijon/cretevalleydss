@@ -31,6 +31,18 @@ MODEL_DEFINITION = ModelDefinition(
     uses_expert_weights=False,
     uses_fuzzy_criteria_weights=False,
     uses_criterion_types=True,
+    objective_value_capabilities={
+        "version": 1,
+        "inputContractVersions": [2],
+        "representations": ["physicalNumeric"],
+        "evaluationStructureKeys": ["alternativeCriteriaMatrix"],
+        "supportsMixed": True,
+        "numericConstraints": {"finite": True, "sign": "modelValidation"},
+        "missingDataPolicy": "reject",
+        "constantPolicy": "modelValidation",
+        "tiePolicy": "modelValidation",
+        "executionEnabled": False,
+    },
     supported_expression_domains=[
         {"typeKey": "numericContinuous"},
         {"typeKey": "numericDiscrete"},

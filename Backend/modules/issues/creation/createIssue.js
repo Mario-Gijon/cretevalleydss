@@ -33,6 +33,10 @@ import axios from "axios";
 import { resolveGisIssueSourcesOrThrow } from "../../gisIntegration/resolveGisIssueSources.js";
 import { resolveGisObjectiveCellCompatibility } from "../../gisIntegration/resolveGisObjectiveCellCompatibility.js";
 import {
+  assertObjectiveCriteriaReadyOrThrow, resolveObjectiveCriterionContract,
+} from "../../gisIntegration/resolveObjectiveCriterionContract.js";
+import { collectDecisionInputLeaves } from "./decisionInputContract.js";
+import {
   buildIssueCreationDocument,
 } from "./buildIssueDocument.js";
 import { applyInitialCriteriaWeightsToIssue } from "./initialCriteriaWeights/applyInitialCriteriaWeights.js";
@@ -73,8 +77,15 @@ export const prepareIssueCreation = async ({
   decisionModelsServiceBaseUrl =
     process.env.DECISION_MODELS_SERVICE_BASE_URL || "http://localhost:7000",
   httpClient = axios,
+  allowExperimentalDecisionInput = false,
 }) => {
   const input = normalizeCreateIssueInput(issueInfo);
+  // Only internal validation callers can opt in. HTTP workflows never pass this flag.
+  if (input.inputContractVersion === 2 && allowExperimentalDecisionInput !== true) {
+    throw createBadRequestError("Decision input contract version 2 is not enabled for issue creation.", {
+      code: "DECISION_INPUT_CONTRACT_DISABLED", field: "inputContractVersion",
+    });
+  }
   const verifiedGisSources = await resolveGisIssueSourcesOrThrow({ input, ownerUserId });
 
   await assertIssueNameAvailableOrThrow({
@@ -154,18 +165,24 @@ export const prepareIssueCreation = async ({
     );
   }
 
+  const contractLeaves = input.inputContractVersion === 2 ? collectDecisionInputLeaves(input.criteria) : null;
+  const domainLeaves = contractLeaves
+    ? orderedLeafCriteria.filter((leaf) => contractLeaves.find((item) => item.id === leaf.id)?.evaluationMode === "expert")
+    : orderedLeafCriteria;
   const { usedDomainIds, domainIdByCriterionName } =
-    resolveExpressionDomainConfigByLeafCriteriaOrThrow({
+    domainLeaves.length === 0 && contractLeaves
+      ? { usedDomainIds: [], domainIdByCriterionName: new Map() }
+      : resolveExpressionDomainConfigByLeafCriteriaOrThrow({
       expressionDomainConfig: input.expressionDomainConfig,
-      leafCriteria: orderedLeafCriteria,
+      leafCriteria: domainLeaves,
       requiresHomogeneousExpressionDomains,
     });
 
-  const domainDocs = await loadAccessibleExpressionDomains({
+  const domainDocs = usedDomainIds.length ? await loadAccessibleExpressionDomains({
     domainIdList: usedDomainIds,
     userId: ownerUserId,
     modelSupportedExpressionDomains: model.supportedExpressionDomains,
-  });
+  }) : [];
 
   const criteriaByDraftId = new Map();
   const collectCriteriaByDraftId = (nodes) => {
@@ -176,6 +193,20 @@ export const prepareIssueCreation = async ({
   };
   collectCriteriaByDraftId(input.criteria);
 
+  if (contractLeaves) {
+    const mixed = contractLeaves.some((item) => item.evaluationMode === "expert");
+    const reports = contractLeaves.filter((item) => item.evaluationMode === "objective").map((criterion) =>
+      resolveObjectiveCriterionContract({
+        criterion,
+        source: verifiedGisSources?.criteria.find((item) => item.draftId === criterion.id),
+        alternatives: input.normalizedAlternatives,
+        model, structure: alternativeEvaluationStructure, mixed,
+      })
+    );
+    // Objective evaluation and execution are deliberately unavailable until their consumers are implemented.
+    assertObjectiveCriteriaReadyOrThrow(reports);
+  }
+
   const preparedGisIntegration = verifiedGisSources
     ? {
       ...verifiedGisSources,
@@ -183,6 +214,9 @@ export const prepareIssueCreation = async ({
         const criterion = criteriaByDraftId.get(source.draftId);
         const domainId = criterion ? domainIdByCriterionName.get(criterion.name) : null;
         const domain = domainDocs.find((item) => String(item._id) === String(domainId));
+        if (input.inputContractVersion === 2 && criterion?.evaluationMode === "objective") {
+          return { ...source, evaluationMode: "objective", autoEvaluation: false };
+        }
         return resolveGisObjectiveCellCompatibility({
           source,
           domain,
@@ -295,6 +329,7 @@ export const persistPreparedIssueCreation = async ({
   });
 
   const issue = buildIssueCreationDocument({
+    inputContractVersion: input.inputContractVersion,
     ownerUserId,
     model,
     apiModelKey,
@@ -352,6 +387,11 @@ export const persistPreparedIssueCreation = async ({
       sourceName: source.sourceName,
       sourceDescription: source.sourceDescription,
       unit: source.unit,
+      ...(input.inputContractVersion === 2 ? {
+        definitionVersion: source.definitionVersion ?? undefined,
+        catalogVersion: source.catalogVersion ?? undefined,
+        method: source.method ?? undefined,
+      } : {}),
       evaluationMode: source.evaluationMode ?? "objective",
       referenceOnly: source.referenceOnly === true,
       autoEvaluation: source.autoEvaluation,
@@ -373,6 +413,10 @@ export const persistPreparedIssueCreation = async ({
         unit: value.unit,
         geometryId: value.geometryId,
         publicationId: value.publicationId ?? undefined,
+        ...(input.inputContractVersion === 2 ? {
+          publicationSchemaVersion: value.publicationSchemaVersion ?? undefined,
+          preparationFingerprint: value.preparationFingerprint ?? undefined,
+        } : {}),
         provenance: value.provenance,
         autoEvaluation: value.autoEvaluation,
         reason: value.reason,
@@ -396,9 +440,12 @@ export const persistPreparedIssueCreation = async ({
   await assignIssueExpressionDomainSnapshotsOrThrow({
     issueId: issue._id,
     domainDocs,
-    leafCriteria,
+    leafCriteria: input.inputContractVersion === 2
+      ? leafCriteria.filter((criterion) => criterion.evaluationMode === "expert")
+      : leafCriteria,
     domainIdByCriterionName,
     session,
+    allowEmpty: input.inputContractVersion === 2,
   });
 
   const remappedCriteriaWeighting = remapCriteriaWeightIdsToMongoCriteriaOrThrow({

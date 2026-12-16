@@ -8,6 +8,7 @@ it("registers direct alternativeCriteriaMatrix get and save references", () => {
   expect(alternativeCriteriaMatrixStructure).toEqual({
     key: "alternativeCriteriaMatrix",
     stage: "alternativeEvaluation",
+    objectiveConfigurationContractVersions: [2],
     get: getAlternativeCriteriaMatrixPayload,
     save: saveAlternativeCriteriaMatrixPayload,
   });

@@ -2,6 +2,7 @@ import math
 import re
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+from schemas.objective_value_capabilities import ObjectiveValueCapabilities
 from schemas.scaffold_common import ScaffoldedFile
 
 
@@ -147,11 +148,17 @@ class ModelScaffoldPreviewRequest(BaseModel):
     usesFuzzyCriteriaWeights: bool = False
     usesCriterionTypes: bool = False
     supportedExpressionDomains: list[dict] = Field(default_factory=list)
+    objectiveValueCapabilities: ObjectiveValueCapabilities | None = None
     parameters: list[dict] = Field(default_factory=list)
     includeExamples: bool = True
 
     @model_validator(mode="after")
     def validate_criteria_weighting_capabilities(self):
+        if self.objectiveValueCapabilities is not None and (
+            self.modelKind != "issue"
+            or self.evaluationStructureKey not in self.objectiveValueCapabilities.evaluationStructureKeys
+        ):
+            raise ValueError("Objective capabilities must match the issue evaluation structure")
         if (
             self.modelKind == "criteriaWeighting"
             and self.supportsCreatorCriteriaWeighting is not True

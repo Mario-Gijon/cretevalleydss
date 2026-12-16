@@ -44,6 +44,11 @@ const criterionSchema = new Schema({
     ref: "IssueExpressionDomain",
     default: null,
   },
+  evaluationMode: {
+    type: String,
+    enum: ["objective", "expert"],
+    default: undefined,
+  },
   position: {
     type: Number,
     required: true,

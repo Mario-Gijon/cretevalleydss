@@ -1,4 +1,5 @@
 import { hasOwnKey } from "../../utils/common/objects.js";
+import { normalizeObjectiveValueCapabilities } from "../../modules/decisionPlugins/objectiveValueCapabilities.js";
 import { normalizeNonEmptyString } from "../../utils/common/strings.js";
 import {
   MODEL_PARAMETER_STRUCTURE_REGISTRY,
@@ -248,6 +249,14 @@ const validateManifestParameters = (manifestModel) => {
 
 export const validateSyncableManifestModel = (manifestModel) => {
   const missingFields = [];
+  try {
+    normalizeObjectiveValueCapabilities(manifestModel?.objectiveValueCapabilities, {
+      modelKind: manifestModel?.modelKind,
+      evaluationStructureKey: manifestModel?.evaluationStructureKey,
+    });
+  } catch {
+    missingFields.push("objectiveValueCapabilities");
+  }
 
   const apiModelKey = normalizeNonEmptyString(manifestModel?.apiModelKey);
   const displayName = normalizeNonEmptyString(manifestModel?.displayName);
@@ -375,6 +384,10 @@ export const buildManifestTechnicalProjection = (manifestModel) => {
     usesCriterionTypes: manifestModel?.usesCriterionTypes === true,
     supportedExpressionDomains: normalizeSupportedExpressionDomains(
       manifestModel?.supportedExpressionDomains
+    ),
+    objectiveValueCapabilities: normalizeObjectiveValueCapabilities(
+      manifestModel?.objectiveValueCapabilities,
+      { modelKind, evaluationStructureKey: manifestModel?.evaluationStructureKey }
     ),
     parameters: normalizeParameters(manifestModel?.parameters),
     request: normalizeDynamicObject(manifestModel?.request),

@@ -233,6 +233,10 @@ const issueModelSchema = new Schema({
     ],
     default: [],
   },
+  objectiveValueCapabilities: {
+    type: Schema.Types.Mixed,
+    default: null,
+  },
   request: {
     type: Schema.Types.Mixed,
     default: null,

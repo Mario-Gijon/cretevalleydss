@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from pydantic import BaseModel
+from registry.objective_value_capabilities import validate_objective_value_capabilities
 
 MODEL_KINDS = {"issue", "criteriaWeighting"}
 
@@ -38,10 +39,16 @@ class ModelDefinition:
     uses_criterion_types: bool = False
 
     supported_expression_domains: list[dict[str, Any]] = field(default_factory=list)
+    objective_value_capabilities: dict[str, Any] | None = None
     parameters: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         """Valida el contrato interno mínimo de metadata."""
+        validate_objective_value_capabilities(
+            self.objective_value_capabilities,
+            model_kind=self.model_kind,
+            structure_key=self.evaluation_structure_key,
+        )
 
         if self.implementation_status not in {"ready", "scaffold"}:
             raise ValueError(

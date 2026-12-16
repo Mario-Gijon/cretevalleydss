@@ -84,6 +84,7 @@ def _build_manifest_entry(model: ModelDefinition) -> dict[str, Any]:
         "usesFuzzyCriteriaWeights": model.uses_fuzzy_criteria_weights,
         "usesCriterionTypes": model.uses_criterion_types,
         "supportedExpressionDomains": _build_supported_expression_domains(model),
+        "objectiveValueCapabilities": model.objective_value_capabilities,
         "parameters": _build_parameters(model),
         "request": {
             "contentType": "application/json",

@@ -7,6 +7,7 @@ import { saveAlternativeCriteriaMatrixPayload } from "./alternativeCriteriaMatri
 export const alternativeCriteriaMatrixStructure = Object.freeze({
   key: "alternativeCriteriaMatrix",
   stage: EVALUATION_STAGES.ALTERNATIVE_EVALUATION,
+  objectiveConfigurationContractVersions: Object.freeze([2]),
   get: getAlternativeCriteriaMatrixPayload,
   save: saveAlternativeCriteriaMatrixPayload,
 });

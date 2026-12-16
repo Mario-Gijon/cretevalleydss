@@ -6,6 +6,11 @@ import { activeDraft, changeDraft, getDraft, publicDraft, startDraft } from "../
 import { isConfirmedGisUser } from "../modules/gisIntegration/sessionAccess.js";
 import { reviewIssueDraftPreparation } from "../modules/issueDrafts/reviewPreparation.js";
 import { resolveGisIssueSourcesOrThrow } from "../modules/gisIntegration/resolveGisIssueSources.js";
+import { buildObjectiveCompatibilityPreview, summarizeObjectiveMatrix } from "../modules/gisIntegration/resolveObjectiveCriterionContract.js";
+import { IssueModel } from "../models/IssueModels.js";
+import { EVALUATION_STRUCTURE_REGISTRY } from "../modules/decisionPlugins/evaluations/evaluationStructureRegistry.js";
+import { isValidObjectIdLike } from "../utils/common/mongoose.js";
+import { createBadRequestError } from "../utils/common/errors.js";
 
 export const ensureDraftAccount = async (req, _res, next) => {
   if (!await isConfirmedGisUser(req.uid)) {
@@ -37,6 +42,9 @@ export const getIssueDraft = async (req, res) =>
 
 export const getIssueDraftObjectiveValues = async (req, res) => {
   if (req.gisDraftSession) throw createForbiddenError("Published objective values are available in DSS.");
+  if (req.query?.contractVersion !== undefined && req.query.contractVersion !== "2") {
+    throw createBadRequestError("Unsupported objective compatibility version.", { field: "contractVersion" });
+  }
   const draft = await getDraft(req.params.id, req.uid);
   const wizard = draft.wizard ?? {};
   const normalizeCriteriaTree = (nodes) => (nodes ?? []).map((item) => ({
@@ -54,6 +62,17 @@ export const getIssueDraftObjectiveValues = async (req, res) => {
     criteria: normalizeCriteriaTree(wizard.criteria),
   };
   const resolved = await resolveGisIssueSourcesOrThrow({ input, ownerUserId: req.uid });
+  if (req.query?.contractVersion === "2") {
+    const modelId = wizard.selectedModel?._id ?? wizard.selectedModel?.id;
+    const model = isValidObjectIdLike(modelId) ? await IssueModel.findById(modelId).lean() : null;
+    const structure = model && EVALUATION_STRUCTURE_REGISTRY[model.evaluationStructureKey];
+    const criteria = buildObjectiveCompatibilityPreview({
+      criteria: wizard.criteria, alternatives: input.normalizedAlternatives, resolved, model, structure,
+    });
+    return sendSuccess(res, "Verified objective compatibility.", {
+      contractVersion: 2, draftVersion: draft.version, criteria, warnings: summarizeObjectiveMatrix(criteria),
+    });
+  }
   const criteria = (resolved?.criteria ?? []).map((criterion) => ({
     criterionId: criterion.draftId,
     name: criterion.sourceName,

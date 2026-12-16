@@ -8,7 +8,9 @@ export const assignIssueExpressionDomainSnapshotsOrThrow = async ({
   leafCriteria,
   domainIdByCriterionName,
   session,
+  allowEmpty = false,
 }) => {
+  if (allowEmpty && leafCriteria.length === 0 && domainDocs.length === 0) return;
   const snapshotIdBySourceDomainId = await createIssueDomainSnapshots({
     issueId,
     domainDocs,

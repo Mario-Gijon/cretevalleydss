@@ -11,6 +11,9 @@ import {
 } from "../shared/entityLimits.js";
 import { GIS_PUBLICATION_UUID_RE } from "../../gisIntegration/gisPublicationClient.js";
 import { SOLAR_CRITERIA } from "../../gisIntegration/solarPublicationContract.js";
+import {
+  collectDecisionInputLeaves, resolveDecisionInputVersionOrThrow, validateCriterionModeOrThrow,
+} from "./decisionInputContract.js";
 const GIS_CRITERION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 const normalizeWhitespace = (value) => value.trim().replace(/\s+/g, " ");
@@ -199,7 +202,7 @@ const normalizeExpertSelectionsOrThrow = (values) => {
   };
 };
 
-const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria") => {
+const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria", inputContractVersion = null) => {
   return criteriaNodes.map((node, index) => {
     const nodeField = `${field}[${index}]`;
     if (!isPlainObject(node)) {
@@ -234,7 +237,7 @@ const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria") => {
 
     const children = normalizeCriteriaNodesOrThrow(
       rawChildren === undefined ? [] : rawChildren,
-      `${nodeField}.children`
+      `${nodeField}.children`, inputContractVersion
     );
     const gisSource = normalizeGisSourceOrThrow({
       value: node.gisSource,
@@ -252,6 +255,9 @@ const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria") => {
         field: `${nodeField}.gisEvaluationMode`,
       });
     }
+    const evaluationMode = inputContractVersion === 2
+      ? validateCriterionModeOrThrow({ node, children, gisSource, field: nodeField })
+      : undefined;
 
     return {
       id: normalizeOptionalCriterionIdOrThrow({
@@ -266,7 +272,9 @@ const normalizeCriteriaNodesOrThrow = (criteriaNodes, field = "criteria") => {
       }),
       type,
       gisSource,
-      ...(gisSource ? { gisEvaluationMode: node.gisEvaluationMode ?? "objective" } : {}),
+      ...(evaluationMode ? { evaluationMode } : {}),
+      ...(gisSource ? { gisEvaluationMode: inputContractVersion === 2
+        ? evaluationMode ?? "expert" : node.gisEvaluationMode ?? "objective" } : {}),
       children,
     };
   });
@@ -286,6 +294,7 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
   }
 
   const issueInfo = rawIssueInfo;
+  const inputContractVersion = resolveDecisionInputVersionOrThrow(issueInfo.inputContractVersion);
 
   const issueName = requireNonEmptyStringOrThrow({
     value: issueInfo.issueName,
@@ -384,7 +393,10 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
         { field: `${field}.name` }
       );
     }
-    if (alternativeNames.has(name)) return;
+    if (alternativeNames.has(name)) {
+      if (inputContractVersion === 2) throw createBadRequestError("Alternative names must be unique.", { field });
+      return;
+    }
     alternativeNames.add(name);
     const gisSource = normalizeGisSourceOrThrow({
       value: alternative.gisSource,
@@ -392,7 +404,7 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
       kind: "alternative",
     });
     const rawDraftId = typeof alternative.id === "string" ? alternative.id.trim() : "";
-    if (gisSource && (!rawDraftId || rawDraftId.length > 128)) {
+    if ((gisSource || inputContractVersion === 2) && (!rawDraftId || rawDraftId.length > 128)) {
       throw createBadRequestError("GIS alternatives require a valid draft id", {
         field: `${field}.id`,
       });
@@ -405,6 +417,7 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
         maxLength: ALTERNATIVE_DESCRIPTION_MAX_LENGTH,
       }),
       ...(gisSource && { gisSource, draftId: rawDraftId }),
+      ...(inputContractVersion === 2 && { draftId: rawDraftId }),
     });
   });
   if (normalizedAlternatives.length <= 1) {
@@ -428,7 +441,22 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
     });
   }
 
-  const normalizedCriteria = normalizeCriteriaNodesOrThrow(criteria);
+  const normalizedCriteria = normalizeCriteriaNodesOrThrow(criteria, "criteria", inputContractVersion);
+  if (inputContractVersion === 2) {
+    const ids = [];
+    const collectIds = (nodes) => nodes.forEach((node) => {
+      ids.push(node.id);
+      collectIds(node.children);
+    });
+    collectIds(normalizedCriteria);
+    const alternativeIds = normalizedAlternatives.map((item) => item.draftId);
+    if (ids.some((id) => !id || id.length > 128) || new Set(ids).size !== ids.length
+      || new Set(alternativeIds).size !== alternativeIds.length) {
+      throw createBadRequestError("Decision input requires unique criterion and alternative identifiers.", {
+        code: "DECISION_INPUT_IDENTITIES_INVALID", field: "criteria",
+      });
+    }
+  }
   const gisAlternativeDraftIds = normalizedAlternatives.filter((item) => item.gisSource).map((item) => item.draftId);
   const collectGisCriterionDraftIds = (nodes) => nodes.flatMap((node) => [
     ...(node.gisSource ? [node.id] : []),
@@ -440,7 +468,9 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
     throw createBadRequestError("GIS source draft identifiers must be unique", { field: "gisSource" });
   }
 
-  if (!isPlainObject(expressionDomainConfig)) {
+  const needsDomains = inputContractVersion !== 2
+    || collectDecisionInputLeaves(normalizedCriteria).some((item) => item.evaluationMode === "expert");
+  if (needsDomains && !isPlainObject(expressionDomainConfig)) {
     throw createBadRequestError("expressionDomainConfig is required", {
       field: "expressionDomainConfig",
     });
@@ -461,19 +491,24 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
     });
   }
 
-  const mode = requireNonEmptyStringOrThrow({
+  if (!needsDomains && expressionDomainConfig != null) {
+    throw createBadRequestError("Objective-only issues must not assign preference domains.", {
+      field: "expressionDomainConfig",
+    });
+  }
+  const mode = needsDomains ? requireNonEmptyStringOrThrow({
     value: expressionDomainConfig.mode,
     field: "expressionDomainConfig.mode",
     message: "expressionDomainConfig.mode must be 'global' or 'byCriterion'",
-  });
-  if (mode !== "global" && mode !== "byCriterion") {
+  }) : null;
+  if (needsDomains && mode !== "global" && mode !== "byCriterion") {
     throw createBadRequestError("expressionDomainConfig.mode must be 'global' or 'byCriterion'", {
       field: "expressionDomainConfig",
     });
   }
 
   const normalizedExpressionDomainConfig =
-    mode === "global"
+    !needsDomains ? null : mode === "global"
       ? {
         mode,
         globalDomainId: requireNonEmptyStringOrThrow({
@@ -513,6 +548,7 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
   }
 
   return {
+    ...(inputContractVersion === 2 ? { inputContractVersion } : {}),
     issueName,
     issueDescription,
     selectedModelId,

@@ -35,6 +35,7 @@ export const createCriteriaRecursively = async ({
       name: node.name,
       description: node.description,
       type: node.type,
+      ...(isLeaf && node.evaluationMode ? { evaluationMode: node.evaluationMode } : {}),
       isLeaf,
       position: index,
     });

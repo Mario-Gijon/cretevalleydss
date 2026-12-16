@@ -101,6 +101,9 @@ def _build_placeholder_values(request: ModelScaffoldPreviewRequest) -> dict[str,
         "supported_expression_domains": _format_python_value(
             request.supportedExpressionDomains
         ),
+        "objective_value_capabilities": _format_python_value(
+            request.objectiveValueCapabilities.model_dump() if request.objectiveValueCapabilities else None
+        ),
         "parameters": _format_python_value(request.parameters),
         "examples_import_block": _build_examples_import_block(
             include_examples,
