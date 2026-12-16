@@ -19,6 +19,9 @@ const issueDataSnapshot = (wizard) => JSON.stringify(
   Object.fromEntries(
     Object.entries(wizard || {}).filter(([key]) => !LOCAL_ONLY_FIELDS.has(key)),
   ),
+  (_key, value) => value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]))
+    : value,
 );
 
 const errorStatus = (error) => ({
@@ -113,9 +116,22 @@ export function useIssueDraftAutosave(draft, wizard) {
             { keepalive: JSON.stringify(operation).length < 15_000 },
           );
           current.current = saved;
-          lastSaved.current = issueDataSnapshot(saved.wizard ?? operation.wizard);
+          // The server merges partial wizard updates and may retain older fields.
+          // Compare only the fields submitted by this operation.
+          const savedWizard = saved.wizard ?? operation.wizard;
+          const acknowledged = Object.fromEntries(
+            Object.keys(operation.wizard)
+              .filter((key) => Object.hasOwn(savedWizard, key))
+              .map((key) => [key, savedWizard[key]]),
+          );
+          lastSaved.current = issueDataSnapshot(acknowledged);
           lastSubmission.current = operation.submission ? JSON.stringify(operation.submission) : null;
           pending.current = null;
+          if (lastSaved.current !== issueDataSnapshot(operation.wizard)) {
+            const error = new Error("The saved draft differs from the submitted changes. Reload the draft before continuing.");
+            error.code = "DRAFT_CONFLICT";
+            throw error;
+          }
         }
         return current.current;
       } catch (error) {

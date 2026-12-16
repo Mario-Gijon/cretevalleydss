@@ -28,6 +28,36 @@ const deferred = () => {
 describe("shared draft autosave", () => {
   afterEach(() => vi.useRealTimers());
 
+  it("accepts merged drafts without repeatedly saving retained fields or reordered keys", async () => {
+    updateIssueDraft.mockReset();
+    updateIssueDraft.mockResolvedValueOnce({ ...draft, version: 4, wizard: {
+      expertWeights: { previous: 1 },
+      criteriaWeightingConfig: { payload: { weightsByCriterion: { a: 1 } }, mode: "creatorManual" },
+      issueName: "Updated",
+    } }).mockRejectedValue(new Error("Unexpected repeated save"));
+    const { result } = renderHook(() => useIssueDraftAutosave(draft, { issueName: "Initial" }));
+    const next = { issueName: "Updated", criteriaWeightingConfig: {
+      mode: "creatorManual", payload: { weightsByCriterion: { a: 1 } },
+    } };
+
+    await act(async () => { await result.current.flush(next); });
+    expect(updateIssueDraft).toHaveBeenCalledTimes(1);
+    expect(result.current.status.kind).toBe("saved");
+  });
+
+  it("stops saving when the server changes submitted values", async () => {
+    updateIssueDraft.mockReset();
+    updateIssueDraft.mockResolvedValueOnce({ ...draft, version: 4, wizard: { issueName: "Server value" } })
+      .mockRejectedValue(new Error("Unexpected repeated save"));
+    const { result } = renderHook(() => useIssueDraftAutosave(draft, { issueName: "Initial" }));
+
+    await act(async () => {
+      await expect(result.current.flush({ issueName: "Updated" })).rejects.toMatchObject({ code: "DRAFT_CONFLICT" });
+    });
+    expect(updateIssueDraft).toHaveBeenCalledTimes(1);
+    expect(result.current.status.kind).toBe("conflict");
+  });
+
   it("retries an uncertain update with the same operation before navigation", async () => {
     updateIssueDraft.mockReset();
     updateIssueDraft.mockRejectedValueOnce(new Error("Connection interrupted"));
