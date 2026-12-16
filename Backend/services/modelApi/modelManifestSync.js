@@ -230,27 +230,33 @@ const reconcileMissingManagedModels = async ({
       continue;
     }
 
-    const previousManifestSync =
-      entry.model.manifestSync?.toObject?.() || entry.model.manifestSync || {};
+    const alreadyProtected = entry.model.manifestSync?.isStale === true
+      && entry.model.visibleInIssueCreation === false
+      && entry.model.visibleInCriteriaWeighting === false;
 
-    const nextManifestSync = {
-      ...previousManifestSync,
-      source: MANIFEST_SYNC_SOURCE,
-      isStale: true,
-      lastSyncedAt: now,
-    };
+    if (!alreadyProtected) {
+      const previousManifestSync =
+        entry.model.manifestSync?.toObject?.() || entry.model.manifestSync || {};
 
-    await IssueModel.updateOne(
-      { _id: entry.model._id },
-      {
-        $set: {
-          visibleInIssueCreation: false,
-          visibleInCriteriaWeighting: false,
-          manifestSync: nextManifestSync,
+      const nextManifestSync = {
+        ...previousManifestSync,
+        source: MANIFEST_SYNC_SOURCE,
+        isStale: true,
+        lastSyncedAt: now,
+      };
+
+      await IssueModel.updateOne(
+        { _id: entry.model._id },
+        {
+          $set: {
+            visibleInIssueCreation: false,
+            visibleInCriteriaWeighting: false,
+            manifestSync: nextManifestSync,
+          },
         },
-      },
-      { runValidators: false }
-    );
+        { runValidators: false }
+      );
+    }
 
     blockedDeletions.push(
       buildBlockedDeletionItem({

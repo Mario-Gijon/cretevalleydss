@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { IssueModel } from "../../models/IssueModels.js";
+import { Issue } from "../../models/Issues.js";
 import { fetchModelManifest } from "../../services/modelApi/modelManifestClient.js";
+import { MANIFEST_SYNC_SOURCE } from "../../services/modelApi/modelManifest.mapper.js";
 import { syncModelManifestToIssueModels } from "../../services/modelApi/modelManifestSync.js";
 import { setupMongoDbTestHooks } from "../setup/database.js";
 
@@ -49,5 +51,37 @@ describe("objective capabilities in isolated catalog synchronization", () => {
     expect(repeated.updated).toHaveLength(0);
     expect(repeated.deleted).toHaveLength(0);
     expect(await IssueModel.find().sort({ apiModelKey: 1 }).lean()).toEqual(snapshot);
+  });
+
+  it("persists empty manifest objects and leaves protected models unchanged on repeat", async () => {
+    const historical = await IssueModel.create({
+      name: "Historical", apiModelKey: "historical", modelKind: "issue",
+      apiEndpoint: { method: "POST", path: "/historical" },
+      evaluationStructureKey: "alternativeCriteriaMatrix", isMultiCriteria: true,
+      manifestSync: { source: MANIFEST_SYNC_SOURCE, isStale: false },
+    });
+    await Issue.collection.insertOne({ model: historical._id });
+    const candidate = {
+      ...manifestModel("candidate"),
+      request: { example: { modelParameters: {} } },
+      response: { example: { data: { rawOutput: { diagnostics: { changes: {} } } } } },
+      parameters: [{
+        key: "aggregation", label: "Aggregation", required: false,
+        parameterStructureKey: "twoTupleAggregation",
+        default: { method: "weighted_average", options: {} },
+      }],
+    };
+    fetchModelManifest.mockResolvedValue({ models: [candidate] });
+    await syncModelManifestToIssueModels();
+    const snapshot = await IssueModel.collection.find().sort({ apiModelKey: 1 }).toArray();
+    const stored = snapshot.find((model) => model.apiModelKey === "candidate");
+    expect(stored.request).toEqual(candidate.request);
+    expect(stored.response).toEqual(candidate.response);
+    expect(stored.parameters[0].default).toEqual(candidate.parameters[0].default);
+
+    const repeated = await syncModelManifestToIssueModels();
+    expect(repeated.updated).toHaveLength(0);
+    expect(repeated.blockedDeletions).toHaveLength(1);
+    expect(await IssueModel.collection.find().sort({ apiModelKey: 1 }).toArray()).toEqual(snapshot);
   });
 });

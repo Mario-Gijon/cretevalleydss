@@ -65,6 +65,7 @@ const parameterSchema = new Schema(
   },
   {
     _id: false,
+    minimize: false,
   }
 );
 
@@ -245,6 +246,6 @@ const issueModelSchema = new Schema({
     type: Schema.Types.Mixed,
     default: null,
   },
-});
+}, { minimize: false });
 
 export const IssueModel = model("IssueModel", issueModelSchema);
