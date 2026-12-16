@@ -20,6 +20,7 @@ export const buildIssueModelRequestPayload = async ({
       issue: {
         id: toIdString(issue._id),
         name: issue.name,
+        ...(issue.inputContractVersion === 2 ? { inputContractVersion: 2 } : {}),
         consensusThreshold:
           typeof issue.consensusThreshold === "number" &&
           Number.isFinite(issue.consensusThreshold)
@@ -41,6 +42,10 @@ export const buildIssueModelRequestPayload = async ({
         description: criterion.description || null,
         type: criterion.type,
         expressionDomain: criterion.expressionDomain,
+        ...(issue.inputContractVersion === 2 ? {
+          evaluationMode: criterion.evaluationMode,
+          ...(criterion.objective ? { objectiveValues: criterion.objective.values, unit: criterion.objective.unit } : {}),
+        } : {}),
       })),
       consensusPhase: phase,
       previousStageResult: null,

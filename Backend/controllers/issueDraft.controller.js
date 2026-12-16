@@ -6,10 +6,7 @@ import { activeDraft, changeDraft, getDraft, publicDraft, startDraft } from "../
 import { isConfirmedGisUser } from "../modules/gisIntegration/sessionAccess.js";
 import { reviewIssueDraftPreparation } from "../modules/issueDrafts/reviewPreparation.js";
 import { resolveGisIssueSourcesOrThrow } from "../modules/gisIntegration/resolveGisIssueSources.js";
-import { buildObjectiveCompatibilityPreview, summarizeObjectiveMatrix } from "../modules/gisIntegration/resolveObjectiveCriterionContract.js";
-import { IssueModel } from "../models/IssueModels.js";
-import { EVALUATION_STRUCTURE_REGISTRY } from "../modules/decisionPlugins/evaluations/evaluationStructureRegistry.js";
-import { isValidObjectIdLike } from "../utils/common/mongoose.js";
+import { resolveDraftObjectiveCompatibility } from "../modules/issueDrafts/resolveObjectiveCompatibility.js";
 import { createBadRequestError } from "../utils/common/errors.js";
 
 export const ensureDraftAccount = async (req, _res, next) => {
@@ -63,16 +60,10 @@ export const getIssueDraftObjectiveValues = async (req, res) => {
   };
   const resolved = await resolveGisIssueSourcesOrThrow({ input, ownerUserId: req.uid });
   if (req.query?.contractVersion === "2") {
-    const modelId = wizard.selectedModel?._id ?? wizard.selectedModel?.id;
-    const model = isValidObjectIdLike(modelId) ? await IssueModel.findById(modelId).lean() : null;
-    const structure = model && EVALUATION_STRUCTURE_REGISTRY[model.evaluationStructureKey];
-    const criteria = buildObjectiveCompatibilityPreview({
-      criteria: wizard.criteria, alternatives: input.normalizedAlternatives, resolved, model, structure,
+    const compatibility = await resolveDraftObjectiveCompatibility({
+      wizard, alternatives: input.normalizedAlternatives, resolved,
     });
-    return sendSuccess(res, "Verified objective compatibility.", {
-      contractVersion: 2, draftVersion: draft.version, modelId: modelId ? String(modelId) : null,
-      criteria, warnings: summarizeObjectiveMatrix(criteria),
-    });
+    return sendSuccess(res, "Verified objective compatibility.", { ...compatibility, draftVersion: draft.version });
   }
   const criteria = (resolved?.criteria ?? []).map((criterion) => ({
     criterionId: criterion.draftId,

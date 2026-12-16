@@ -579,7 +579,7 @@ export const CriteriaStep = () => {
             disabled={decisionInput && !canRestoreLegacyObjectiveReview}>
             {decisionInput ? "Restore legacy configuration" : "Review objective configuration"}
           </Button>
-          {decisionInput && <CreateIssueInfoNote>Local review of decision input version 2. Issue creation is disabled.</CreateIssueInfoNote>}
+          {decisionInput && <CreateIssueInfoNote>Decision modes are verified before the issue is created.</CreateIssueInfoNote>}
         </Stack>
       )}
       <Dialog open={Boolean(reviewAction)} onClose={() => setReviewAction(null)} maxWidth="xs" fullWidth>
@@ -588,7 +588,7 @@ export const CriteriaStep = () => {
           <Typography variant="body2">
             {reviewAction === "restore"
               ? "This restores the original criteria and domain assignments. Changes to criteria and domains made during review will be replaced."
-              : "The current criteria and domains will be saved for restoration. The draft will use version 2 during local review. Final issue creation remains disabled."}
+              : "The current criteria and domains will be saved for restoration. The draft will use decision input version 2."}
           </Typography>
         </DialogContent>
         <DialogActions>

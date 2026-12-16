@@ -18,6 +18,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const executableCapability = {
+  version: 1, inputContractVersions: [2], representations: ["physicalNumeric"],
+  evaluationStructureKeys: ["alternativeCriteriaMatrix"], supportsMixed: true,
+  numericConstraints: { finite: true, sign: "modelValidation" }, missingDataPolicy: "reject",
+  constantPolicy: "modelValidation", tiePolicy: "modelValidation", executionEnabled: true,
+};
+
 function syntheticPublication(owner) {
   const publicationId = "c7a39d4d-0f09-4e87-aac2-a67a1fd84625";
   const geometryIds = ["a27e810d-4fe5-4ad9-9348-9067f680f4f3", "f78e099f-8bef-45e6-a48c-0b6a171ea048"];
@@ -46,7 +53,7 @@ describe("versioned issue persistence", () => {
   it("persists expert leaves and their real domain snapshots", async () => {
     const owner = await createConfirmedUser();
     const expert = await createConfirmedUser();
-    const model = await createIssueModel();
+    const model = await createIssueModel({ objectiveValueCapabilities: executableCapability });
     const domain = await createExpressionDomainFixture({ userId: owner._id });
     const issueInfo = buildCreateIssueInfo({
       inputContractVersion: 2, selectedModelId: model._id, globalDomainId: domain._id,
@@ -72,13 +79,13 @@ describe("versioned issue persistence", () => {
     const state = (await IssueStateSnapshot.findOne({ issue: issue._id, snapshotType: "creation" }).lean()).state;
     expect(state.issue.inputContractVersion).toBe(2);
     expect(state.criteria.find((c) => c.isLeaf).evaluationMode).toBe("expert");
-    expect(state.model.objectiveValueCapabilities).toBeNull();
+    expect(state.model.objectiveValueCapabilities).toMatchObject(executableCapability);
   });
 
   it("persists version 2 GIS expert references without automatic evaluations", async () => {
     const owner = await createConfirmedUser();
     const expert = await createConfirmedUser();
-    const model = await createIssueModel({ apiModelKey: "topsis" });
+    const model = await createIssueModel({ apiModelKey: "topsis", objectiveValueCapabilities: executableCapability });
     const domain = await createExpressionDomainFixture({ userId: owner._id });
     const { publicationId, geometryIds, publication } = syntheticPublication(owner);
     vi.stubEnv("NODE_ENV", "development");

@@ -84,6 +84,7 @@ const CreateIssueViewContent = () => {
     goNextStep,
     goPrevStep,
     inputContractVersion,
+    canCreateDecisionInput,
   } = useCreateIssueContext();
 
   const draftStatusTitle = {
@@ -319,7 +320,7 @@ const CreateIssueViewContent = () => {
                     Next
                   </Button>
                 ) : (
-                  <Button color="success" variant="outlined" onClick={handleComplete} disabled={inputContractVersion === 2} endIcon={<DoneIcon />}>
+                  <Button color="success" variant="outlined" onClick={handleComplete} disabled={inputContractVersion === 2 && !canCreateDecisionInput} endIcon={<DoneIcon />}>
                     Create
                   </Button>
                 )
@@ -365,7 +366,7 @@ const CreateIssueViewContent = () => {
                 color="success"
                 variant="outlined"
                 onClick={handleComplete}
-                disabled={inputContractVersion === 2}
+                disabled={inputContractVersion === 2 && !canCreateDecisionInput}
                 endIcon={<DoneIcon />}
               >
                 Create

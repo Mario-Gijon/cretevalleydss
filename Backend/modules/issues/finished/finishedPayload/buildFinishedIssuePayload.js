@@ -45,6 +45,7 @@ export const buildFinishedIssuePayload = async ({ issue }) => {
   const criteria = serializeCriteria({
     criteria: loaded.criteria,
     expressionDomains: loaded.expressionDomains,
+    issue,
   });
   const finalWeights = serializeFinalWeights({
     issue,

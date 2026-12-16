@@ -428,7 +428,7 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
   const { uniqueExpertEmails, expertWeightsByEmail } =
     normalizeExpertSelectionsOrThrow(addedExperts);
 
-  if (uniqueExpertEmails.length === 0) {
+  if (uniqueExpertEmails.length === 0 && inputContractVersion !== 2) {
     throw createBadRequestError("Must be at least one expert", {
       field: "addedExperts",
     });
@@ -442,6 +442,10 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
 
   const normalizedCriteria = normalizeCriteriaNodesOrThrow(criteria, "criteria", inputContractVersion);
   if (inputContractVersion === 2) {
+    if (!uniqueExpertEmails.length && collectDecisionInputLeaves(normalizedCriteria)
+      .some((criterion) => criterion.evaluationMode === "expert")) {
+      throw createBadRequestError("Expert evaluations require at least one expert.", { field: "addedExperts" });
+    }
     const ids = [];
     const collectIds = (nodes) => nodes.forEach((node) => {
       ids.push(node.id);

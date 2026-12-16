@@ -55,6 +55,28 @@ const renderSummaryStep = (overrides = {}) =>
   );
 
 describe("SummaryStep expected finalization date", () => {
+  it("shows the summary without experts for an objective-only decision", () => {
+    renderSummaryStep({ inputContractVersion: 2, allData: {
+      addedExperts: [], criteria: [{ id: "physical", name: "Area", evaluationMode: "objective", children: [] }],
+      criteriaWeightingConfig: { mode: "creatorManual" },
+    } });
+    expect(screen.getByText("Basic info")).toBeInTheDocument();
+    expect(screen.queryByText("You must finish previous steps")).not.toBeInTheDocument();
+  });
+
+  it("still requires experts for expert criteria or expert weighting", () => {
+    const objective = { id: "physical", name: "Area", evaluationMode: "objective", children: [] };
+    const { unmount } = renderSummaryStep({ inputContractVersion: 2, allData: {
+      addedExperts: [], criteria: [objective], criteriaWeightingConfig: { mode: "expertManual" },
+    } });
+    expect(screen.getByText("You must finish previous steps")).toBeInTheDocument();
+    unmount();
+    renderSummaryStep({ inputContractVersion: 2, allData: {
+      addedExperts: [], criteria: [{ ...objective, evaluationMode: "expert" }],
+    } });
+    expect(screen.getByText("You must finish previous steps")).toBeInTheDocument();
+  });
+
   it("labels the optional estimate and explains that it does not finalize the issue automatically", async () => {
     const user = userEvent.setup();
     renderSummaryStep();

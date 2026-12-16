@@ -20,7 +20,7 @@ const sortNodes = (nodes) =>
     comparePositionId(left.position, left.id, right.position, right.id)
   );
 
-export const serializeCriteria = ({ criteria, expressionDomains }) => {
+export const serializeCriteria = ({ criteria, expressionDomains, issue }) => {
   const domainIds = new Set(expressionDomains.map((domain) => String(domain._id)));
   const normalizedNodes = criteria.map((criterion) => ({
     id: toRequiredId(criterion, "criterion"),
@@ -32,6 +32,13 @@ export const serializeCriteria = ({ criteria, expressionDomains }) => {
     position: criterion.position,
     childIds: [],
     expressionDomainId: toNullableId(criterion.expressionDomain),
+    ...(issue?.inputContractVersion === 2 && criterion.isLeaf ? {
+      evaluationMode: criterion.evaluationMode,
+      ...(criterion.evaluationMode === "objective" ? {
+        objective: JSON.parse(JSON.stringify((issue.gisIntegration?.criteria || [])
+          .find((source) => toNullableId(source.criterion) === toRequiredId(criterion, "criterion")) || null)),
+      } : {}),
+    } : {}),
   }));
   const nodeById = new Map(normalizedNodes.map((node) => [node.id, node]));
 
@@ -57,7 +64,7 @@ export const serializeCriteria = ({ criteria, expressionDomains }) => {
       });
     }
 
-    if (node.isLeaf && !node.expressionDomainId) {
+    if (node.isLeaf && !node.expressionDomainId && node.evaluationMode !== "objective") {
       throw createInternalError("Leaf criterion expression domain is missing", {
         field: "criteria.expressionDomain",
         details: { criterionId: node.id },
@@ -177,6 +184,7 @@ export const serializeCriterionTreeForContext = ({ criteria }) => {
       name: node.name,
       type: node.type,
       expressionDomainId: node.expressionDomainId,
+      ...(node.evaluationMode ? { evaluationMode: node.evaluationMode, objective: node.objective ?? null } : {}),
       children: node.childIds.map(mapNode),
     };
   };

@@ -107,6 +107,8 @@ export const buildActiveIssueView = ({
     completedAlternativeEvaluations:
       participationSummary.completedAlternativeEvaluations,
     acceptedUserParticipation: participationSummary.acceptedUserParticipation,
+    requiresAlternativeEvaluations: issue.inputContractVersion !== 2
+      || issue.requiresAlternativeEvaluations !== false,
   });
 
   const taskItems = permissions.actions.map((action) => ({

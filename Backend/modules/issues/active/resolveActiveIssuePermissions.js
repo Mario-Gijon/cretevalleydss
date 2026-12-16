@@ -10,6 +10,7 @@ export const resolveActiveIssuePermissions = ({
   completedWeightEvaluations,
   completedAlternativeEvaluations,
   acceptedUserParticipation,
+  requiresAlternativeEvaluations = true,
 }) => {
   const allWeightsDone =
     totalAccepted > 0 && completedWeightEvaluations === totalAccepted;
@@ -32,9 +33,7 @@ export const resolveActiveIssuePermissions = ({
   const canResolveIssue =
     stage === ISSUE_STAGES.ALTERNATIVE_EVALUATION &&
     isIssueOwner &&
-    !hasPending &&
-    totalAccepted > 0 &&
-    allEvalsDone;
+    (!requiresAlternativeEvaluations || (!hasPending && totalAccepted > 0 && allEvalsDone));
 
   const canEvaluateWeights =
     stage === ISSUE_STAGES.CRITERIA_WEIGHTING &&
@@ -43,6 +42,7 @@ export const resolveActiveIssuePermissions = ({
 
   const canEvaluateAlternatives =
     stage === ISSUE_STAGES.ALTERNATIVE_EVALUATION &&
+    requiresAlternativeEvaluations &&
     acceptedUserParticipation !== undefined &&
     !acceptedUserParticipation.evaluationCompleted;
 

@@ -69,6 +69,8 @@ const gisIntegrationSchema = new Schema({
       status: { type: String, required: true },
       unit: { type: String, default: "" },
       geometryId: { type: String, default: null },
+      geometryRevision: { type: Number, default: undefined },
+      geometryFingerprint: { type: String, default: undefined },
       publicationId: { type: String, default: undefined },
       publicationSchemaVersion: { type: String, default: undefined },
       preparationFingerprint: { type: String, default: undefined },
@@ -86,6 +88,7 @@ const issueSchema = new Schema(
       enum: [2],
       default: undefined,
     },
+    requiresAlternativeEvaluations: { type: Boolean, default: undefined },
     ownerId: {
       type: Schema.Types.ObjectId,
       ref: "User",

@@ -11,6 +11,7 @@ const Cell = ({
   alternativeName,
   criterionName,
   expressionDomain,
+  objective = false,
   value,
   collectiveValue,
   permitEdit,
@@ -18,6 +19,18 @@ const Cell = ({
   error,
   onChange,
 }) => {
+  if (objective) {
+    return (
+      <Stack direction="row" alignItems="center" spacing={0.75} role="group"
+        aria-label={`${alternativeName} — ${criterionName}, verified measurement, read only`}
+        sx={cellSx.container}>
+        <Box>{typeof value === "number" && Number.isFinite(value) ? String(value) : "—"}</Box>
+        <Chip label={`GIS${gisObjective?.unit ? ` · ${gisObjective.unit}` : ""}`}
+          title={`${gisObjective?.sourceName || criterionName} · verified measurement · read only`}
+          variant="outlined" size="small" sx={cellSx.chip} color="info" />
+      </Stack>
+    );
+  }
   const gisReferenceValue = gisObjective && typeof gisObjective.value === "number" && Number.isFinite(gisObjective.value)
     ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(gisObjective.value)
     : null;

@@ -2,13 +2,25 @@ import { getLeafCriteria } from "../../../utils/criteria.utils";
 
 export const DECISION_INPUT_VERSION = 2;
 
+export const isObjectiveExecutionEnabled = () =>
+  import.meta.env.VITE_OBJECTIVE_DECISION_V2_ENABLED === "true";
+
 export function isObjectiveReviewEnabled() {
+  if (isObjectiveExecutionEnabled()) return true;
   if (!import.meta.env.DEV || typeof window === "undefined") return false;
   return ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
     && new URLSearchParams(window.location.search).get("objectiveReview") === "1";
 }
 
 export const requiresPreferenceDomain = (criterion) => criterion?.evaluationMode !== "objective";
+
+export function requiresIssueExperts({ inputContractVersion, criteria, usesExpertWeights, criteriaWeightingConfig }) {
+  return inputContractVersion !== DECISION_INPUT_VERSION
+    || getLeafCriteria(criteria).some(requiresPreferenceDomain)
+    || usesExpertWeights
+    || criteriaWeightingConfig?.source === "experts"
+    || /^expert/i.test(criteriaWeightingConfig?.mode || "");
+}
 
 // Keep identities and source references intact when a leaf becomes a parent.
 export function normalizeDecisionCriteria(nodes = []) {

@@ -71,6 +71,7 @@ export const normalizeModelExecutionResult = ({
   }
 
   let previousRank = 0;
+  let previousScore = null;
   const rankedAlternatives = result.rankedAlternatives.map((entry, index) => {
     if (!isPlainObject(entry)) {
       throwInvalid(
@@ -114,13 +115,16 @@ export const normalizeModelExecutionResult = ({
       );
     }
 
-    if (enforceRankOrdering && rank <= previousRank) {
+    const validTie = options.allowTies === true && rank === previousRank
+      && previousScore !== null && Math.abs(score - previousScore) <= 1e-12;
+    if (enforceRankOrdering && rank <= previousRank && !validTie) {
       throwInvalid(
         resolvedMessages.rankedAlternativesRankOrderInvalid,
         "result.rankedAlternatives"
       );
     }
     previousRank = rank;
+    previousScore = score;
 
     let classification;
     if (Object.hasOwn(entry, "classification")) {

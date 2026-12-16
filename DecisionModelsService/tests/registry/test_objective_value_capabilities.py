@@ -9,16 +9,16 @@ def capability():
     return {
         "version": 1, "inputContractVersions": [2], "representations": ["physicalNumeric"],
         "evaluationStructureKeys": ["alternativeCriteriaMatrix"], "supportsMixed": True,
-        "numericConstraints": {"finite": True, "sign": "modelValidation"},
+        "numericConstraints": {"finite": True, "sign": "any"},
         "missingDataPolicy": "reject", "constantPolicy": "modelValidation",
-        "tiePolicy": "modelValidation", "executionEnabled": False,
+        "tiePolicy": "modelValidation", "executionEnabled": True,
     }
 
 
-def test_topsis_candidate_is_not_enabled():
+def test_topsis_numeric_capability_is_enabled():
     assert TOPSIS.objective_value_capabilities == capability()
     assert _build_manifest_entry(TOPSIS)["objectiveValueCapabilities"] == capability()
-    assert TOPSIS.objective_value_capabilities["executionEnabled"] is False
+    assert TOPSIS.objective_value_capabilities["executionEnabled"] is True
 
 
 @pytest.mark.parametrize("changes", [

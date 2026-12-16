@@ -37,11 +37,11 @@ MODEL_DEFINITION = ModelDefinition(
         "representations": ["physicalNumeric"],
         "evaluationStructureKeys": ["alternativeCriteriaMatrix"],
         "supportsMixed": True,
-        "numericConstraints": {"finite": True, "sign": "modelValidation"},
+        "numericConstraints": {"finite": True, "sign": "any"},
         "missingDataPolicy": "reject",
         "constantPolicy": "modelValidation",
         "tiePolicy": "modelValidation",
-        "executionEnabled": False,
+        "executionEnabled": True,
     },
     supported_expression_domains=[
         {"typeKey": "numericContinuous"},

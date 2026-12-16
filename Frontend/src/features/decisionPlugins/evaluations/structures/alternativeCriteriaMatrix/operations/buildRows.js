@@ -10,7 +10,9 @@ export const buildRows = ({
     };
 
     criteria.forEach((criterion) => {
-      row[criterion.id] = evaluation[alternative.id][criterion.id];
+      row[criterion.id] = criterion.evaluationMode === "objective"
+        ? criterion.gisObjective?.values?.find((item) => item.alternativeId === alternative.id)?.evaluationValue
+        : evaluation[alternative.id]?.[criterion.id] ?? "";
     });
 
     return row;

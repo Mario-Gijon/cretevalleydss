@@ -6,7 +6,7 @@ const finite = (value) => typeof value === "number" && Number.isFinite(value);
 const nonempty = (value) => typeof value === "string" && value.trim().length > 0;
 const hash = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
-function modelCompatibility({ model, structure, mixed }) {
+export function modelCompatibility({ model, structure, mixed }) {
   let capability;
   try {
     capability = normalizeObjectiveValueCapabilities(model?.objectiveValueCapabilities, {

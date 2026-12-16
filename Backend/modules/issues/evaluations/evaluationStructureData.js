@@ -5,6 +5,7 @@ import {
 import { IssueExpressionDomain } from "../../../models/IssueExpressionDomains.js";
 import { createBadRequestError } from "../../../utils/common/errors.js";
 import { toIdString } from "../../../utils/common/ids.js";
+import { getObjectiveValuesOrThrow, isObjectiveCriterion } from "./objectiveDecisionContract.js";
 
 export const getOrderedAlternativeAndCriterionNames = async ({ issue }) => {
   const [alternatives, criteria] = await Promise.all([
@@ -17,7 +18,7 @@ export const getOrderedAlternativeAndCriterionNames = async ({ issue }) => {
     getOrderedLeafCriteriaDb({
       issueId: issue?._id,
       issueDoc: issue,
-      select: "_id name description type expressionDomain",
+      select: "_id name description type expressionDomain evaluationMode",
       lean: true,
     }),
   ]);
@@ -42,7 +43,7 @@ export const getOrderedAlternativeAndCriterionNames = async ({ issue }) => {
   }));
 
   const criteriaWithMissingSnapshot = criteria.filter(
-    (criterion) => !toIdString(criterion?.expressionDomain)
+    (criterion) => !isObjectiveCriterion(issue, criterion) && !toIdString(criterion?.expressionDomain)
   );
   if (criteriaWithMissingSnapshot.length > 0) {
     throw createBadRequestError("Each leaf criterion must have an expression domain snapshot", {
@@ -68,6 +69,18 @@ export const getOrderedAlternativeAndCriterionNames = async ({ issue }) => {
   );
 
   const criteriaWithExpressionDomain = criteria.map((criterion) => {
+    if (isObjectiveCriterion(issue, criterion)) {
+      return {
+        ...criterion,
+        id: toIdString(criterion._id),
+        expressionDomain: null,
+        objective: getObjectiveValuesOrThrow({
+          issue,
+          criterionId: toIdString(criterion._id),
+          alternativeIds: normalizedAlternatives.map((alternative) => alternative.id),
+        }),
+      };
+    }
     const snapshotId = toIdString(criterion?.expressionDomain);
     const snapshot = snapshotById.get(snapshotId);
     const serialized = serializeIssueExpressionDomainSnapshot(snapshot);

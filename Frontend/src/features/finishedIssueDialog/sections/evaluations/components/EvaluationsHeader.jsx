@@ -6,6 +6,7 @@ import {
   Select,
   Stack,
   ToggleButton,
+  Typography,
 } from "@mui/material";
 
 import {
@@ -21,7 +22,9 @@ const expertLabelId = "finished-issue-expert-label";
 const EvaluationsHeader = ({ data, state, actions }) => (
   <Box sx={evaluationsHeaderSx}>
     <Stack sx={evaluationsSelectorGroupSx} data-testid="evaluations-selector-group">
-      <FormControl size="small" sx={evaluationsExpertControlSx}>
+      {data.alternativeEvaluation.objectiveOnly && !data.expertOptions.length ? (
+        <Typography variant="body2" color="text.secondary">Verified objective measurements</Typography>
+      ) : <FormControl size="small" sx={evaluationsExpertControlSx}>
         <InputLabel id={expertLabelId}>Expert</InputLabel>
         <Select
           id="finished-issue-expert"
@@ -37,10 +40,10 @@ const EvaluationsHeader = ({ data, state, actions }) => (
             </MenuItem>
           ))}
         </Select>
-      </FormControl>
+      </FormControl>}
     </Stack>
 
-    {data.canShowCollective ? (
+    {data.canShowCollective && !(data.alternativeEvaluation.objectiveOnly && !data.expertOptions.length) ? (
       <Stack sx={evaluationsActionGroupSx} data-testid="evaluations-action-group">
         <ToggleButton
           value="collective"

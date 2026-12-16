@@ -119,10 +119,14 @@ const loadComputeContext = async ({ issueId, userId, stage }) => {
   };
 };
 
-const loadParticipationsForCompute = async ({ issueId, stage }) => {
+const loadParticipationsForCompute = async ({ issueId, stage, requiresAlternativeEvaluations = true }) => {
   const participations = await Participation.find({
     issue: issueId,
   }).populate("expert", "name email");
+
+  if (stage === EVALUATION_STAGES.ALTERNATIVE_EVALUATION && !requiresAlternativeEvaluations) {
+    return [];
+  }
 
   const pendingParticipations = participations.filter(
     (participation) => participation.invitationStatus === "pending"
@@ -1119,14 +1123,18 @@ export const computeIssueEvaluationStage = async ({
   const participations = await loadParticipationsForCompute({
     issueId: issue._id,
     stage,
+    requiresAlternativeEvaluations: issue.inputContractVersion !== 2
+      || issue.requiresAlternativeEvaluations !== false,
   });
 
-  const evaluations = await loadEvaluationsForCompute({
+  const evaluations = stage === EVALUATION_STAGES.ALTERNATIVE_EVALUATION
+    && issue.inputContractVersion === 2 && issue.requiresAlternativeEvaluations === false
+    ? [] : await loadEvaluationsForCompute({
     issueId: issue._id,
     stage,
     consensusPhase: issue.consensusPhase,
     participations,
-  });
+    });
   const { snapshot: expertWeights, weightsByExpertId } =
     buildExpertWeightSnapshotOrThrow({
       model: issue.model,
@@ -1211,7 +1219,7 @@ export const computeIssueEvaluationStage = async ({
           correlationId: eventMetadata.correlationId,
           session: persistSession,
         });
-        await notifyEvaluationPhaseAvailable({
+        if (issue.inputContractVersion !== 2 || issue.requiresAlternativeEvaluations !== false) await notifyEvaluationPhaseAvailable({
           issue,
           actorUserId: userId,
           participations,

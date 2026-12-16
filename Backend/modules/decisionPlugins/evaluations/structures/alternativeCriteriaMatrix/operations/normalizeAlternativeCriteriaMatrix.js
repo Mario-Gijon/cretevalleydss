@@ -73,7 +73,7 @@ const requireCanonicalShapeOrThrow = ({
     }
 
     for (const criterion of criteria) {
-      if (!hasOwnKey(rowPayload, criterion.id)) {
+      if (criterion.evaluationMode !== "objective" && !hasOwnKey(rowPayload, criterion.id)) {
         throw createBadRequestError("Alternative criteria row is missing a criterion cell.", {
           field: `payload.${alternative.id}.${criterion.id}`,
         });
@@ -108,6 +108,27 @@ export const normalizeAlternativeCriteriaMatrix = ({
     normalizedPayload[alternative.id] = {};
 
     for (const criterion of criteria) {
+      if (criterion.evaluationMode === "objective") {
+        const source = criterion.gisObjective;
+        const cells = (source?.values || []).filter((item) => item.alternativeId === alternative.id);
+        const cell = cells[0];
+        if (source?.evaluationMode !== "objective" || cells.length !== 1
+          || cell.status !== "available" || cell.evaluationEligible !== true
+          || !Number.isFinite(cell.evaluationValue) || !source.unit || cell.unit !== source.unit) {
+          throw createBadRequestError("Verified objective snapshot is incomplete.", {
+            field: `payload.${alternative.id}.${criterion.id}`,
+          });
+        }
+        if (hasOwnKey(alternativeRow, criterion.id)
+          && alternativeRow[criterion.id] !== ""
+          && alternativeRow[criterion.id] !== cell.evaluationValue) {
+          throw createBadRequestError("Objective measurements cannot be changed.", {
+            code: "OBJECTIVE_VALUE_MISMATCH", field: `payload.${alternative.id}.${criterion.id}`,
+          });
+        }
+        // Measurements are common to all experts and remain in the Issue snapshot.
+        continue;
+      }
       const gisObjective = criterion.gisObjective;
       const gisValue = gisObjective?.values?.find((item) => item.alternativeId === alternative.id);
       const hasCellAutomationFlag = typeof gisValue?.autoEvaluation === "boolean";

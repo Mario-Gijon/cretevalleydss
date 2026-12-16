@@ -121,9 +121,13 @@ const stageDataFor = ({ payload, stage, phase, selectedExpertId }) => {
   const hasUsableIndividualEvaluation = isPlainObject(individualPayload);
   const hasUsableCollectiveEvaluation = isPlainObject(collectivePayload);
   const context = contextFor({ payload, stage, phase, individual, collective });
+  const leaves = asArray(context?.decisionContext?.leafCriteria);
+  const objectiveOnly = stage === "alternativeEvaluation" && leaves.length > 0
+    && leaves.every((criterion) => criterion.evaluationMode === "objective");
 
   return {
     stage,
+    objectiveOnly,
     available: true,
     selectedPhase: phase,
     individual: individual

@@ -1,4 +1,5 @@
 import { getLeafCriteria } from "../../../utils/criteria.utils";
+import { getDecisionDomainLeaves, decisionDomainConfig, requiresIssueExperts } from "./createIssueDecisionInput";
 import { isPlainObject } from "../../../utils/common/objects";
 import {
   resolveExpressionDomainOptions,
@@ -73,9 +74,6 @@ export const buildCreateIssueRequestPayload = ({
   expertWeights,
   paramValues,
 }) => {
-  if (allData?.inputContractVersion === 2) {
-    return { ok: false, errorMessage: "Decision input version 2 is unavailable for issue creation until execution is supported." };
-  }
   if (!selectedModel || typeof selectedModel !== "object") {
     return {
       ok: false,
@@ -96,7 +94,9 @@ export const buildCreateIssueRequestPayload = ({
   const normalizedExperts = Array.isArray(allData?.addedExperts)
     ? allData.addedExperts
     : [];
-  if (normalizedExperts.length === 0) {
+  const needsExperts = requiresIssueExperts({ inputContractVersion: allData?.inputContractVersion,
+    criteria, usesExpertWeights: modelUsesExpertWeights(selectedModel), criteriaWeightingConfig });
+  if (normalizedExperts.length === 0 && needsExperts) {
     return {
       ok: false,
       errorMessage: "You must select at least one expert before creating the issue.",
@@ -119,10 +119,11 @@ export const buildCreateIssueRequestPayload = ({
     };
   }
 
-  if (
+  const preferenceLeaves = getDecisionDomainLeaves(criteria, allData?.inputContractVersion);
+  if (preferenceLeaves.length &&
     !validateExpressionDomainConfig({
-      expressionDomainConfig,
-    leafCriteria,
+      expressionDomainConfig: decisionDomainConfig(expressionDomainConfig, criteria, allData?.inputContractVersion),
+    leafCriteria: preferenceLeaves,
     validDomainIdSet,
     requiresHomogeneousExpressionDomains:
       selectedModel?.requiresHomogeneousExpressionDomains === true,
@@ -245,6 +246,9 @@ export const buildCreateIssueRequestPayload = ({
   }
 
   const issueInfoPayload = { ...allData };
+  if (allData?.inputContractVersion === 2) {
+    issueInfoPayload.expressionDomainConfig = decisionDomainConfig(expressionDomainConfig, criteria, 2);
+  }
   delete issueInfoPayload.expertWeights;
   issueInfoPayload.criteriaWeightingConfig =
     buildCriteriaWeightingRequestConfig(
@@ -275,6 +279,7 @@ export const buildCreateIssueRequestPayload = ({
   issueInfoPayload.alternatives = normalizedAlternatives.map((alternative) => ({
     name: alternative?.name,
     description: alternative?.description ?? "",
+    ...(allData?.inputContractVersion === 2 ? { id: alternative.id } : {}),
     ...(alternative.gisSource ? {
       id: alternative.id,
       gisSource: {

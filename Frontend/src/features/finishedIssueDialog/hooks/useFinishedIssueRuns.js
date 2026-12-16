@@ -29,6 +29,13 @@ export const useFinishedIssueRuns = ({ issueId, payload, refreshPayload, showSna
       id: criterion.id,
       name: criterion.name,
       type: criterion.type ?? null,
+      ...(criterion.evaluationMode ? { evaluationMode: criterion.evaluationMode } : {}),
+      ...(criterion.objective ? { gisObjective: {
+        ...criterion.objective,
+        values: (criterion.objective.values || []).map((value) => ({
+          ...value, alternativeId: String(value.alternative),
+        })),
+      } } : {}),
       expressionDomain: criterion.expressionDomainId ? domainsById.get(criterion.expressionDomainId) || null : null,
     }));
   }, [payload?.criteria?.nodes, payload?.expressionDomains]);

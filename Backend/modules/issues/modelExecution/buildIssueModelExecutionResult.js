@@ -8,7 +8,9 @@ export const buildIssueModelExecutionResult = ({
   issueUpdates,
   nextCurrentStage,
 }) => {
-  const normalizedResult = normalizeModelExecutionResult({ result });
+  const normalizedResult = normalizeModelExecutionResult({
+    result, options: { allowTies: issue.inputContractVersion === 2 },
+  });
 
   return {
     message,

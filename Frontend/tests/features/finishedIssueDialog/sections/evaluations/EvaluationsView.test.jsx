@@ -123,6 +123,20 @@ const twoPhasePayload = () => {
 };
 
 describe("EvaluationsView", () => {
+  it("shows objective-only results without requiring an expert submission", () => {
+    const payload = buildFinishedIssuePayloadFixture();
+    payload.evaluations.individual = [];
+    payload.evaluations.collective = payload.evaluations.collective.filter((entry) => entry.stage === "alternativeEvaluation");
+    const context = payload.evaluations.contexts.find((entry) => entry.stage === "alternativeEvaluation");
+    context.decisionContext.leafCriteria = [{ id: "area", name: "Area", evaluationMode: "objective" }];
+    const data = buildEvaluationsWorkspaceData({ payload, selection, selectedPhase: 5 });
+    expect(data.alternativeEvaluation.objectiveOnly).toBe(true);
+    renderView(data);
+    expect(screen.getByText("Verified objective measurements")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Show collective values")).not.toBeInTheDocument();
+    expect(rendererSpy).toHaveBeenCalledWith(expect.objectContaining({ readOnly: true, stage: "alternativeEvaluation" }));
+  });
+
   beforeEach(() => {
     rendererSpy.mockClear();
     Object.values(actions).forEach((action) => action.mockClear());

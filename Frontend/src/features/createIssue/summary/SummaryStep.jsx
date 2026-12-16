@@ -51,7 +51,7 @@ import {
   getExpressionDomainAssignmentsByCriterion,
 } from "../../../utils/domainAssignments.utils";
 import { getLeafCriteria } from "../../../utils/criteria.utils";
-import { DECISION_INPUT_VERSION, getDecisionDomainLeaves } from "../logic/createIssueDecisionInput";
+import { DECISION_INPUT_VERSION, getDecisionDomainLeaves, requiresIssueExperts } from "../logic/createIssueDecisionInput";
 import { ObjectiveVerificationNotice } from "../objectiveValues/ObjectiveCriterionStatus";
 import { ActiveIssuesPill } from "../../activeIssues/shared";
 import {
@@ -148,6 +148,8 @@ export const SummaryStep = () => {
   const showExpertWeights = modelUsesExpertWeights(selectedModel);
   const showCriteriaWeighting = modelUsesCriteriaWeights(selectedModel);
   const decisionInput = inputContractVersion === DECISION_INPUT_VERSION;
+  const needsExperts = requiresIssueExperts({ inputContractVersion, criteria,
+    usesExpertWeights: modelUsesExpertWeights(selectedModel), criteriaWeightingConfig });
   const criteriaWeightingLevel = normalizeCriteriaWeightingLevel(
     criteriaWeightingConfig?.level
   );
@@ -188,7 +190,7 @@ export const SummaryStep = () => {
 
   if (
     !selectedModel ||
-    addedExperts.length === 0 ||
+    (needsExperts && addedExperts.length === 0) ||
     alternatives.length === 0 ||
     criteria.length === 0
   ) {

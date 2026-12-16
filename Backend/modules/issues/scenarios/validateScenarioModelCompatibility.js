@@ -141,6 +141,14 @@ export const buildScenarioCompatibilityMetadata = ({
   targetModel,
   issueDomainSnapshots,
 }) => {
+  // Scenario execution still expects a domain and a completed evaluation for every leaf.
+  if (issue.inputContractVersion === 2) {
+    return {
+      compatible: false, structureMatches: false, domainsMatch: false,
+      consensusModeMatches: false, sameModel: false, unsupportedDomains: [],
+      reasons: ["Scenarios do not yet support decision input contract version 2."],
+    };
+  }
   const issueAlternativeEvaluationStructureKey =
     issue.evaluationStructureKey;
   const targetEvaluationStructureKey =

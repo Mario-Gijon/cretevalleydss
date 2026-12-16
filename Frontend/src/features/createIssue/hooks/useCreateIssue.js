@@ -54,7 +54,7 @@ import { ensureCriteriaTreeIds } from "../logic/createIssueCriterionIds";
 import { normalizeCreateIssueAlternatives } from "../logic/createIssueAlternativeIds";
 import {
   adaptLegacyDecisionCriteria, DECISION_INPUT_VERSION, getDecisionDomainLeaves,
-  isObjectiveReviewEnabled, normalizeDecisionCriteria,
+  isObjectiveReviewEnabled, isObjectiveExecutionEnabled, normalizeDecisionCriteria,
 } from "../logic/createIssueDecisionInput";
 import { useObjectiveCompatibility } from "./useObjectiveCompatibility";
 
@@ -220,6 +220,13 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     inputContractVersion, draftId: draftSync.id, synchronized: draftSync.isSynchronized,
     draftVersion: draftSync.version, selectedModel, criteria, alternatives,
   });
+  const canCreateDecisionInput = isObjectiveExecutionEnabled()
+    && selectedModel?.objectiveValueCapabilities?.executionEnabled === true
+    && selectedModel?.objectiveValueCapabilities?.inputContractVersions?.includes(2)
+    && (getLeafCriteria(criteria).every((criterion) => !criterion.gisSource)
+      || (objectiveCompatibility.status === "ready" && objectiveCompatibility.reports.every(
+        (report) => report.requestedMode === "expert" || report.creationAllowed === true
+      )));
   const enableObjectiveReview = () => {
     if (!isObjectiveReviewEnabled() || inputContractVersion === DECISION_INPUT_VERSION) return;
     setLegacyObjectiveReview({ criteria, expressionDomainConfig });
@@ -513,8 +520,8 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
    * @returns {Promise<void>}
    */
   const handleComplete = async () => {
-    if (inputContractVersion === DECISION_INPUT_VERSION) {
-      showSnackbarAlert("Decision input version 2 is unavailable for issue creation until execution is supported.", "warning");
+    if (inputContractVersion === DECISION_INPUT_VERSION && !canCreateDecisionInput) {
+      showSnackbarAlert("The decision configuration must be verified before creation.", "warning");
       return;
     }
     const hasClosureDateError = handleClosureDateError();
@@ -659,6 +666,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     restoreLegacyObjectiveReview,
     canRestoreLegacyObjectiveReview: Boolean(legacyObjectiveReview),
     objectiveCompatibility,
+    canCreateDecisionInput,
     persistDraftNow,
     draftStatus: draft ? draftSync.status : null,
     discardDraft,

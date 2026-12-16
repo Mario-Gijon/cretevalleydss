@@ -8,6 +8,7 @@ const serializeUser = (user, field) => ({
 
 export const serializeIssue = ({ issue }) => ({
   id: toRequiredId(issue, "issue"),
+  ...(issue.inputContractVersion === 2 ? { inputContractVersion: 2 } : {}),
   name: issue.name,
   hasGeographicAlternatives: (issue.gisIntegration?.alternatives || []).length > 0,
   description: issue.description,

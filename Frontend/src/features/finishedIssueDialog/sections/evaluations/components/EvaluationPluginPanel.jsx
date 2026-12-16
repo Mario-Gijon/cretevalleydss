@@ -83,7 +83,8 @@ const EvaluationPluginPanel = ({
   consensusEnabled,
 }) => {
   if (!stageData.available) return null;
-  const hasActiveViewData = showCollective
+  const displayCollective = showCollective || stageData.objectiveOnly === true;
+  const hasActiveViewData = displayCollective
     ? stageData.hasUsableCollectiveEvaluation
     : stageData.hasUsableIndividualEvaluation;
   const shouldRender =
@@ -95,7 +96,7 @@ const EvaluationPluginPanel = ({
     stage: stageData.stage,
     expertName,
     consensusEnabled,
-    showCollective,
+    showCollective: displayCollective,
   });
 
   return (
@@ -151,19 +152,19 @@ const EvaluationPluginPanel = ({
             structureKey={stageData.renderer.structureKey}
             decisionContext={stageData.renderer.decisionContext}
             evaluation={
-              showCollective && !stageData.hasUsableIndividualEvaluation
+              displayCollective && !stageData.hasUsableIndividualEvaluation
                 ? stageData.renderer.collectiveEvaluation
                 : stageData.renderer.evaluation
             }
             collectiveEvaluation={
-              showCollective
+              displayCollective
                 ? stageData.renderer.collectiveEvaluation
                 : null
             }
             readOnly
           />
         </Box>
-      ) : !showCollective && stageData.hasUsableIndividualEvaluation ? (
+      ) : !displayCollective && stageData.hasUsableIndividualEvaluation ? (
         <Box sx={evaluationPluginRendererViewportSx}>
           <UnsupportedEvaluationStructureAlert />
         </Box>

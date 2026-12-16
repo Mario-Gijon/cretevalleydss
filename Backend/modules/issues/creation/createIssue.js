@@ -33,7 +33,7 @@ import axios from "axios";
 import { resolveGisIssueSourcesOrThrow } from "../../gisIntegration/resolveGisIssueSources.js";
 import { resolveGisObjectiveCellCompatibility } from "../../gisIntegration/resolveGisObjectiveCellCompatibility.js";
 import {
-  assertObjectiveCriteriaReadyOrThrow, resolveObjectiveCriterionContract,
+  assertObjectiveCriteriaReadyOrThrow, resolveObjectiveCriterionContract, modelCompatibility,
 } from "../../gisIntegration/resolveObjectiveCriterionContract.js";
 import { collectDecisionInputLeaves } from "./decisionInputContract.js";
 import {
@@ -80,8 +80,9 @@ export const prepareIssueCreation = async ({
   allowExperimentalDecisionInput = false,
 }) => {
   const input = normalizeCreateIssueInput(issueInfo);
-  // Only internal validation callers can opt in. HTTP workflows never pass this flag.
-  if (input.inputContractVersion === 2 && allowExperimentalDecisionInput !== true) {
+  // The public version 2 workflow is enabled explicitly per environment.
+  if (input.inputContractVersion === 2 && allowExperimentalDecisionInput !== true
+    && process.env.OBJECTIVE_DECISION_V2_ENABLED !== "true") {
     throw createBadRequestError("Decision input contract version 2 is not enabled for issue creation.", {
       code: "DECISION_INPUT_CONTRACT_DISABLED", field: "inputContractVersion",
     });
@@ -117,6 +118,8 @@ export const prepareIssueCreation = async ({
       name: alternative.name,
     })),
     uniqueExpertEmails: input.uniqueExpertEmails,
+    allowNoExperts: input.inputContractVersion === 2
+      && collectDecisionInputLeaves(input.criteria).every((criterion) => criterion.evaluationMode === "objective"),
   });
 
   const alternativeEvaluationStructure = getEvaluationStructureOrThrow(
@@ -194,7 +197,8 @@ export const prepareIssueCreation = async ({
   collectCriteriaByDraftId(input.criteria);
 
   if (contractLeaves) {
-    const mixed = contractLeaves.some((item) => item.evaluationMode === "expert");
+    const mixed = contractLeaves.some((item) => item.evaluationMode === "expert")
+      && contractLeaves.some((item) => item.evaluationMode === "objective");
     const reports = contractLeaves.filter((item) => item.evaluationMode === "objective").map((criterion) =>
       resolveObjectiveCriterionContract({
         criterion,
@@ -203,8 +207,12 @@ export const prepareIssueCreation = async ({
         model, structure: alternativeEvaluationStructure, mixed,
       })
     );
-    // Objective evaluation and execution are deliberately unavailable until their consumers are implemented.
     assertObjectiveCriteriaReadyOrThrow(reports);
+    if (!modelCompatibility({ model, structure: alternativeEvaluationStructure, mixed }).executionReady) {
+      throw createBadRequestError("The selected model cannot execute decision contract version 2.", {
+        code: "OBJECTIVE_MODEL_UNSUPPORTED", field: "selectedModelId",
+      });
+    }
   }
 
   const preparedGisIntegration = verifiedGisSources
@@ -265,6 +273,10 @@ export const prepareIssueCreation = async ({
       decisionModelsServiceBaseUrl,
       httpClient,
     });
+  if (input.inputContractVersion === 2 && !input.uniqueExpertEmails.length
+    && (resolvedCriteriaWeighting.isCriteriaWeightingRequired || usesExpertWeights)) {
+    throw createBadRequestError("Expert weighting requires at least one expert.", { field: "addedExperts" });
+  }
   const normalizedExpertWeightsByEmail =
     validateAndNormalizeExpertWeightsOrThrow({
       model,
@@ -348,6 +360,9 @@ export const persistPreparedIssueCreation = async ({
 
   const issue = buildIssueCreationDocument({
     inputContractVersion: input.inputContractVersion,
+    requiresAlternativeEvaluations: input.inputContractVersion === 2
+      ? collectDecisionInputLeaves(input.criteria).some((criterion) => criterion.evaluationMode === "expert")
+      : undefined,
     ownerUserId,
     model,
     apiModelKey,
@@ -436,6 +451,8 @@ export const persistPreparedIssueCreation = async ({
         ...(input.inputContractVersion === 2 ? {
           publicationSchemaVersion: value.publicationSchemaVersion ?? undefined,
           preparationFingerprint: value.preparationFingerprint ?? undefined,
+          geometryRevision: value.geometryRevision ?? undefined,
+          geometryFingerprint: value.geometryFingerprint ?? undefined,
         } : {}),
         provenance: value.provenance,
         autoEvaluation: value.autoEvaluation,

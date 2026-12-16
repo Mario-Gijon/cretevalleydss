@@ -61,6 +61,7 @@ export const buildIssueCriteriaTree = (criteria) => {
     type: criterion.type,
     isLeaf: criterion.isLeaf,
     expressionDomain: criterion.expressionDomain || null,
+    ...(criterion.evaluationMode ? { evaluationMode: criterion.evaluationMode } : {}),
     parentId: toIdString(criterion.parentCriterion),
     children: [],
   }));
@@ -102,6 +103,7 @@ export const buildIssueCriteriaTree = (criteria) => {
     type: criterion.type,
     isLeaf: criterion.isLeaf,
     expressionDomain: criterion.expressionDomain || null,
+    ...(criterion.evaluationMode ? { evaluationMode: criterion.evaluationMode } : {}),
     parentId: toIdString(criterion.parentCriterion),
     children: [],
   }));

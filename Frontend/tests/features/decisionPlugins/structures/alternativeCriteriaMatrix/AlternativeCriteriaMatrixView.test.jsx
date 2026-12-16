@@ -70,6 +70,29 @@ const buildMatrixPayload = () => ({
 });
 
 describe("AlternativeCriteriaMatrixView", () => {
+  it("renders verified objective values without editors alongside expert preferences", () => {
+    renderWithProviders(
+      <AlternativeCriteriaMatrixView
+        decisionContext={buildDecisionContext([
+          { id: "area", name: "Area", evaluationMode: "objective", expressionDomain: null,
+            gisObjective: { sourceName: "Area", unit: "ha", values: [
+              { alternativeId: "alt-a", value: 12.3456789, evaluationValue: 12.3456789, status: "available", unit: "ha" },
+              { alternativeId: "alt-b", value: 0, evaluationValue: 0, status: "available", unit: "ha" },
+            ] } },
+          { id: "quality", name: "Quality", evaluationMode: "expert", expressionDomain: numericDomain },
+        ])}
+        evaluation={{ "alt-a": { quality: 2 }, "alt-b": { quality: 4 } }}
+        setEvaluation={vi.fn()} collectiveEvaluation={null} readOnly={false}
+      />
+    );
+    expect(screen.getByText("Verified GIS measurements are read-only for Area.")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /Alternative A — Area, verified measurement, read only/ }))
+      .toHaveTextContent("12.3456789");
+    expect(screen.getByRole("group", { name: /Alternative B — Area, verified measurement, read only/ }))
+      .toHaveTextContent("0");
+    expect(screen.getAllByRole("textbox")).toHaveLength(2);
+  });
+
   it("uses the shared transparent outlined-input rule inside matrix cells", () => {
     expect(cellSx.inputBoundary).toMatchObject(evaluationMatrixInputBoundarySx);
     expect(

@@ -20,9 +20,10 @@ export const buildIssueCreationDocument = ({
   normalizedModelParameters,
   criteriaWeightingLevel = "leaf",
   inputContractVersion,
+  requiresAlternativeEvaluations,
 }) => {
   return new Issue({
-    ...(inputContractVersion === 2 ? { inputContractVersion } : {}),
+    ...(inputContractVersion === 2 ? { inputContractVersion, requiresAlternativeEvaluations } : {}),
     ownerId: ownerUserId,
     createdBy: ownerUserId,
     model: model._id,

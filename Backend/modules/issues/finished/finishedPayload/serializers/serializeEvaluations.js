@@ -41,6 +41,15 @@ const serializeLeafCriteria = ({ criteria, expressionDomainsById }) =>
       id: criterion.id,
       name: criterion.name,
       type: criterion.type,
+      ...(criterion.evaluationMode ? { evaluationMode: criterion.evaluationMode } : {}),
+      ...(criterion.objective ? {
+        gisObjective: {
+          ...criterion.objective,
+          values: (criterion.objective.values || []).map((value) => ({
+            ...value, alternativeId: String(value.alternative),
+          })),
+        },
+      } : {}),
       expressionDomain: criterion.expressionDomainId
         ? expressionDomainsById.get(criterion.expressionDomainId) || null
         : null,
@@ -168,6 +177,7 @@ const serializeContext = ({
     decisionContext: {
       issue: {
         id: toRequiredId(issue, "issue"),
+        ...(issue.inputContractVersion === 2 ? { inputContractVersion: 2 } : {}),
         name: issue.name,
         currentStage: issue.currentStage,
         consensusPhase: phase,

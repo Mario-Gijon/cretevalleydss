@@ -6,6 +6,7 @@ import { User } from "../../models/Users.js";
 import { assertUserCanAccessIssue } from "../issues/shared/queries.js";
 import { toIdString } from "../../utils/common/ids.js";
 import { createBadRequestError, createNotFoundError, createUnauthorizedError } from "../../utils/common/errors.js";
+import { serializeGisDecisionResult } from "./serializeGisDecisionResult.js";
 
 const USER_ID_PATTERN = /^[a-f0-9]{24}$/i;
 
@@ -29,7 +30,7 @@ export const resolveGisIssueAlternatives = async ({ actorId, issueId }) => {
   if (!ISSUE_ID_PATTERN.test(issueId) || !await isConfirmedGisUser(actorId)) return null;
 
   const issue = await Issue.findById(issueId)
-    .select("_id name active ownerId gisIntegration")
+    .select("_id name active ownerId gisIntegration inputContractVersion currentStage consensusPhase modelParameters")
     .lean();
   if (!issue) return null;
 
@@ -96,6 +97,9 @@ export const resolveGisIssueAlternatives = async ({ actorId, issueId }) => {
     };
   });
 
+  const decisionResult = await serializeGisDecisionResult({
+    issue, alternatives: alternativeDocs.map((item) => ({ id: toIdString(item._id) })),
+  });
   return {
     issue: {
       id: toIdString(issue._id),
@@ -104,6 +108,7 @@ export const resolveGisIssueAlternatives = async ({ actorId, issueId }) => {
     },
     alternatives,
     criteria,
+    ...(decisionResult ? { decisionResult } : {}),
   };
 };
 

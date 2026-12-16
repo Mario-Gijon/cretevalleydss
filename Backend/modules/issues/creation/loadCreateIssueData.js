@@ -25,13 +25,14 @@ export const loadCreateIssueActorsAndModel = async ({
   criteriaNodes,
   alternatives,
   uniqueExpertEmails,
+  allowNoExperts = false,
   session = null,
 }) => {
   const normalizedExpertEmails = [
     ...new Set(uniqueExpertEmails.map((email) => normalizeEmail(email)).filter(Boolean)),
   ];
 
-  if (normalizedExpertEmails.length === 0) {
+  if (normalizedExpertEmails.length === 0 && !allowNoExperts) {
     throw createBadRequestError("Must be at least one expert", {
       field: "addedExperts",
     });

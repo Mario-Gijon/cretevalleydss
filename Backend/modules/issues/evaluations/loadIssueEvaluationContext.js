@@ -63,6 +63,13 @@ export const loadIssueEvaluationContext = async ({
     );
   }
 
+  if (stage === EVALUATION_STAGES.ALTERNATIVE_EVALUATION
+    && issue.inputContractVersion === 2 && issue.requiresAlternativeEvaluations === false) {
+    throw createBadRequestError("This issue has no alternative evaluations to submit.", {
+      code: "ALTERNATIVE_EVALUATION_NOT_REQUIRED", field: "stage",
+    });
+  }
+
   await requireAcceptedParticipation({
     issueId: issue._id,
     userId,

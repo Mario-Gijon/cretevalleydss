@@ -14,6 +14,7 @@ from models.shared_expression_domains import (
     resolve_linguistic_label_definition,
 )
 from .run import run_topsis
+from .numeric_contract import numeric_input, numeric_topsis
 
 
 def _criterion_type(value: Any) -> str:
@@ -174,7 +175,8 @@ def _output(
                 "alternativeId": alternative_ids[alternative_index],
                 "name": alternative_name,
                 "score": float(score),
-                "rank": rank_position,
+                "rank": (run_result["ranks"][alternative_index]
+                         if "ranks" in run_result else rank_position),
             }
         )
 
@@ -193,6 +195,26 @@ def _output(
 
 def execute_topsis(payload: GenericModelExecutionRequest) -> dict[str, Any] | JSONResponse:
     try:
+        context = payload.context or {}
+        if (context.get("issue") or {}).get("inputContractVersion") == 2:
+            data = numeric_input(context, payload.evaluations or [])
+            criteria = context["criteria"]
+            result = numeric_topsis(
+                data["collective_matrix"],
+                _weights(payload, len(criteria)),
+                [_criterion_type(item.get("type")) for item in criteria],
+            )
+            result["plots_graphic"] = {}
+            return success_response(
+                "Topsis executed successfully",
+                _output(
+                    run_result=result,
+                    alternative_ids=data["alternative_ids"],
+                    alternative_names=[item["name"] for item in context["alternatives"]],
+                    criterion_ids=data["criterion_ids"],
+                    criterion_names=[item["name"] for item in criteria],
+                ),
+            )
         execution_input = _input(payload)
 
         results = run_topsis(

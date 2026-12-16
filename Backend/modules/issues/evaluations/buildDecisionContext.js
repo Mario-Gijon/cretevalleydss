@@ -91,7 +91,7 @@ const resolveStructureForIssueStageOrNull = ({ issue, stage, structure }) => {
   return getEvaluationStructureOrThrow(structureKey);
 };
 
-const normalizeProvidedLeafCriteriaOrThrow = async ({ leafCriteria }) => {
+const normalizeProvidedLeafCriteriaOrThrow = async ({ leafCriteria, issue }) => {
   if (!Array.isArray(leafCriteria)) {
     return leafCriteria;
   }
@@ -104,6 +104,7 @@ const normalizeProvidedLeafCriteriaOrThrow = async ({ leafCriteria }) => {
 
   const criteriaNeedingCriterionLookup = objectCriteria.filter(
     (criterion) =>
+      !(issue?.inputContractVersion === 2 && criterion.evaluationMode === "objective") &&
       !hasUsableSerializedExpressionDomain(criterion.expressionDomain) &&
       !toIdString(criterion.expressionDomain)
   );
@@ -169,6 +170,7 @@ const normalizeProvidedLeafCriteriaOrThrow = async ({ leafCriteria }) => {
     new Set(
       objectCriteria
         .map((criterion) => {
+          if (issue?.inputContractVersion === 2 && criterion.evaluationMode === "objective") return null;
           if (hasUsableSerializedExpressionDomain(criterion.expressionDomain)) {
             return null;
           }
@@ -211,6 +213,9 @@ const normalizeProvidedLeafCriteriaOrThrow = async ({ leafCriteria }) => {
   return leafCriteria.map((criterion) => {
     if (!isObjectCriterion(criterion)) {
       return criterion;
+    }
+    if (issue?.inputContractVersion === 2 && criterion.evaluationMode === "objective") {
+      return { ...criterion, expressionDomain: null };
     }
 
     if (hasUsableSerializedExpressionDomain(criterion.expressionDomain)) {
@@ -282,12 +287,13 @@ const serializeLeafCriterionItemsOrThrow = async ({ issue, leafCriteria }) => {
     : await getOrderedLeafCriteriaDb({
         issueId: issue?._id || issue?.id,
         issueDoc: issue?._id ? issue : null,
-        select: "_id name type isLeaf parentCriterion expressionDomain",
+        select: "_id name type isLeaf parentCriterion expressionDomain evaluationMode",
         lean: true,
       });
 
   const resolvedLeafCriteria = await normalizeProvidedLeafCriteriaOrThrow({
     leafCriteria: sourceLeafCriteria,
+    issue,
   });
 
   if (!Array.isArray(resolvedLeafCriteria) || resolvedLeafCriteria.length === 0) {
@@ -317,6 +323,7 @@ const serializeLeafCriterionItemsOrThrow = async ({ issue, leafCriteria }) => {
           : typeof criterion?.type === "string"
             ? criterion.type
             : null,
+      ...(issue?.inputContractVersion === 2 ? { evaluationMode: criterion.evaluationMode } : {}),
       expressionDomain:
         typeof criterion === "string"
           ? null
@@ -347,6 +354,12 @@ const serializeLeafCriterionItemsOrThrow = async ({ issue, leafCriteria }) => {
             ...(item.dataStatus ? { dataStatus: item.dataStatus } : {}),
             ...(item.representativeness ? { representativeness: item.representativeness } : {}),
             ...(item.comparability ? { comparability: item.comparability } : {}),
+            ...(issue?.inputContractVersion === 2 ? {
+              publicationId: item.publicationId ?? null,
+              preparationFingerprint: item.preparationFingerprint ?? null,
+              geometryId: item.geometryId ?? null,
+              provenance: cloneSerializable(item.provenance, null),
+            } : {}),
             status: item.status,
             unit: item.unit,
             ...(typeof item.autoEvaluation === "boolean" ? { autoEvaluation: item.autoEvaluation } : {}),
@@ -606,6 +619,7 @@ export const buildDecisionContext = async ({
   return {
     issue: {
       id: toIdString(issue?._id || issue?.id) || null,
+      ...(issue?.inputContractVersion === 2 ? { inputContractVersion: 2 } : {}),
       name: typeof issue?.name === "string" ? issue.name : null,
       currentStage:
         typeof issue?.currentStage === "string" ? issue.currentStage : null,
