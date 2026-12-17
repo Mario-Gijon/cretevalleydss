@@ -17,6 +17,7 @@ import { alpha, useTheme } from "@mui/material/styles";
 import AddIcon from "@mui/icons-material/Add";
 import TuneIcon from "@mui/icons-material/Tune";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 
 import { useSnackbarAlertContext } from "../../../context/snackbarAlert/snackbarAlert.context";
 import { CreateExpressionDomainDialog } from "./components/CreateExpressionDomainDialog";
@@ -45,6 +46,12 @@ import { getDecisionDomainLeaves, DECISION_INPUT_VERSION, isObjectiveExecutionEn
 import { ObjectiveCriterionStatus } from "../objectiveValues/ObjectiveCriterionStatus";
 
 const normalizeDomainId = (value) => String(value || "").trim();
+const criterionRowSx = {
+  display: "grid",
+  gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "240px minmax(0, 1fr)" },
+  gap: { xs: 0.5, sm: 1 },
+  alignItems: "center",
+};
 
 const AssignmentModeCard = ({ selected, title, description, onClick, disabled = false }) => {
   const theme = useTheme();
@@ -199,9 +206,10 @@ export const ExpressionDomainStep = () => {
         </Stack>
       </Stack>
 
-      {manualAlternatives && <Alert severity="info">
-        One or more alternatives do not come from GIS. Objective values cannot be used, so expert evaluation is required.
-      </Alert>}
+      {manualAlternatives && <Stack direction="row" spacing={0.75} alignItems="flex-start" role="note" sx={{ color: "text.secondary" }}>
+        <InfoOutlinedIcon sx={{ fontSize: 16, flexShrink: 0 }} />
+        <Typography variant="caption">One or more alternatives do not come from GIS. Objective values cannot be used, so expert evaluation is required.</Typography>
+      </Stack>}
 
       {gisLeaves.length > 0 && <Stack spacing={1}>
         {gisLeaves.map((criterion) => {
@@ -211,8 +219,8 @@ export const ExpressionDomainStep = () => {
           const objectiveAvailable = !manualAlternatives && objectiveSupported && (!mixed || mixedSupported)
             && (objectiveCompatibility?.status !== "ready" || report?.objectiveOption?.modelCompatible !== false);
           return <Stack key={criterion.id} spacing={0.55}>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
-              <Typography variant="body2" fontWeight={850} sx={{ minWidth: { sm: 160 }, overflowWrap: "anywhere" }}>
+            <Box sx={criterionRowSx}>
+              <Typography variant="body2" fontWeight={850} sx={{ overflowWrap: "anywhere" }}>
                 {getCreateIssueCriterionDisplayName(criterion)}
               </Typography>
               <ToggleButtonGroup exclusive size="small" color="info" value={criterion.evaluationMode}
@@ -222,7 +230,7 @@ export const ExpressionDomainStep = () => {
                 <ToggleButton value="expert">Expert evaluation</ToggleButton>
                 <ToggleButton value="objective" disabled={!objectiveAvailable}>Objective values</ToggleButton>
               </ToggleButtonGroup>
-            </Stack>
+            </Box>
             {criterion.evaluationMode === "objective" && !manualAlternatives && <>
               {!objectiveAvailable && <Typography variant="caption" color="warning.main">
                 This model cannot use objective values. Choose expert evaluation or a compatible model.
@@ -261,16 +269,15 @@ export const ExpressionDomainStep = () => {
             <DomainSelect label="Domain" value={expressionDomainConfig?.globalDomainId} allDomains={allDomains}
               onChange={(globalDomainId) => setExpressionDomainConfig({ mode: "global", globalDomainId })} />
           </Stack> : <Stack spacing={0.85}>
-            {domainLeaves.map((criterion) => <Stack key={criterion.id} direction={{ xs: "column", sm: "row" }}
-              spacing={1} alignItems={{ sm: "center" }}>
-              <Typography variant="body2" fontWeight={950} sx={{ minWidth: { sm: 160 } }}>
+            {domainLeaves.map((criterion) => <Box key={criterion.id} sx={criterionRowSx}>
+              <Typography variant="body2" fontWeight={950} sx={{ overflowWrap: "anywhere" }}>
                 {getCreateIssueCriterionDisplayName(criterion)}
               </Typography>
               <DomainSelect label="Domain" value={assignments[criterion.name]} allDomains={allDomains}
                 onChange={(id) => setExpressionDomainConfig((previous) => ({
                   mode: "byCriterion", domainsByCriterion: { ...previous?.domainsByCriterion, [criterion.name]: id },
                 }))} />
-            </Stack>)}
+            </Box>)}
           </Stack>}
         </>}
       </>}
