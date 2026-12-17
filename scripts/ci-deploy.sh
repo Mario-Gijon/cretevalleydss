@@ -146,7 +146,6 @@ test ! -e "$release" && test ! -e "$temporary"
 mkdir -m 700 "$temporary"
 environment_payload="$root/incoming/.$release_id.env"
 test ! -e "$environment_payload"
-mv "$temporary/.env.production" "$environment_payload"
 cleanup() {
   test ! -L "$root" && test ! -L "$root/releases" || return 0
   rm -rf -- "$temporary"
@@ -155,9 +154,13 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 tar -xf "$incoming" -C "$temporary"
+test -f "$temporary/.env.production" && test ! -L "$temporary/.env.production" \
+  && test -s "$temporary/.env.production"
+mv "$temporary/.env.production" "$environment_payload"
 test -f "$temporary/source.tar" && test ! -L "$temporary/source.tar"
 tar -xf "$temporary/source.tar" -C "$temporary"
 rm -f -- "$temporary/source.tar"
+rm -rf -- "$temporary/.env.production"
 install -m 600 -- "$environment_payload" "$temporary/.env.production"
 rm -f -- "$environment_payload"
 chmod 600 "$temporary/.env.production"

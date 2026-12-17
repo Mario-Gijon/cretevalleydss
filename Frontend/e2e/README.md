@@ -46,3 +46,26 @@ docker compose -f docker-compose.e2e.yml down --volumes --remove-orphans
 ```
 
 The stack starts MongoDB, Backend, Frontend, and DecisionModelsService. The resolution smoke tests use DecisionModelsService.
+
+## AHP against production images
+
+The dedicated AHP check builds the production Dockerfiles with a separate MongoDB replica set and synthetic credentials. It binds only to `127.0.0.1:5174`; it does not use either normal development stack or an Atlas database.
+
+From the repository root, start the stack and reset its dedicated fixture database:
+
+```bash
+docker compose -f docker-compose.ahp01-production.yml up --build -d
+docker compose -f docker-compose.ahp01-production.yml exec -T backend node scripts/e2e/seedAhp01.js
+```
+
+From `Frontend`, run the complete AHP flow in Chromium:
+
+```bash
+E2E_AHP01_ISOLATED=true E2E_BASE_URL=http://127.0.0.1:5174 bun run test:e2e e2e/ahp01.spec.js --workers=1
+```
+
+The seed command drops only `cretevalley_ahp01_e2e` after verifying the exact MongoDB URI for this isolated Compose stack. This keeps accounts, models, domains, and created issues synthetic and repeatable. Confirm the backend reports `NODE_ENV=production` before running the browser check. Afterward, stop and remove only this stack and its synthetic database:
+
+```bash
+docker compose -f docker-compose.ahp01-production.yml down --volumes --remove-orphans
+```

@@ -1,0 +1,132 @@
+name: cretevalleydss-ahp01-production
+
+services:
+  mongo-ahp01:
+    image: mongo:7.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - ahp01_mongo_data:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" | grep -q 1'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - app-internal
+
+  mongo-ahp01-init:
+    image: mongo:7.0
+    depends_on:
+      mongo-ahp01:
+        condition: service_healthy
+    restart: "no"
+    command:
+      - sh
+      - -ec
+      - |
+        mongosh --host mongo-ahp01 --quiet --eval 'try { rs.status() } catch (error) { rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongo-ahp01:27017"}]}) }'
+        until mongosh --host mongo-ahp01 --quiet --eval 'db.hello().isWritablePrimary ? 0 : 1' | grep -q 0; do sleep 1; done
+    networks:
+      - app-internal
+
+  decision-models-service:
+    build:
+      context: .
+      dockerfile: docker/decision-models-service/Dockerfile
+    expose:
+      - "7000"
+    networks:
+      - app-internal
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:7000/health', timeout=3).read()
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      MONGODB_URI: mongodb://mongo-ahp01:27017/?replicaSet=rs0
+      MONGODB_DB_NAME: cretevalley_ahp01_e2e
+      JWT_SECRET: synthetic-ahp01-production-validation-access-secret
+      JWT_REFRESH: synthetic-ahp01-production-validation-refresh-secret
+      ORIGIN_FRONT: http://127.0.0.1:5174
+      ORIGIN_BACK: http://127.0.0.1:5174
+      ORIGIN_CRETEVALLEY: http://127.0.0.1:5174
+      ORIGIN_SULEIMAN: http://127.0.0.1:5174
+      DECISION_MODELS_SERVICE_BASE_URL: http://decision-models-service:7000
+      DISABLE_OUTBOUND_EMAILS: "true"
+      E2E_AHP01_ISOLATED: "true"
+      GIS_INTEGRATION_ENABLED: "false"
+    depends_on:
+      mongo-ahp01-init:
+        condition: service_completed_successfully
+      decision-models-service:
+        condition: service_healthy
+    expose:
+      - "5000"
+    networks:
+      - app-internal
+      - egress
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5000/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      args:
+        VITE_API_BACK: /api
+        VITE_MODEL_FORGE_ENABLED: "false"
+    ports:
+      - "127.0.0.1:5174:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - edge
+      - app-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+volumes:
+  ahp01_mongo_data:
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 198.19.10.0/24
+  app-internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.19.11.0/24
+  egress:
+    ipam:
+      config:
+        - subnet: 198.19.12.0/24

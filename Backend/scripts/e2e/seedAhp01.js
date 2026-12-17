@@ -5,10 +5,14 @@ import { ExpressionDomain } from "../../models/ExpressionDomain.js";
 
 const uri = process.env.MONGODB_URI;
 const database = "cretevalley_ahp01_e2e";
-if (process.env.NODE_ENV !== "e2e" || process.env.E2E_AHP01_ISOLATED !== "true" ||
-    process.env.MONGODB_DB_NAME !== database ||
-    uri !== "mongodb://127.0.0.1:27018/cretevalley_ahp01_e2e?replicaSet=rs0&directConnection=true") {
-  throw new Error("AHP fixtures require the isolated loopback AHP test database.");
+const allowedUris = new Set([
+  "mongodb://127.0.0.1:27018/cretevalley_ahp01_e2e?replicaSet=rs0&directConnection=true",
+  "mongodb://mongo-ahp01:27017/?replicaSet=rs0",
+]);
+if (!new Set(["e2e", "production"]).has(process.env.NODE_ENV) ||
+    process.env.E2E_AHP01_ISOLATED !== "true" ||
+    process.env.MONGODB_DB_NAME !== database || !allowedUris.has(uri)) {
+  throw new Error("AHP fixtures require the isolated AHP test database in the approved local stack.");
 }
 
 const common = {
@@ -27,12 +31,13 @@ const saveFixture = async (Model, lookup, values) => {
 };
 try {
   await mongoose.connect(uri, { dbName: database });
+  await mongoose.connection.dropDatabase();
   for (const [email, password] of [
     ["auth.smoke@example.test", "E2eAuthSmoke123"],
     ["issue.expert@example.test", "E2eIssueExpert123"],
     ["issue.expert2@example.test", "E2eIssueExpert234"],
   ]) {
-    if (!await User.exists({ email })) await User.create({
+    await User.create({
       name: "Synthetic AHP user", university: "E2E", email, password, accountConfirm: true,
     });
   }

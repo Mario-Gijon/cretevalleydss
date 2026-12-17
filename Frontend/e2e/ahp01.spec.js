@@ -15,8 +15,15 @@ const openCreate = async (page, width) => {
 };
 
 const selectComparison = async (page, first, second, value) => {
-  await page.getByRole("combobox", { name: `${first} compared with ${second}` }).click();
-  await page.getByRole("option", { name: value, exact: true }).click();
+  await page.getByRole("button", { name: `${first} compared with ${second}` }).click();
+  const optionName = value === "1" ? "1 — Equal importance" : value;
+  await page.getByRole("button", { name: optionName, exact: true }).click();
+};
+
+const selectIssueModel = async (page) => {
+  const model = page.getByRole("button", { name: /AHP01 weighted matrix/ });
+  await expect(model).toBeEnabled();
+  await model.click();
 };
 
 for (const viewport of [
@@ -41,7 +48,7 @@ for (const viewport of [
       await page.getByRole("button", { name: "Log in" }).click();
       await page.waitForURL("**/dashboard");
       await openCreate(page, viewport.width);
-      await page.getByText("AHP01 weighted matrix", { exact: true }).click();
+      await selectIssueModel(page);
       await page.getByRole("button", { name: "Next" }).click();
       for (const name of ["Alpha", "Beta"]) {
         await page.getByPlaceholder("Alternative").fill(name);
@@ -70,7 +77,7 @@ for (const viewport of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expect(page.getByRole("button", { name: "Draft saved. Click to save now." })).toBeVisible({ timeout: 20_000 });
       await page.reload();
-      await expect(page.getByRole("combobox", { name: "Quality compared with Cost" })).toHaveText("2", { timeout: 20_000 });
+      await expect(page.getByRole("button", { name: "Quality compared with Cost" })).toHaveText("2", { timeout: 20_000 });
       await page.getByRole("button", { name: "Next" }).click();
       await page.getByRole("row").filter({ hasText: "issue.expert@example.test" })
         .getByRole("button", { name: "Add expert" }).click();
@@ -100,7 +107,7 @@ test("AHP expert evaluations are saved, aggregated and advance the issue", async
   await page.getByRole("button", { name: "Log in" }).click();
   await page.waitForURL("**/dashboard");
   await page.getByRole("tab", { name: "Create" }).click();
-  await page.getByText("AHP01 weighted matrix", { exact: true }).click();
+  await selectIssueModel(page);
   await page.getByRole("button", { name: "Next" }).click();
   for (const alternative of ["Alpha", "Beta"]) {
     await page.getByPlaceholder("Alternative").fill(alternative);
@@ -152,7 +159,7 @@ test("AHP expert evaluations are saved, aggregated and advance the issue", async
       await expert.keyboard.press("Escape");
       await expert.getByRole("button", { name: "Save draft" }).click();
       await expert.getByRole("button", { name: "Evaluate weights" }).click();
-      await expect(expert.getByRole("combobox", { name: "Quality compared with Cost" })).toHaveText(value);
+      await expect(expert.getByRole("button", { name: "Quality compared with Cost" })).toHaveText(value);
       await expert.getByRole("button", { name: "Submit", exact: true }).click();
       await expert.getByRole("dialog", { name: "Submit evaluations?" })
         .getByRole("button", { name: "Submit", exact: true }).click();
@@ -193,7 +200,7 @@ for (const method of ["BWM", "Preference Order"]) {
     await page.getByRole("button", { name: "Log in" }).click();
     await page.waitForURL("**/dashboard");
     await page.getByRole("tab", { name: "Create" }).click();
-    await page.getByText("AHP01 weighted matrix", { exact: true }).click();
+    await selectIssueModel(page);
     await page.getByRole("button", { name: "Next" }).click();
     for (const alternative of ["Alpha", "Beta"]) {
       await page.getByPlaceholder("Alternative").fill(alternative);

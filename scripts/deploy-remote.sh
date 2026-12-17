@@ -67,7 +67,7 @@ dc_for() {
   local directory=$1
   shift
   local tag bind port
-  tag=$(cat "$directory/.release-sha")
+  tag=${directory##*/}
   bind=$(sed -n 's/^DSS_HTTP_BIND=//p' "$directory/.deploy-config")
   port=$(sed -n 's/^DSS_HTTP_PORT=//p' "$directory/.deploy-config")
   DSS_DEPLOY_ENV="$environment" \
@@ -169,7 +169,7 @@ deployment_complete=1
 printf 'DSS deploy: frontend, backend, and Decision Models Service are healthy\n'
 
 cleanup_releases() {
-  local record id path sha image_repo
+  local record id path image_repo
   local current_id keep_previous=0
   local -a records
   current_id=$release_id
@@ -189,18 +189,15 @@ cleanup_releases() {
     fi
     path="$releases/$id"
     [[ -d $path && ! -L $path ]] || continue
-    sha=${id%%-*}
     rm -rf -- "$path" || {
       printf 'DSS deploy: warning: could not remove old code release %s\n' "$id" >&2
       continue
     }
-    if ! find "$releases" -mindepth 1 -maxdepth 1 -type d -name "$sha-*" -print -quit | grep -q .; then
-      docker image rm \
-        "$image_repo/frontend:$sha" \
-        "$image_repo/backend:$sha" \
-        "$image_repo/decision-models-service:$sha" >/dev/null 2>&1 \
-        || printf 'DSS deploy: warning: some unused images for %s could not be removed\n' "$sha" >&2
-    fi
+    docker image rm \
+      "$image_repo/frontend:$id" \
+      "$image_repo/backend:$id" \
+      "$image_repo/decision-models-service:$id" >/dev/null 2>&1 \
+      || printf 'DSS deploy: warning: some unused images for %s could not be removed\n' "$id" >&2
   done
 }
 

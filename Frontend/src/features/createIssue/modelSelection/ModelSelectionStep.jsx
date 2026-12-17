@@ -117,7 +117,19 @@ export const ModelSelectionStep = () => {
 
           return (
             <Grid key={model._id || model.name} item size={{ xs: 12, sm: 6, lg: 4 }}>
-              <Box sx={getCreateIssueModelTileSx(theme, selected)} onClick={() => handleSelectModel(model)}>
+              <Box
+                role="button"
+                aria-pressed={selected}
+                tabIndex={0}
+                onClick={() => handleSelectModel(model)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    handleSelectModel(model);
+                  }
+                }}
+                sx={getCreateIssueModelTileSx(theme, selected)}
+              >
                 {selected && (
                   <Box sx={getCreateIssueModelSelectedBadgeSx(theme)}>
                     <CheckCircleOutlineIcon sx={{ fontSize: 16 }} />
