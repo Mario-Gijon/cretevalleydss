@@ -88,7 +88,7 @@ describe("Expression domains", () => {
     vi.stubEnv("VITE_OBJECTIVE_DECISION_V2_ENABLED", "true");
     renderStep({ criteria: [expert, manual], items: [...alternatives,
       { id: "manual-1", name: "Manual 1" }, { id: "manual-2", name: "Manual 2" }] });
-    expect(screen.getAllByText("One or more alternatives do not come from GIS. Objective values cannot be used, so expert evaluation is required.")).toHaveLength(1);
+    expect(screen.getByText("One or more alternatives do not come from GIS. Objective values cannot be used, so expert evaluation is required.").closest('[role="alert"]')).toHaveClass("MuiAlert-standardInfo");
     expect(screen.getByRole("button", { name: "Objective values" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Expert evaluation" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Common domain")).toBeInTheDocument();

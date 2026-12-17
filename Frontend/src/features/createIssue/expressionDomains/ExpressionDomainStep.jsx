@@ -199,7 +199,7 @@ export const ExpressionDomainStep = () => {
         </Stack>
       </Stack>
 
-      {manualAlternatives && <Alert severity="warning">
+      {manualAlternatives && <Alert severity="info">
         One or more alternatives do not come from GIS. Objective values cannot be used, so expert evaluation is required.
       </Alert>}
 
