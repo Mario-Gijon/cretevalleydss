@@ -191,17 +191,6 @@ services:
         condition: service_healthy
     restart: "no"
 
-  gis-qwc2-e2e:
-    image: cretevalleygis-qwc2:latest
-    ports:
-      - "127.0.0.1:15176:5175"
-    volumes:
-      - qgis_world_data:/io/data:ro
-    depends_on:
-      gis-qgis-server-e2e:
-        condition: service_started
-    restart: "no"
-
   model-forge-e2e:
     image: cretevalleydss-model-forge:latest
     working_dir: /app

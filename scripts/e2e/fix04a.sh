@@ -89,7 +89,7 @@ start_stack() {
   compose --profile migrations run --rm gis-migrate-e2e upgrade head
   for service in mongo-e2e decision-models-service-e2e backend-e2e frontend-e2e \
     gis-postgis-e2e gis-qgis-server-e2e gis-backend-e2e gis-frontend-e2e \
-    gis-qwc2-e2e model-forge-e2e; do
+    model-forge-e2e; do
     wait_health "$service"
   done
   wait_url http://127.0.0.1:15175/api/health
@@ -104,7 +104,7 @@ verify_stack() {
   preflight
   for service in mongo-e2e decision-models-service-e2e backend-e2e frontend-e2e \
     gis-postgis-e2e gis-qgis-server-e2e gis-backend-e2e gis-frontend-e2e \
-    gis-qwc2-e2e model-forge-e2e; do
+    model-forge-e2e; do
     wait_health "$service"
   done
   wait_url http://127.0.0.1:15175/api/health
