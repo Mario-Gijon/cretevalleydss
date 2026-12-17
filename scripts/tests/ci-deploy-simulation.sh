@@ -93,6 +93,8 @@ JWT_SECRET=synthetic-access-secret
 JWT_REFRESH=synthetic-refresh-secret
 ORIGIN_FRONT=https://synthetic.example.test
 ORIGIN_BACK=https://synthetic.example.test
+DSS_TRUSTED_PROXY_CIDR=198.19.30.10/32
+OBJECTIVE_DECISION_V2_ENABLED=false
 ENVIRONMENT
 
 docker_log="$test_root/docker.log"

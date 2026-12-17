@@ -206,7 +206,7 @@ describe("authenticated GIS handoff", () => {
     expect(tooLarge.body.error.code).toBe("PUBLICATION_TOO_LARGE");
   });
 
-  it("rejects invalid IDs and is disabled outside the explicit development mode", async () => {
+  it("rejects invalid IDs and remains disabled when the feature flag is off", async () => {
     const noAuth = await request(app).post("/api/gis-integration/start").send({ draftContextId });
     expect(noAuth.status).toBe(401);
 
@@ -219,16 +219,19 @@ describe("authenticated GIS handoff", () => {
       .set(authed()).send({ draftContextId });
     expect(disabled.status).toBe(404);
 
-    vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
-    const productionDisabled = await request(app).post("/api/gis-integration/start")
-      .set(authed()).send({ draftContextId });
-    expect(productionDisabled.status).toBe(404);
-
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("GIS_FRONTEND_URL", "https://example.com/");
+    vi.stubEnv("GIS_FRONTEND_URL", "http://example.com/");
     const invalidDestination = await request(app).post("/api/gis-integration/start")
       .set(authed()).send({ draftContextId });
     expect(invalidDestination.status).toBe(503);
+  });
+
+  it("allows explicit production handoffs to the HTTPS GIS subpath", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("GIS_INTEGRATION_ENABLED", "true");
+    vi.stubEnv("GIS_FRONTEND_URL", "https://cretevalleydss.ujaen.es/gis/");
+    const { response, state } = await start();
+    expect(response.status).toBe(201);
+    expect(response.body.data.url).toBe(`https://cretevalleydss.ujaen.es/gis/?dss_state=${state}`);
   });
 });

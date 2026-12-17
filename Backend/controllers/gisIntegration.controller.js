@@ -12,11 +12,13 @@ const fail = (res, status, code, message) => res.status(status).json({
   error: { code, field: null, details: null },
 });
 
-const localFrontendUrl = () => {
+const configuredGisFrontendUrl = () => {
   try {
     const url = new URL(process.env.GIS_FRONTEND_URL || "");
-    if (url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname)
-      || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null;
+    const localHttp = process.env.NODE_ENV === "development" && url.protocol === "http:"
+      && ["localhost", "127.0.0.1"].includes(url.hostname) && url.pathname === "/";
+    const publicHttps = url.protocol === "https:" && /^\/(?:[A-Za-z0-9._~-]+\/)*$/.test(url.pathname);
+    if ((!localHttp && !publicHttps) || url.username || url.password || url.search || url.hash) return null;
     return url;
   } catch {
     return null;
@@ -62,8 +64,8 @@ export const startGisHandoff = (req, res) => {
   if (!integrationEnabled()) return fail(res, 404, "GIS_INTEGRATION_DISABLED", "GIS integration is disabled.");
   const draftContextId = typeof req.body?.draftContextId === "string" ? req.body.draftContextId : "";
   if (!UUID_RE.test(draftContextId)) return fail(res, 400, "INVALID_CONTEXT", "A valid draft context is required.");
-  const gisUrl = localFrontendUrl();
-  if (!gisUrl) return fail(res, 503, "GIS_FRONTEND_NOT_CONFIGURED", "The local GIS frontend URL is not configured.");
+  const gisUrl = configuredGisFrontendUrl();
+  if (!gisUrl) return fail(res, 503, "GIS_FRONTEND_NOT_CONFIGURED", "The GIS frontend URL is not configured.");
   pruneSessions();
   const state = randomBytes(32).toString("base64url");
   sessions.set(state, {

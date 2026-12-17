@@ -2,8 +2,7 @@ export const sessions = new Map();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
-export const integrationEnabled = () =>
-  process.env.NODE_ENV === "development" && process.env.GIS_INTEGRATION_ENABLED === "true";
+export const integrationEnabled = () => process.env.GIS_INTEGRATION_ENABLED === "true";
 
 export const pruneSessions = () => {
   const now = Date.now();

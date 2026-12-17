@@ -9,6 +9,7 @@ services:
     environment:
       - CHOKIDAR_USEPOLLING=true
       - VITE_MODEL_FORGE_ENABLED=true
+      - VITE_GIS_INTEGRATION_ENABLED=${GIS_INTEGRATION_ENABLED:-true}
       - VITE_GIS_INTEGRATION_URL=${GIS_FRONTEND_URL:-http://localhost:5177}
     command:
       - sh

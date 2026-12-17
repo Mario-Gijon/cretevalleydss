@@ -8,9 +8,14 @@ services:
       dockerfile: docker/frontend/Dockerfile
       args:
         VITE_MODEL_FORGE_ENABLED: "false"
+        VITE_GIS_INTEGRATION_ENABLED: ${GIS_INTEGRATION_ENABLED:-false}
+        VITE_GIS_INTEGRATION_URL: ${GIS_FRONTEND_URL:-}
+        VITE_OBJECTIVE_DECISION_V2_ENABLED: ${OBJECTIVE_DECISION_V2_ENABLED:-false}
     restart: unless-stopped
     ports:
       - "${DSS_HTTP_BIND:?DSS_HTTP_BIND is required}:${DSS_HTTP_PORT:?DSS_HTTP_PORT is required}:80"
+    environment:
+      DSS_TRUSTED_PROXY_CIDR: ${DSS_TRUSTED_PROXY_CIDR:?Set the exact trusted reverse proxy source CIDR}
     networks:
       - frontend-edge
       - dss-internal

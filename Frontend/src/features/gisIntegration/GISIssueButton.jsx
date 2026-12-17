@@ -2,11 +2,12 @@ import { Button } from "@mui/material";
 import PublicIcon from "@mui/icons-material/Public";
 
 import { configuredGisUrl } from "../auth/logic/gisLoginReturn";
+import { isGisIntegrationEnabled } from "../../services/gisIntegration.service";
 
 const buildIssueUrl = (issueId, returnView, returnTab) => {
   const id = String(issueId || "").trim();
   const url = configuredGisUrl();
-  if (!url || !/^[a-f0-9]{24}$/i.test(id)) return null;
+  if (!isGisIntegrationEnabled() || !url || !/^[a-f0-9]{24}$/i.test(id)) return null;
   url.searchParams.set("dss_issue_id", id);
   const view = returnView === "finished" ? "finished" : "active";
   url.searchParams.set("dss_return_view", view);

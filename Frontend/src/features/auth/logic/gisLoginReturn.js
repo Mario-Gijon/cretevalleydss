@@ -8,8 +8,8 @@ export function configuredGisUrl(raw = import.meta.env.VITE_GIS_INTEGRATION_URL,
     const url = new URL(raw);
     const localHttp = development && url.protocol === "http:"
       && ["localhost", "127.0.0.1"].includes(url.hostname);
-    if ((!localHttp && url.protocol !== "https:") || url.username || url.password
-      || url.pathname !== "/" || url.search || url.hash) return null;
+    const publicPath = url.protocol === "https:" && /^\/(?:[A-Za-z0-9._~-]+\/)*$/.test(url.pathname);
+    if ((!localHttp && !publicPath) || url.username || url.password || url.search || url.hash) return null;
     return url;
   } catch {
     return null;

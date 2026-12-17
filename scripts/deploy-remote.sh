@@ -47,9 +47,16 @@ done
 [[ $(sed -n 's/^DSS_HTTP_PORT=//p' "$release/.deploy-config") == "$http_port" ]] \
   || fail 'release port metadata is invalid'
 
-for key in MONGODB_URI MONGODB_DB_NAME JWT_SECRET JWT_REFRESH ORIGIN_FRONT ORIGIN_BACK; do
+for key in MONGODB_URI MONGODB_DB_NAME JWT_SECRET JWT_REFRESH ORIGIN_FRONT ORIGIN_BACK DSS_TRUSTED_PROXY_CIDR; do
   grep -Eq "^${key}=.+" "$release/.env.production" || fail 'runtime configuration is missing a required setting'
 done
+if grep -Eq '^GIS_INTEGRATION_ENABLED=true$' "$release/.env.production"; then
+  for key in GIS_FRONTEND_URL GIS_SERVICE_URL GIS_SERVICE_TOKEN; do
+    grep -Eq "^${key}=.+" "$release/.env.production" || fail 'GIS integration is enabled but its production configuration is incomplete'
+  done
+fi
+grep -Eq '^OBJECTIVE_DECISION_V2_ENABLED=(true|false)$' "$release/.env.production" \
+  || fail 'runtime configuration must explicitly set OBJECTIVE_DECISION_V2_ENABLED to true or false'
 if grep -Eq '^[A-Za-z_][A-Za-z0-9_]*=.*<[^>]+>.*$' "$release/.env.production"; then
   fail 'runtime configuration still contains example placeholder values'
 fi
@@ -74,7 +81,8 @@ dc_for() {
     DSS_IMAGE_TAG="$tag" \
     DSS_HTTP_BIND="$bind" \
     DSS_HTTP_PORT="$port" \
-    docker compose --project-name "$project" --file "$directory/docker-compose.yml" "$@"
+    docker compose --project-name "$project" --env-file "$directory/.env.production" \
+      --file "$directory/docker-compose.yml" "$@"
 }
 
 wait_healthy() {

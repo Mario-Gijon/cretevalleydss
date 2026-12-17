@@ -76,9 +76,16 @@ fi
 ssh-keygen -F "$known_host" -f "$DSS_SSH_KNOWN_HOSTS" >/dev/null 2>&1 \
   || fail 'DSS_SSH_KNOWN_HOSTS has no verified key for DSS_SSH_HOST and DSS_SSH_PORT'
 
-for key in MONGODB_URI MONGODB_DB_NAME JWT_SECRET JWT_REFRESH ORIGIN_FRONT ORIGIN_BACK; do
+for key in MONGODB_URI MONGODB_DB_NAME JWT_SECRET JWT_REFRESH ORIGIN_FRONT ORIGIN_BACK DSS_TRUSTED_PROXY_CIDR; do
   grep -Eq "^${key}=.+" "$DSS_ENV_FILE" || fail 'DSS_ENV_FILE is missing a required runtime setting'
 done
+if grep -Eq '^GIS_INTEGRATION_ENABLED=true$' "$DSS_ENV_FILE"; then
+  for key in GIS_FRONTEND_URL GIS_SERVICE_URL GIS_SERVICE_TOKEN; do
+    grep -Eq "^${key}=.+" "$DSS_ENV_FILE" || fail 'GIS integration is enabled but DSS_ENV_FILE is incomplete'
+  done
+fi
+grep -Eq '^OBJECTIVE_DECISION_V2_ENABLED=(true|false)$' "$DSS_ENV_FILE" \
+  || fail 'DSS_ENV_FILE must explicitly set OBJECTIVE_DECISION_V2_ENABLED to true or false'
 if grep -Eq '^[A-Za-z_][A-Za-z0-9_]*=.*<[^>]+>.*$' "$DSS_ENV_FILE"; then
   fail 'DSS_ENV_FILE still contains example placeholder values'
 fi

@@ -5,16 +5,18 @@ const API = import.meta.env.VITE_API_BACK;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
-export const isGisHandoffAvailable = () => import.meta.env.DEV && Boolean(configuredGisUrl());
+export const isGisIntegrationEnabled = () => import.meta.env.VITE_GIS_INTEGRATION_ENABLED === "true";
+export const isGisHandoffAvailable = () => isGisIntegrationEnabled() && Boolean(configuredGisUrl());
 
 export function openGisDraftUrl(id) {
+  if (!isGisIntegrationEnabled()) return null;
   const destination = configuredGisUrl();
   if (!destination || !UUID_RE.test(id || "")) return null;
   destination.searchParams.set("dss_draft_id", id);
   return validateGisLoginReturn(destination.toString(), configuredGisUrl());
 }
 
-export const getIndependentGisUrl = () => configuredGisUrl()?.toString() ?? null;
+export const getIndependentGisUrl = () => isGisIntegrationEnabled() ? configuredGisUrl()?.toString() ?? null : null;
 
 async function request(path, body) {
   const response = await authFetch(`${API}/gis-integration/${path}`, {
@@ -34,9 +36,10 @@ async function request(path, body) {
 }
 
 export async function startGisHandoff(draftContextId) {
+  if (!isGisHandoffAvailable()) throw new Error("The GIS integration is not configured.");
   if (!UUID_RE.test(draftContextId || "")) throw new Error("The draft context is invalid.");
   const configuredUrl = configuredGisUrl();
-  if (!configuredUrl) throw new Error("The local GIS integration is not configured.");
+  if (!configuredUrl) throw new Error("The GIS integration is not configured.");
   const data = await request("start", { draftContextId });
   const destination = validateGisLoginReturn(data?.url, configuredUrl);
   if (!destination || !new URL(destination).searchParams.has("dss_state")) {

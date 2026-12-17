@@ -100,6 +100,8 @@ services:
         VITE_MODEL_FORGE_ENABLED: "false"
     ports:
       - "127.0.0.1:5174:80"
+    environment:
+      DSS_TRUSTED_PROXY_CIDR: 127.0.0.1/32
     depends_on:
       backend:
         condition: service_healthy

@@ -36,6 +36,14 @@ describe("GIS authentication return", () => {
     expect(configuredGisUrl("https://gis.example.test/", false)?.origin).toBe("https://gis.example.test");
   });
 
+  it("preserves a configured HTTPS GIS subpath in login returns", () => {
+    const productionGis = new URL("https://cretevalleydss.ujaen.es/gis/");
+    const issue = productionGis.toString() + "?dss_issue_id=" + issueId + "&dss_return_view=finished";
+    expect(configuredGisUrl(productionGis.toString(), false)?.pathname).toBe("/gis/");
+    expect(validateGisLoginReturn(issue, productionGis)).toBe(issue);
+    expect(validateGisLoginReturn("https://evil.example/gis/?dss_state=" + "a".repeat(43), productionGis)).toBeNull();
+  });
+
   it("returns only one configured GIS destination from the DSS login query", () => {
     vi.stubEnv("VITE_GIS_INTEGRATION_URL", root);
     try {

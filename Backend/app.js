@@ -17,12 +17,21 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const getAllowedOrigins = () => {
+  let gisOrigin = "";
+  try {
+    const gisUrl = new URL(process.env.GIS_FRONTEND_URL || "");
+    const localHttp = process.env.NODE_ENV === "development" && gisUrl.protocol === "http:"
+      && ["localhost", "127.0.0.1"].includes(gisUrl.hostname);
+    if ((gisUrl.protocol === "https:" || localHttp) && !gisUrl.username && !gisUrl.password) {
+      gisOrigin = gisUrl.origin;
+    }
+  } catch { /* GIS may be disabled or unavailable in standalone deployments. */ }
   return [
     process.env.ORIGIN_FRONT,
     process.env.ORIGIN_BACK,
     process.env.ORIGIN_CRETEVALLEY,
     process.env.ORIGIN_SULEIMAN,
-    process.env.GIS_FRONTEND_URL,
+    gisOrigin,
   ].filter(Boolean);
 };
 
