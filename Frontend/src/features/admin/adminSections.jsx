@@ -8,6 +8,8 @@ import AssessmentIcon from "@mui/icons-material/Assessment";
 /**
  * Metadatos de secciones del dominio Admin.
  */
+const modelForgeEnabled = import.meta.env.VITE_MODEL_FORGE_ENABLED === "true";
+
 export const ADMIN_SECTIONS = [
   {
     key: "experts",
@@ -57,7 +59,7 @@ export const ADMIN_SECTIONS = [
     icon: <BugReportIcon />,
     group: "Monitoring",
   },
-];
+].filter((section) => section.key !== "model-forge" || modelForgeEnabled);
 
 /**
  * Busca una seccion de admin por clave.

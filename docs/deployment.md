@@ -1,111 +1,73 @@
-# Deployment Docker Setup
+# DSS deployment with GitLab CI/CD
 
-This document covers the real deployment workflow used by the project:
+## What is deployed
 
-- local image build and push from the repository root
-- server deployment from Docker Hub images
+The production Compose project contains only the DSS frontend, backend, and Decision Models Service. MongoDB remains external. The GIS and Model Forge services are not deployed.
 
-ModelForge is not part of production deployment at this time. It remains a local/development tool.
+The frontend is the only service with a host port. Nginx serves the frontend and proxies /api/ to the backend over the Compose internal network. The backend and Decision Models Service have no published host ports. The backend has outbound access for MongoDB Atlas; the Decision Models Service stays on the internal network only.
 
-## Main files
+The production frontend omits the Model Forge admin section and redirects direct visits to it. The local development Compose explicitly enables that section and keeps its Model Forge service. GIS integration remains disabled in production unless separately configured; this deployment does not add a GIS dependency.
 
-- `docker-compose.dev.yml`: local development from source with hot reload
-- `docker-compose.yml`: canonical production deployment compose copied to the server
-- `.env.production.example`: template for the server-only runtime configuration
-- `build_and_push.sh`: local build and push script
-- `deploy.sh`: server deploy script
-- `docker/`: service Dockerfiles and nginx config
+## GitLab pipeline
 
-## Frontend production behavior
+- A push to desarrollo starts the development deployment.
+- A push to protected main starts production deployment after the reviewed merge. Protect main and require the UJA review process before merging; the production job refuses an unprotected ref.
+- Jobs from all other branches and pipeline sources, and jobs on unprotected deployment branches, are rejected by rules and by a second branch/job check in the deployment script.
+- Separate resource groups serialize development and production deployments. Each job has a 45 minute timeout.
+- No runner tag is specified. The UJA must assign a runner that accepts untagged jobs and provides Bash, Git, SSH, ssh-keygen, tar, install, and mktemp.
 
-The production frontend image is built with:
+The runner archives the exact pipeline commit and sends it with the environment file over SSH. The server builds three local images, each tagged with the full Git SHA, then updates its environment-specific Compose project. No app image registry is involved, and the deployment user runs Docker without sudo.
 
-- `VITE_API_BACK=/api`
-- `VITE_MODE=production`
+The remote script checks all three container health checks for up to five minutes. If an update fails after containers begin changing, it starts the previous release and checks its health before restoring the current-release link. A failed first deployment is stopped. It never uses Compose volume removal or Docker volume pruning. Cleanup retains the current release and the four most recent earlier releases, then attempts to remove only unused SHA-tagged images belonging to that environment.
 
-Nginx serves the React build, applies React Router fallback with `try_files`, and proxies `/api/` to `http://backend:5000`.
+## GitLab variables
 
-Backend and DecisionModelsService are internal-only in production Compose. The only public HTTP entrypoint is `frontend` on host port `80`.
+Create these variables twice, with environment scopes exactly desarrollo and production. Keep the values different where they carry environment configuration. Protect both deployment branches so protected file variables are available; keep secret variables protected and masked as appropriate.
 
-## Production runtime configuration
+| Variable | Type | Purpose |
+| --- | --- | --- |
+| DSS_SSH_HOST | Variable | UJA deployment host for this environment |
+| DSS_SSH_USER | Variable | Unprivileged deployment account |
+| DSS_SSH_PORT | Variable | SSH port assigned by UJA |
+| DSS_SSH_PRIVATE_KEY | File | Dedicated key accepted for that deployment account |
+| DSS_SSH_KNOWN_HOSTS | File | Verified host key entry for the configured host and port |
+| DSS_DEPLOY_ROOT | Variable | One directory name under the account home, shared by the two environment scopes |
+| DSS_HTTP_BIND | Variable | IPv4 address the reverse proxy can reach on this host |
+| DSS_HTTP_PORT | Variable | Host port assigned to this environment by UJA |
+| DSS_ENV_FILE | File | Runtime settings and secrets for this environment |
 
-Production secrets and external configuration are injected into the backend at container
-runtime from `.env.production` beside `docker-compose.yml` on the server. They are not
-copied into or baked into Docker images.
+Do not use the Real Jaén SSH identity, runner tag, host, user, paths, or port. Obtain each value from UJA. Verify the SSH host key fingerprint out of band before adding it to DSS_SSH_KNOWN_HOSTS. The private key must not require an interactive passphrase.
 
-The compose file keeps only non-secret, container-internal settings in version control:
+DSS_ENV_FILE follows .env.production.example. Configure distinct MongoDB Atlas database names, database credentials/URIs, JWT secrets, origins, and any mail credentials for development and production. The deployment checks required keys and rejects example placeholders without printing values. Never store real values in the repository or pipeline YAML.
 
-- `NODE_ENV=production`
-- `PORT=5000`
-- `DECISION_MODELS_SERVICE_BASE_URL=http://decision-models-service:7000`
+The port inside the frontend container remains 80. UJA must choose DSS_HTTP_BIND and DSS_HTTP_PORT for each environment and configure its reverse proxy to forward the existing production hostname https://cretevalleydss.ujaen.es to the production binding. The production host port is intentionally unset in the repository until UJA confirms it.
 
-Do not commit real `.env` files or secrets. The root `.env.production` is ignored by Git and
-excluded from Docker build contexts.
+## Security follow-up before production
 
-## Build and push images
+The local dependency audit found high and critical issues in backend production dependencies and in frontend build dependencies. The backend runtime image also uses Node 20, which reached end of life on 2026-04-30. Track dependency remediation and migration to a supported Node LTS as a separate security milestone before the first production merge. No bulk dependency update was applied. A container OS and Python dependency vulnerability scanner was not available locally, so UJA's image audit remains necessary.
 
-Use the repository script:
+## Server prerequisites
 
-```bash
-./build_and_push.sh
-```
+UJA must provide:
 
-By default it builds and pushes:
+- Docker Engine, the Docker Compose v2 plugin, and flock available to the deployment user without sudo.
+- SSH access from the selected runner to the host and a home directory writable only by that account.
+- The host port and bind address for each environment. If the UJA reverse proxy runs on this host, it can use a loopback binding; otherwise UJA must choose a reachable host interface and firewall policy.
+- Protected desarrollo and main branches, with merge approvals and push restrictions configured on main; runner access to untagged jobs, or an agreed UJA-owned runner tag added before enabling the pipeline.
+- Separate MongoDB Atlas databases and credentials for desarrollo and production.
 
-- `mariogijon/cretevalleydss_backend:latest`
-- `mariogijon/cretevalleydss_frontend:latest`
-- `mariogijon/cretevalleydss_decision-models-service:latest`
+## First development deployment
 
-You can override the Docker Hub namespace or project prefix with:
+1. UJA provisions the deployment account, Docker permissions, runner, SSH key, verified host key, directory name, bind address, and development port.
+2. Add the desarrollo-scoped GitLab variables above. Put development-only MongoDB credentials and JWT secrets in its DSS_ENV_FILE.
+3. Ensure the GitLab project has a desarrollo branch and that the deployment runner accepts this job.
+4. After the repository changes are reviewed, push the chosen commit to the GitLab desarrollo branch to start the first pipeline.
+5. Confirm the job reports all three services healthy, then test the development hostname or assigned port and inspect the server Compose project.
 
-```bash
-DOCKERHUB_USER=myuser DOCKER_PROJECT=cretevalleydss ./build_and_push.sh
-```
+For production, UJA should configure the production-scoped variables and reverse proxy, then allow the main job only after the administrators review and merge the request.
 
-## Server deployment
+## Local and legacy scripts
 
-### One-time server setup
+docker-compose.dev.yml remains the local hot-reload environment with GIS and Model Forge. The production-style validation should use a separate Compose project and a synthetic database. Do not point it at either Atlas database.
 
-Create a deployment directory on the server containing only:
-
-- `docker-compose.yml`
-- `deploy.sh`
-- `.env.production.example`
-
-Create the server-only runtime file from the example, fill in the real production values,
-and restrict it to the deployment operator:
-
-```bash
-cp .env.production.example .env.production
-chmod 600 .env.production
-chmod +x deploy.sh
-```
-
-The server does not need a source checkout. Keep `.env.production` only on the server; Docker
-Compose injects it into the backend at runtime.
-
-### Normal future deployments
-
-Deploy or refresh from that folder with the same command every time:
-
-```bash
-./deploy.sh
-```
-
-The script checks that `.env.production` exists before it starts containers, then runs:
-
-```bash
-sudo docker-compose pull
-sudo docker-compose up -d --remove-orphans
-sudo docker-compose ps
-```
-
-It does not remove volumes and is safe for repeated deployments.
-
-## Service layout
-
-- `frontend`: public Nginx container on port `80`
-- `backend`: internal Express API on port `5000`
-- `decision-models-service`: internal FastAPI service on port `7000`
-
-Backend calls DMS internally at `http://decision-models-service:7000`.
+deploy.sh is an optional direct deployment helper for an operator already logged in to the target host; it uses the same SHA release and rollback script and does not use sudo. GitLab uses scripts/ci-deploy.sh. build_and_push.sh is the earlier Docker Hub workflow and is not called by GitLab; do not run it for this deployment.

@@ -16,6 +16,7 @@ import AdminLogsSection from "./logs/AdminLogsSection";
  */
 const AdminView = () => {
   const location = useLocation();
+  const modelForgeEnabled = import.meta.env.VITE_MODEL_FORGE_ENABLED === "true";
 
   return (
     <Routes location={location}>
@@ -47,11 +48,11 @@ const AdminView = () => {
       />
       <Route
         path="model-forge"
-        element={(
+        element={modelForgeEnabled ? (
           <AdminSectionShell sectionKey="model-forge">
             <AdminModelForgeSection />
           </AdminSectionShell>
-        )}
+        ) : <Navigate to="/dashboard/admin" replace />}
       />
       <Route
         path="reports"

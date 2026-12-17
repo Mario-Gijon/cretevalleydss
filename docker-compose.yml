@@ -1,20 +1,33 @@
+name: ${DSS_COMPOSE_PROJECT_NAME:-cretevalleydss}
+
 services:
   frontend:
-    image: mariogijon/cretevalleydss_frontend:latest
+    image: local/cretevalleydss-${DSS_DEPLOY_ENV:?DSS_DEPLOY_ENV is required}/frontend:${DSS_IMAGE_TAG:?DSS_IMAGE_TAG must be a commit SHA}
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      args:
+        VITE_MODEL_FORGE_ENABLED: "false"
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "${DSS_HTTP_BIND:?DSS_HTTP_BIND is required}:${DSS_HTTP_PORT:?DSS_HTTP_PORT is required}:80"
+    networks:
+      - frontend-edge
+      - dss-internal
     depends_on:
       - backend
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
-      interval: 30s
+      interval: 15s
       timeout: 5s
       start_period: 20s
-      retries: 3
+      retries: 5
 
   backend:
-    image: mariogijon/cretevalleydss_backend:latest
+    image: local/cretevalleydss-${DSS_DEPLOY_ENV:?DSS_DEPLOY_ENV is required}/backend:${DSS_IMAGE_TAG:?DSS_IMAGE_TAG must be a commit SHA}
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
     restart: unless-stopped
     env_file:
       - ./.env.production
@@ -24,6 +37,9 @@ services:
       DECISION_MODELS_SERVICE_BASE_URL: http://decision-models-service:7000
     expose:
       - "5000"
+    networks:
+      - dss-internal
+      - dss-egress
     depends_on:
       - decision-models-service
     healthcheck:
@@ -32,23 +48,34 @@ services:
         - node
         - -e
         - "fetch('http://127.0.0.1:5000/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
-      interval: 30s
+      interval: 15s
       timeout: 5s
       start_period: 20s
-      retries: 3
+      retries: 5
 
   decision-models-service:
-    image: mariogijon/cretevalleydss_decision-models-service:latest
+    image: local/cretevalleydss-${DSS_DEPLOY_ENV:?DSS_DEPLOY_ENV is required}/decision-models-service:${DSS_IMAGE_TAG:?DSS_IMAGE_TAG must be a commit SHA}
+    build:
+      context: .
+      dockerfile: docker/decision-models-service/Dockerfile
     restart: unless-stopped
     expose:
       - "7000"
+    networks:
+      - dss-internal
     healthcheck:
       test:
         - CMD
         - python
         - -c
         - import urllib.request; urllib.request.urlopen('http://127.0.0.1:7000/health', timeout=3).read()
-      interval: 30s
+      interval: 15s
       timeout: 5s
-      start_period: 20s
-      retries: 3
+      start_period: 40s
+      retries: 5
+
+networks:
+  frontend-edge:
+  dss-internal:
+    internal: true
+  dss-egress:

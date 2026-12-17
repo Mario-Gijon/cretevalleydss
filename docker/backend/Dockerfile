@@ -1,14 +1,15 @@
+FROM oven/bun:1 AS dependencies
+
+WORKDIR /app
+
+COPY ./Backend/package.json ./Backend/bun.lockb ./
+RUN bun install --production --frozen-lockfile
+
 FROM node:20-bookworm-slim
 
 WORKDIR /app
 
-# Copiamos solo manifests primero para cachear dependencias
-COPY ./Backend/package.json ./Backend/package-lock.json* ./
-
-# Si NO tienes package-lock.json, cambia esto por: RUN npm install --omit=dev
-RUN npm ci --omit=dev || npm install --omit=dev
-
-# Copiamos el resto del backend
+COPY --from=dependencies /app/node_modules ./node_modules
 COPY ./Backend .
 
 ENV NODE_ENV=production
