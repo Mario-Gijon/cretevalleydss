@@ -19,7 +19,7 @@ describe("IssueResultsAnalysis", () => {
     await IssueResultsAnalysis.findOneAndUpdate(
       { issue, executionKey: "base" },
       { $set: { genericAnalysis: { facts: { phaseCount: 2 }, interpretation: "replaced", visualizations: [] }, generatedAt: replacedAt } },
-      { new: true }
+      { returnDocument: "after" }
     );
     const entries = await IssueResultsAnalysis.find({ issue }).lean();
     expect(entries).toHaveLength(1);

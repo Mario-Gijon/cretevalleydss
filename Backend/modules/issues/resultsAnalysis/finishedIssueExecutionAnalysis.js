@@ -118,7 +118,7 @@ const generateAndReplace = async ({
         generatedAt,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   ).lean();
   return serializePersistedExecutionAnalysis(entry);
 };

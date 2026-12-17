@@ -121,7 +121,7 @@ const registerUserTimelineEvent = async ({
           history: historyEntry,
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     ),
     session
   );

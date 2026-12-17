@@ -19,6 +19,7 @@ const path = "/api/auth/gis/drafts";
 const origin = "http://localhost:5177";
 const sessionTokens = new Map();
 vi.hoisted(() => {
+  process.env.OBJECTIVE_DECISION_V2_ENABLED = "false";
   process.env.GIS_FRONTEND_URL = "http://localhost:5177";
   process.env.JWT_SECRET = "issue-draft-session-test-secret";
   process.env.JWT_REFRESH = "issue-draft-refresh-test-secret";
@@ -27,26 +28,6 @@ const { default: app } = await import("../app.js");
 const signAs = (uid) => sessionTokens.get(uid);
 const bearer = (uid) => `Bearer ${signAs(uid)}`;
 const cookie = (uid) => `dssAccessToken=${signAs(uid)}`;
-
-it("rejects objective decision input through the public creation API", async () => {
-  const publicationId = "c7a39d4d-0f09-4e87-aac2-a67a1fd84625";
-  const response = await request(app).post("/api/issues")
-    .set("Authorization", bearer(alice))
-    .send({ issueInfo: {
-      inputContractVersion: 2, selectedModelId: "0123456789abcdef01234567",
-      issueName: "Synthetic objective issue", issueDescription: "Isolated API check",
-      addedExperts: ["expert@example.test"], expressionDomainConfig: null,
-      alternatives: ["a", "b"].map((id, index) => ({ id, name: `Area ${id}`, gisSource: {
-        provider: "cretevalley-gis", publicationId,
-        geometryId: index ? "b27e810d-4fe5-4ad9-9348-9067f680f4f3" : "a27e810d-4fe5-4ad9-9348-9067f680f4f3",
-      } })),
-      criteria: [{ id: "area", name: "Area", type: "benefit", evaluationMode: "objective", children: [],
-        gisSource: { provider: "cretevalley-gis", publicationId, criterionId: "geometry-area-ha" } }],
-    } });
-  expect(response.status).toBe(400);
-  expect(response.body.error.code).toBe("DECISION_INPUT_CONTRACT_DISABLED");
-  expect(await Issue.countDocuments()).toBe(0);
-});
 
 beforeEach(async () => {
   sessionTokens.clear();
@@ -72,6 +53,26 @@ afterEach(() => {
 });
 
 describe("private Issue drafts", () => {
+  it("rejects objective decision input through the public creation API", async () => {
+    const publicationId = "c7a39d4d-0f09-4e87-aac2-a67a1fd84625";
+    const response = await request(app).post("/api/issues")
+      .set("Authorization", bearer(alice))
+      .send({ issueInfo: {
+        inputContractVersion: 2, selectedModelId: "0123456789abcdef01234567",
+        issueName: "Synthetic objective issue", issueDescription: "Isolated API check",
+        addedExperts: ["expert@example.test"], expressionDomainConfig: null,
+        alternatives: ["a", "b"].map((id, index) => ({ id, name: `Area ${id}`, gisSource: {
+          provider: "cretevalley-gis", publicationId,
+          geometryId: index ? "b27e810d-4fe5-4ad9-9348-9067f680f4f3" : "a27e810d-4fe5-4ad9-9348-9067f680f4f3",
+        } })),
+        criteria: [{ id: "area", name: "Area", type: "benefit", evaluationMode: "objective", children: [],
+          gisSource: { provider: "cretevalley-gis", publicationId, criterionId: "geometry-area-ha" } }],
+      } });
+    expect(response.status, JSON.stringify(response.body)).toBe(400);
+    expect(response.body.error.code).toBe("DECISION_INPUT_CONTRACT_DISABLED");
+    expect(await Issue.countDocuments()).toBe(0);
+  });
+
   it("keeps generated GIS selections current across ordinary wizard edits and prunes only removed GIS sources", async () => {
     const projectId = "a3000000-0000-0000-0000-000000000001";
     const geometryId = "a4000000-0000-0000-0000-000000000001";

@@ -145,7 +145,7 @@ export const upsertIssueEvaluation = async ({
     },
     {
       upsert: true,
-      new: true,
+      returnDocument: "after",
       setDefaultsOnInsert: true,
       session,
     }

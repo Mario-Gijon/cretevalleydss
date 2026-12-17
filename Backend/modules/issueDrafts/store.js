@@ -156,7 +156,7 @@ export async function changeDraft(id, owner, version, fields) {
   const updated = await IssueDraft.findOneAndUpdate(
     { ...key, state: "active", version },
     update,
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   ).lean();
   if (updated) return updated;
   const current = await getDraft(id, owner);

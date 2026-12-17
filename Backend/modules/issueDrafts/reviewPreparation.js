@@ -110,7 +110,7 @@ export async function reviewIssueDraftPreparation({ id, owner, version, sessionI
   const updated = await IssueDraft.findOneAndUpdate(
     { ...draftFilter(id, owner), state: "active", version },
     { $set: { "gis.reviewedPreparation": review } },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   ).lean();
   if (!updated) {
     draft = await getDraft(id, owner);

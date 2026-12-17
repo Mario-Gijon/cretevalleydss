@@ -208,7 +208,7 @@ describe("verified GIS Issue sources", () => {
     });
   });
 
-  it("stores compact Mongo references and leaves legacy Issues without GIS", () => {
+  it("stores compact Mongo references and leaves legacy Issues without GIS", async () => {
     const id = () => new mongoose.Types.ObjectId();
     const ownerId = id();
     const baseIssue = {
@@ -257,7 +257,7 @@ describe("verified GIS Issue sources", () => {
         }],
       },
     });
-    expect(issue.validateSync()).toBeUndefined();
+    await expect(issue.validate()).resolves.toBeUndefined();
     expect(issue.gisIntegration.criteria[0].values[0].value).toBe(823.5);
     expect(issue.gisIntegration.criteria[0].values[1]).toMatchObject({
       value: 0,

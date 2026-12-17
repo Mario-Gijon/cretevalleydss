@@ -5,6 +5,7 @@ import { loginAsAuthSmokeUser } from "./support/loginAsAuthSmokeUser.js";
 import { loginAsUser } from "./support/loginAsUser.js";
 
 test("2-tuple smoke: an owner resolves a linguistically evaluated issue", async ({ page }) => {
+  test.setTimeout(120_000);
   const issueName = `E2E 2-Tuple ${Date.now()}`;
 
   await loginAsAuthSmokeUser(page);

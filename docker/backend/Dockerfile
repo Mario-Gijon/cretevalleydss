@@ -5,7 +5,7 @@ WORKDIR /app
 COPY ./Backend/package.json ./Backend/bun.lockb ./
 RUN bun install --production --frozen-lockfile
 
-FROM node:20-bookworm-slim
+FROM node:24.24.0-bookworm-slim
 
 WORKDIR /app
 

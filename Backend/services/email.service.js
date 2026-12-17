@@ -1,34 +1,28 @@
-import brevo from "@getbrevo/brevo";
+import { BrevoClient } from "@getbrevo/brevo";
 import dotenv from "dotenv";
 import { createInternalError } from "../utils/common/errors.js";
 
 dotenv.config();
 
-const apiInstance = new brevo.TransactionalEmailsApi();
+const apiInstance = new BrevoClient({ apiKey: process.env.APIKEY_BREVO });
 
 const DEFAULT_SENDER = {
   name: "Crete Valley DSS",
   email: process.env.CRETEVALLEY_EMAIL || "cretevalleydss@ujaen.es",
 };
 
-apiInstance.setApiKey(
-  brevo.TransactionalEmailsApiApiKeys.apiKey,
-  process.env.APIKEY_BREVO
-);
-
 const createEmail = ({ subject, to, htmlContent }) => {
-  const email = new brevo.SendSmtpEmail();
-  email.subject = subject;
-  email.to = to;
-  email.sender = DEFAULT_SENDER;
-  email.htmlContent = htmlContent;
-
-  return email;
+  return {
+    subject,
+    to,
+    sender: DEFAULT_SENDER,
+    htmlContent,
+  };
 };
 
 const sendTransactionalEmail = async (email, failureMessage) => {
   try {
-    return await apiInstance.sendTransacEmail(email);
+    return await apiInstance.transactionalEmails.sendTransacEmail(email);
   } catch (error) {
     console.error(failureMessage, error);
 

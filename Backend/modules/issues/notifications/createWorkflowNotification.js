@@ -35,7 +35,7 @@ export const createWorkflowNotification = async ({
         requiresAction: false,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true, session }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true, session }
   );
 };
 

@@ -70,19 +70,17 @@ const userSchema = new Schema({
   },
 });
 
-userSchema.pre("save", async function hashPasswordOnSave(next) {
+userSchema.pre("save", async function hashPasswordOnSave() {
   try {
     if (!this.isNew && !this.isModified("password")) {
-      return next();
+      return;
     }
 
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
-
-    next();
   } catch (error) {
     console.error(error);
-    next(new Error("Failed hashing password"));
+    throw new Error("Failed hashing password", { cause: error });
   }
 });
 

@@ -649,7 +649,7 @@ export async function generateIssueDraft({
   const updated = await IssueDraft.findOneAndUpdate(
     compareAndSet,
     { $set: { wizard, gis, submission: null, lastGeneration }, $inc: { version: 1 } },
-    { new: true },
+    { returnDocument: "after" },
   ).lean();
   if (updated) return updated;
   const latest = await getDraft(id, owner);
