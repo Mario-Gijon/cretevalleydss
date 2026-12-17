@@ -15,8 +15,8 @@ const ActiveIssuesGrid = ({ issues = [], onOpenIssue, sx }) => {
   return (
     <Box sx={{ display: "grid", gap: 1.5, alignItems: "stretch",
       gridTemplateColumns: {
-        xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))",
-        md: "repeat(3, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))",
+        xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))",
+        lg: "repeat(3, minmax(0, 1fr))",
       }, ...sx }}>
       {(issues || []).map((issue) => (
         <ActiveIssueCard
