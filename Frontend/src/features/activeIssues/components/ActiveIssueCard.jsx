@@ -1,7 +1,6 @@
 import {
   Box,
   Divider,
-  Grid,
   LinearProgress,
   Stack,
   Tooltip,
@@ -270,7 +269,7 @@ const ActiveIssueCard = ({ issue, onOpenIssue }) => {
   const accent = alpha(resolveActiveIssuesToneColor(tone).dot, 0.9);
 
   return (
-    <Grid size={{ xs: 12, md: 6, xl: 4 }} key={issue.id}>
+    <Box sx={{ minWidth: 0 }}>
       <IssuesGridCard elevation={0} sx={{ height: { xs: "auto", md: ISSUES_GRID_CARD_HEIGHT } }}>
         <Box
           onClick={() => onOpenIssue?.(issue)}
@@ -385,7 +384,7 @@ const ActiveIssueCard = ({ issue, onOpenIssue }) => {
           </Box>
         </Box>
       </IssuesGridCard>
-    </Grid>
+    </Box>
   );
 };
 

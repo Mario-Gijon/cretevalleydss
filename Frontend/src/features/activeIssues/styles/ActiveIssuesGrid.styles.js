@@ -34,7 +34,7 @@ export const ISSUES_GRID_CARD_HEIGHT = 262;
  */
 export const getActiveIssuesDesktopGridHeightSx = (theme) => ({
   height: {
-    lg: `calc(${ISSUES_GRID_CARD_HEIGHT * 3}px + ${theme.spacing(3)})`,
+    lg: `calc(${ISSUES_GRID_CARD_HEIGHT * 2}px + ${theme.spacing(1.5)})`,
     xl: `calc(${ISSUES_GRID_CARD_HEIGHT * 2}px + ${theme.spacing(1.5)})`,
   },
 });

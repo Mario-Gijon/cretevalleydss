@@ -1,4 +1,4 @@
-import { Grid } from "@mui/material";
+import { Box } from "@mui/material";
 
 import ActiveIssueCard from "./ActiveIssueCard";
 
@@ -13,7 +13,11 @@ import ActiveIssueCard from "./ActiveIssueCard";
  */
 const ActiveIssuesGrid = ({ issues = [], onOpenIssue, sx }) => {
   return (
-    <Grid container spacing={1.5} sx={sx}>
+    <Box sx={{ display: "grid", gap: 1.5, alignItems: "stretch",
+      gridTemplateColumns: {
+        xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))",
+        md: "repeat(3, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))",
+      }, ...sx }}>
       {(issues || []).map((issue) => (
         <ActiveIssueCard
           key={issue.id}
@@ -21,7 +25,7 @@ const ActiveIssuesGrid = ({ issues = [], onOpenIssue, sx }) => {
           onOpenIssue={onOpenIssue}
         />
       ))}
-    </Grid>
+    </Box>
   );
 };
 
