@@ -40,6 +40,7 @@ services:
     networks:
       - dss-internal
       - dss-egress
+      - dss-gis-upstream
     depends_on:
       - decision-models-service
     healthcheck:
@@ -79,3 +80,8 @@ networks:
   dss-internal:
     internal: true
   dss-egress:
+  dss-gis-upstream:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${DSS_GIS_UPSTREAM_SUBNET:-10.254.249.0/24}

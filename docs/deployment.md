@@ -2,9 +2,9 @@
 
 ## What is deployed
 
-The production Compose project contains only the DSS frontend, backend, and Decision Models Service. MongoDB remains external. The GIS and Model Forge services are not deployed.
+The DSS production Compose project contains the DSS frontend, backend, and Decision Models Service. MongoDB remains external. The GIS is a separate Compose project and can be added later; Model Forge is not deployed.
 
-The frontend is the only service with a host port. Nginx serves the frontend and proxies /api/ to the backend over the Compose internal network. The backend and Decision Models Service have no published host ports. The backend has outbound access for MongoDB Atlas; the Decision Models Service stays on the internal network only.
+The frontend is the only service with a host port. Nginx serves the frontend, proxies /api/ to the backend, and forwards /gis/ to the optional GIS frontend over the shared edge network. The GIS route resolves its target when requested, so DSS starts normally while GIS is absent; requests to /gis/ return a gateway error until GIS is attached. The backend and Decision Models Service have no published host ports. The backend has outbound access for MongoDB Atlas; the Decision Models Service stays on the internal network only. A dedicated internal network is reserved for GIS backend authentication and service calls.
 
 The production frontend omits the Model Forge admin section and redirects direct visits to it. The local development Compose explicitly enables that section and keeps its Model Forge service. GIS integration remains disabled in production unless separately configured; this deployment does not add a GIS dependency.
 
