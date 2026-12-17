@@ -54,6 +54,14 @@ export function hasObjectiveCriteria(criteria) {
   return getLeafCriteria(criteria).some((criterion) => criterion.evaluationMode === "objective");
 }
 
+export function forceExpertEvaluation(criteria) {
+  if (!hasObjectiveCriteria(criteria)) return criteria;
+  const modes = new Map(getLeafCriteria(criteria)
+    .filter((criterion) => criterion.evaluationMode === "objective")
+    .map((criterion) => [criterion.id, "expert"]));
+  return setDecisionModes(criteria, modes);
+}
+
 // Expert-only decisions use the established model request format, including models
 // which have no objective execution capability.
 export function toExpertDecisionCriteria(nodes = []) {

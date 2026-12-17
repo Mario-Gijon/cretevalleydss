@@ -23,6 +23,7 @@ import {
   removeAlternative,
   saveEditAlternative,
 } from "../logic/createIssueAlternatives";
+import { isGisAlternative } from "../logic/createIssueAlternativeIds";
 import { AlternativeItem } from "./components/AlternativeItem.jsx";
 import { ConfirmationDialog } from "../../../components/StyledComponents/ConfirmationDialog";
 import EmptyState from "../../../components/StyledComponents/EmptyState";
@@ -33,9 +34,6 @@ import {
   getCreateIssueStepEmptyStateSx,
   getCreateIssueStepScrollableSx,
 } from "../styles/createIssueStep.styles";
-
-const isGisAlternative = (item) => item?.gisSource?.provider === "cretevalley-gis"
-  && Boolean(item.gisSource.publicationId && item.gisSource.geometryId);
 
 export const AlternativesStep = () => {
   const theme = useTheme();

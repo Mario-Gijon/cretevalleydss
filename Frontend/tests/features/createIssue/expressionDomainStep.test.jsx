@@ -5,6 +5,9 @@ import { CreateIssueContext } from "../../../src/features/createIssue/context/cr
 import { ExpressionDomainStep } from "../../../src/features/createIssue/expressionDomains/ExpressionDomainStep.jsx";
 import { renderWithProviders } from "../../setup/renderWithProviders.jsx";
 
+vi.mock("../../../src/features/decisionPlugins/evaluations/registry", () => ({
+  supportsGisObjectiveValues: (key) => key === "alternativeCriteriaMatrix",
+}));
 vi.mock("../../../src/features/createIssue/expressionDomains/components/CreateExpressionDomainDialog", () => ({
   CreateExpressionDomainDialog: () => null,
 }));
@@ -22,17 +25,18 @@ const source = { provider: "cretevalley-gis", publicationId: "pub", criterionId:
 const objective = { id: "area", name: "Area", evaluationMode: "objective", gisSource: source, children: [] };
 const expert = { id: "slope", name: "Slope", evaluationMode: "expert", gisSource: { ...source, criterionId: "slope" }, children: [] };
 const manual = { id: "manual", name: "Access", evaluationMode: "expert", children: [] };
-const alternatives = [{ id: "a", name: "Parcel A" }, { id: "b", name: "Parcel B" }];
+const alternatives = ["a", "b"].map((id) => ({ id, name: `Parcel ${id.toUpperCase()}`,
+  gisSource: { provider: "cretevalley-gis", publicationId: "pub", geometryId: id } }));
 const report = { criterionId: "area", unit: "ha", creationAllowed: false,
   measurements: [{ alternativeId: "a", eligible: true, evaluationValue: 35 }],
   objectiveOption: { modelCompatible: true } };
 
 function renderStep({ criteria = [objective, expert, manual], selectedModel = model,
-  reports = [report], config = { mode: "global", globalDomainId: "domain" } } = {}) {
+  reports = [report], config = { mode: "global", globalDomainId: "domain" }, items = alternatives } = {}) {
   const setCriteria = vi.fn();
   const setExpressionDomainConfig = vi.fn();
   renderWithProviders(<CreateIssueContext.Provider value={{
-    allData: { criteria, selectedModel, alternatives }, setCriteria, setExpressionDomainConfig,
+    allData: { criteria, selectedModel, alternatives: items }, setCriteria, setExpressionDomainConfig,
     expressionDomainConfig: config, objectiveCompatibility: { status: "ready", reports },
   }}><ExpressionDomainStep /></CreateIssueContext.Provider>, { issuesValue: { globalDomains: [domain] } });
   return { setCriteria, setExpressionDomainConfig };
@@ -78,6 +82,17 @@ describe("Expression domains", () => {
     expect(screen.queryByRole("group", { name: /Evaluation mode/ })).not.toBeInTheDocument();
     expect(screen.getByText("Common domain")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Domain" })).toBeInTheDocument();
+  });
+
+  it("shows one warning for all manual alternatives and disables objective values", () => {
+    vi.stubEnv("VITE_OBJECTIVE_DECISION_V2_ENABLED", "true");
+    renderStep({ criteria: [expert, manual], items: [...alternatives,
+      { id: "manual-1", name: "Manual 1" }, { id: "manual-2", name: "Manual 2" }] });
+    expect(screen.getAllByText("One or more alternatives do not come from GIS. Objective values cannot be used, so expert evaluation is required.")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Objective values" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Expert evaluation" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Common domain")).toBeInTheDocument();
+    expect(screen.queryByText(/No usable measurement/)).not.toBeInTheDocument();
   });
 
   it("does not show an artificial domain when every criterion is objective", () => {

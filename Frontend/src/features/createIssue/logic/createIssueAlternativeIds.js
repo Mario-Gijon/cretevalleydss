@@ -1,5 +1,11 @@
 let fallbackCounter = 0;
 
+export const isGisAlternative = (item) => item?.gisSource?.provider === "cretevalley-gis"
+  && Boolean(item.gisSource.publicationId && item.gisSource.geometryId);
+
+export const hasManualAlternatives = (alternatives) =>
+  (Array.isArray(alternatives) ? alternatives : []).some((item) => !isGisAlternative(item));
+
 const buildAlternativeId = () => {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   fallbackCounter += 1;

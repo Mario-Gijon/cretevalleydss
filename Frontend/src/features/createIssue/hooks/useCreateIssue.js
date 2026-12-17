@@ -51,9 +51,9 @@ import {
   buildCreateIssueHeaderSubtitle,
 } from "../logic/createIssueSummary";
 import { ensureCriteriaTreeIds } from "../logic/createIssueCriterionIds";
-import { normalizeCreateIssueAlternatives } from "../logic/createIssueAlternativeIds";
+import { hasManualAlternatives, normalizeCreateIssueAlternatives } from "../logic/createIssueAlternativeIds";
 import {
-  adaptLegacyDecisionCriteria, DECISION_INPUT_VERSION, getDecisionDomainLeaves, hasObjectiveCriteria,
+  adaptLegacyDecisionCriteria, DECISION_INPUT_VERSION, forceExpertEvaluation, getDecisionDomainLeaves, hasObjectiveCriteria,
   isObjectiveExecutionEnabled, normalizeDecisionCriteria, supportsObjectiveValues,
 } from "../logic/createIssueDecisionInput";
 import { useObjectiveCompatibility } from "./useObjectiveCompatibility";
@@ -122,15 +122,23 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
   const [alternatives, setAlternatives] = useState(() =>
     normalizeCreateIssueAlternatives(storedData.alternatives)
   );
-  const [criteria, setCriteriaState] = useState(() =>
-    adaptLegacyDecisionCriteria(ensureCriteriaTreeIds(storedData.criteria || []), storedData.selectedModel)
-  );
+  const manualAlternatives = hasManualAlternatives(alternatives);
+  const [criteriaState, setCriteriaState] = useState(() => {
+    const recovered = adaptLegacyDecisionCriteria(ensureCriteriaTreeIds(storedData.criteria || []), storedData.selectedModel);
+    return manualAlternatives ? forceExpertEvaluation(recovered) : recovered;
+  });
+  const criteria = useMemo(() => manualAlternatives ? forceExpertEvaluation(criteriaState) : criteriaState,
+    [criteriaState, manualAlternatives]);
+  useEffect(() => {
+    if (manualAlternatives) setCriteriaState(forceExpertEvaluation);
+  }, [manualAlternatives]);
   const setCriteria = useCallback((update) => {
     setCriteriaState((previous) => {
       const next = typeof update === "function" ? update(previous) : update;
-      return inputContractVersion === DECISION_INPUT_VERSION ? normalizeDecisionCriteria(next) : next;
+      const normalized = inputContractVersion === DECISION_INPUT_VERSION ? normalizeDecisionCriteria(next) : next;
+      return manualAlternatives ? forceExpertEvaluation(normalized) : normalized;
     });
-  }, [inputContractVersion]);
+  }, [inputContractVersion, manualAlternatives]);
   const [addedExperts, setAddedExperts] = useState(storedData.addedExperts || []);
   const [expertWeights, setExpertWeights] = useState(
     modelUsesExpertWeights(storedData.selectedModel) && storedData.expertWeights
@@ -222,7 +230,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     inputContractVersion, draftId: draftSync.id, synchronized: draftSync.isSynchronized,
     draftVersion: draftSync.version, selectedModel, criteria, alternatives,
   });
-  const canCreateDecisionInput = !hasObjectiveCriteria(criteria) || (isObjectiveExecutionEnabled()
+  const canCreateDecisionInput = !hasObjectiveCriteria(criteria) || (!manualAlternatives && isObjectiveExecutionEnabled()
     && supportsObjectiveValues(selectedModel) && objectiveCompatibility.status === "ready"
     && objectiveCompatibility.reports.every((report) => report.requestedMode !== "objective" || report.creationAllowed === true));
   const flushDraftSync = draftSync.flush;

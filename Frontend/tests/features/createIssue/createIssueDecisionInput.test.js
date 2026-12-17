@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("../../../src/features/decisionPlugins/evaluations/registry", () => ({
+  supportsGisObjectiveValues: (key) => key === "alternativeCriteriaMatrix",
+  EVALUATION_STAGES: { CRITERIA_WEIGHTING: "criteriaWeighting", ALTERNATIVE_EVALUATION: "alternativeEvaluation" },
+  getDefaultEvaluationStructureEntryForStage: () => null,
+}));
 import {
   adaptLegacyDecisionCriteria, decisionDomainConfig, decisionVerificationMatches,
   getDecisionDomainLeaves, normalizeDecisionCriteria, setDecisionModes,

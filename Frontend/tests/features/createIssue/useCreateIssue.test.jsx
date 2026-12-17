@@ -244,7 +244,7 @@ describe("useCreateIssue", () => {
     expect(result.current.criteria[0].evaluationMode).toBe("objective");
   });
 
-  it("opens a saved legacy server draft without a conversion action", async () => {
+  it("opens a saved legacy server draft with manual alternatives and restores expert domains", async () => {
     const source = { provider: "cretevalley-gis", publicationId: "pub", criterionId: "area" };
     const wizard = {
       draftVersion: CREATE_ISSUE_DRAFT_VERSION, selectedModel: basicCreateIssueModelFixture,
@@ -261,14 +261,49 @@ describe("useCreateIssue", () => {
     const draft = { id: "legacy-draft", version: 7, wizard };
     const { result, unmount } = renderHook(() => useCreateIssue(null, draft));
     await waitFor(() => expect(result.current.expressionDomainConfig?.domainsByCriterion).toEqual({
-      Cost: globalContinuousDomainFixture._id,
+      Area: globalContinuousDomainFixture._id, Cost: globalContinuousDomainFixture._id,
     }));
-    expect(result.current.criteria[0]).toMatchObject({ id: "area", gisSource: source, evaluationMode: "objective" });
+    expect(result.current.criteria[0]).toMatchObject({ id: "area", gisSource: source, evaluationMode: "expert" });
     expect(result.current.criteria[1].evaluationMode).toBe("expert");
     expect(result.current.alternatives).toEqual(createIssueAlternativesFixture);
     expect(result.current.addedExperts).toEqual(createIssueExpertsFixture);
     expect(result.current.criteriaWeightingConfig).toEqual(createIssueManualCriteriaWeightingConfigFixture);
     unmount();
+  });
+
+  it("switches to expert evaluation when a manual alternative is added and retains domain choices", async () => {
+    mockUseIssuesDataContext.mockReturnValue(createIssuesContextValue({
+      globalDomains: [globalContinuousDomainFixture, globalDiscreteDomainFixture],
+    }));
+    const source = { provider: "cretevalley-gis", publicationId: "pub", criterionId: "area" };
+    const gisAlternative = { id: "gis", name: "GIS", gisSource: { ...source, geometryId: "geometry" } };
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
+      draftVersion: CREATE_ISSUE_DRAFT_VERSION, selectedModel: basicCreateIssueModelFixture,
+      alternatives: [gisAlternative],
+      criteria: [{ id: "area", name: "Area", gisSource: source, evaluationMode: "objective" },
+        { id: "cost", name: "Cost", evaluationMode: "expert" }],
+      expressionDomainConfig: { mode: "byCriterion", domainsByCriterion: {
+        Area: globalDiscreteDomainFixture._id, Cost: globalContinuousDomainFixture._id,
+      } },
+    }));
+    const { result } = renderCreateIssueHook();
+    await waitFor(() => expect(result.current.expressionDomainConfig?.domainsByCriterion).toEqual({
+      Cost: globalContinuousDomainFixture._id,
+    }));
+    await act(async () => result.current.setAlternatives((items) => [...items, { id: "manual", name: "Manual" }]));
+    expect(result.current.criteria[0].evaluationMode).toBe("expert");
+    await waitFor(() => expect(result.current.expressionDomainConfig?.domainsByCriterion).toEqual({
+      Area: globalDiscreteDomainFixture._id, Cost: globalContinuousDomainFixture._id,
+    }));
+    await act(async () => result.current.setCriteria((items) => setDecisionModes(items, new Map([["area", "objective"]]))));
+    expect(result.current.criteria[0].evaluationMode).toBe("expert");
+    await act(async () => result.current.setAlternatives([gisAlternative]));
+    expect(result.current.criteria[0].evaluationMode).toBe("expert");
+    await act(async () => result.current.setCriteria((items) => setDecisionModes(items, new Map([["area", "objective"]]))));
+    expect(result.current.criteria[0].evaluationMode).toBe("objective");
+    await waitFor(() => expect(result.current.expressionDomainConfig?.domainsByCriterion).toEqual({
+      Cost: globalContinuousDomainFixture._id,
+    }));
   });
 
   it("round-trips the complete meaningful draft without overwriting model-dependent state", async () => {

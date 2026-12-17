@@ -1,6 +1,7 @@
 import { ListItem, ListItemText, IconButton, TextField, Stack, Tooltip, Typography } from "@mui/material";
 import { Edit as EditIcon, Delete as DeleteIcon, CheckRounded as CheckRoundedIcon, CloseRounded as CloseRoundedIcon } from "@mui/icons-material";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
+import { isGisAlternative } from "../../logic/createIssueAlternativeIds";
 
 export const AlternativeItem = ({
   item,
@@ -16,16 +17,14 @@ export const AlternativeItem = ({
   handleEditAlternative,
   handleRemoveAlternative,
 }) => {
-  const gisSource = item?.gisSource;
-  const isGisAlternative = gisSource?.provider === "cretevalley-gis"
-    && Boolean(gisSource.publicationId && gisSource.geometryId);
-  const isEditing = !isGisAlternative && editingAlternative?.id === item.id;
+  const fromGis = isGisAlternative(item);
+  const isEditing = !fromGis && editingAlternative?.id === item.id;
 
   return (
     <ListItem
       secondaryAction={
         <Stack direction="row" spacing={0.5}>
-          {!isEditing && (isGisAlternative ? (
+          {!isEditing && (fromGis ? (
             <Tooltip title="Edit in GIS">
               <span><IconButton aria-label="Edit in GIS" disabled><EditIcon color="inherit" /></IconButton></span>
             </Tooltip>
@@ -66,7 +65,7 @@ export const AlternativeItem = ({
           disableTypography
           primary={(
             <Stack direction="row" alignItems="center" spacing={0.65} sx={{ width: "100%", minWidth: 0 }}>
-              {isGisAlternative ? (
+              {fromGis ? (
                 <Tooltip title="From Crete Valley GIS">
                   <MapOutlinedIcon sx={{ flexShrink: 0, fontSize: 16, color: "text.secondary" }} />
                 </Tooltip>

@@ -39,6 +39,7 @@ import {
   formatSupportedExpressionDomainLabels,
 } from "../../../utils/expressionDomains";
 import { getCreateIssueCriterionDisplayName } from "../logic/createIssueDisplayLabels";
+import { hasManualAlternatives } from "../logic/createIssueAlternativeIds";
 import { CreateIssueInfoNote } from "../components/CreateIssueInfoNote";
 import { getDecisionDomainLeaves, DECISION_INPUT_VERSION, isObjectiveExecutionEnabled, setDecisionModes, supportsObjectiveValues } from "../logic/createIssueDecisionInput";
 import { ObjectiveCriterionStatus } from "../objectiveValues/ObjectiveCriterionStatus";
@@ -143,6 +144,7 @@ export const ExpressionDomainStep = () => {
   const leaves = useMemo(() => getLeafCriteria(criteria), [criteria]);
   const gisLeaves = leaves.filter((item) => item.gisSource?.provider === "cretevalley-gis");
   const domainLeaves = useMemo(() => getDecisionDomainLeaves(criteria, DECISION_INPUT_VERSION), [criteria]);
+  const manualAlternatives = hasManualAlternatives(alternatives);
   const reports = new Map((objectiveCompatibility?.reports ?? []).map((report) => [report.criterionId, report]));
   const objectiveSupported = isObjectiveExecutionEnabled() && supportsObjectiveValues(selectedModel);
   const { allDomains, defaultDomainId } = useMemo(
@@ -197,10 +199,17 @@ export const ExpressionDomainStep = () => {
         </Stack>
       </Stack>
 
+      {manualAlternatives && <Alert severity="warning">
+        One or more alternatives do not come from GIS. Objective values cannot be used, so expert evaluation is required.
+      </Alert>}
+
       {gisLeaves.length > 0 && <Stack spacing={1}>
         {gisLeaves.map((criterion) => {
           const report = reports.get(criterion.id);
-          const objectiveAvailable = objectiveSupported && report?.objectiveOption?.modelCompatible !== false;
+          const mixed = leaves.some((leaf) => leaf.id !== criterion.id && leaf.evaluationMode !== "objective");
+          const mixedSupported = selectedModel?.objectiveValueCapabilities?.supportsMixed !== false;
+          const objectiveAvailable = !manualAlternatives && objectiveSupported && (!mixed || mixedSupported)
+            && (objectiveCompatibility?.status !== "ready" || report?.objectiveOption?.modelCompatible !== false);
           return <Stack key={criterion.id} spacing={0.55}>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
               <Typography variant="body2" fontWeight={850} sx={{ minWidth: { sm: 160 }, overflowWrap: "anywhere" }}>
@@ -214,13 +223,13 @@ export const ExpressionDomainStep = () => {
                 <ToggleButton value="objective" disabled={!objectiveAvailable}>Objective values</ToggleButton>
               </ToggleButtonGroup>
             </Stack>
-            {criterion.evaluationMode === "objective" && <>
+            {criterion.evaluationMode === "objective" && !manualAlternatives && <>
               {!objectiveAvailable && <Typography variant="caption" color="warning.main">
                 This model cannot use objective values. Choose expert evaluation or a compatible model.
               </Typography>}
               <ObjectiveCriterionStatus report={report} alternatives={alternatives} mode="objective" />
             </>}
-            {criterion.evaluationMode === "objective" && ["error", "stale"].includes(objectiveCompatibility?.status) &&
+            {criterion.evaluationMode === "objective" && !manualAlternatives && ["error", "stale"].includes(objectiveCompatibility?.status) &&
               <Alert severity="warning" action={<Button color="inherit" onClick={objectiveCompatibility.retry}>Retry</Button>}>
                 GIS measurements could not be checked.
               </Alert>}
