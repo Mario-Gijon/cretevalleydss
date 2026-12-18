@@ -2,7 +2,7 @@
 
 ## What is deployed
 
-The DSS production Compose project contains the DSS frontend, backend, and Decision Models Service. MongoDB remains external. The GIS is a separate Compose project and can be added later; Model Forge is not deployed.
+The DSS production Compose project contains the DSS frontend, backend, and Decision Models Service. MongoDB remains external. GIS runs in its own Compose project and is deployed after DSS so it can verify and attach to the DSS networks. Model Forge is not deployed. The GIS CI/CD setup and first-deployment order are documented in the GIS repository's docs/DEPLOY.04.md.
 
 The frontend is the only service with a host port. Nginx serves the frontend, proxies /api/ to the backend, and forwards /gis/ to the optional GIS frontend over the shared edge network. The GIS route resolves its target when requested, so DSS starts normally while GIS is absent; requests to /gis/ return a gateway error until GIS is attached. The backend and Decision Models Service have no published host ports. The backend has outbound access for MongoDB Atlas; the Decision Models Service stays on the internal network only. A dedicated internal network is reserved for GIS backend authentication and service calls.
 
@@ -42,9 +42,9 @@ DSS_ENV_FILE follows .env.production.example. Configure distinct MongoDB Atlas d
 
 The port inside the frontend container remains 80. UJA must choose DSS_HTTP_BIND and DSS_HTTP_PORT for each environment and configure its reverse proxy to forward the existing production hostname https://cretevalleydss.ujaen.es to the production binding. The production host port is intentionally unset in the repository until UJA confirms it.
 
-## Security follow-up before production
+## Security status
 
-The local dependency audit found high and critical issues in backend production dependencies and in frontend build dependencies. The backend runtime image also uses Node 20, which reached end of life on 2026-04-30. Track dependency remediation and migration to a supported Node LTS as a separate security milestone before the first production merge. No bulk dependency update was applied. A container OS and Python dependency vulnerability scanner was not available locally, so UJA's image audit remains necessary.
+The original audit findings referred to dependency manifests and a Node 20 backend image before the security update in commit dd7475c0. That change updated the JavaScript and Python dependency sets, moved the backend runtime image to Node 24, and validated the production flows. The old audit snapshot should not be presented as the current status; this note does not claim a new dependency audit. A container-level operating-system and Python image scan was not available during that work, so UJA should scan the final server-built images using its existing review process.
 
 ## Server prerequisites
 
@@ -63,6 +63,8 @@ UJA must provide:
 3. Ensure the GitLab project has a desarrollo branch and that the deployment runner accepts this job.
 4. After the repository changes are reviewed, push the chosen commit to the GitLab desarrollo branch to start the first pipeline.
 5. Confirm the job reports all three services healthy, then test the development hostname or assigned port and inspect the server Compose project.
+
+Deploy DSS first in each environment and wait for its healthchecks and shared networks before deploying GIS. For the exact variable list, environment separation, cartographic initialization timeout, rollback limits, and first production sequence, follow docs/DEPLOY.04.md in the GIS repository.
 
 For production, UJA should configure the production-scoped variables and reverse proxy, then allow the main job only after the administrators review and merge the request.
 
