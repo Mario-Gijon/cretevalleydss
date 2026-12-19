@@ -83,6 +83,7 @@ export default function AdminExpertsSection() {
     setForm,
     setConfirmDelete,
   } = useAdminExpertsSection();
+  const hasSearch = Boolean(search.trim());
 
   if (loading) {
     return <CircularLoading color="secondary" size={44} height="28vh" />;
@@ -279,11 +280,35 @@ export default function AdminExpertsSection() {
                       >
                         <Stack spacing={0.6} alignItems="center">
                           <Typography variant="subtitle1" sx={{ fontWeight: 980 }}>
-                            No users found
+                            {hasSearch
+                              ? "No experts match your search"
+                              : statusFilter !== "all"
+                                ? "No experts match this status"
+                                : "No experts found"}
                           </Typography>
-                          <Typography variant="body2" sx={{ color: "text.secondary", fontWeight: 850 }}>
-                            Try another search or create a new user.
-                          </Typography>
+                          {hasSearch ? (
+                            <>
+                              <Typography variant="body2" sx={{ color: "text.secondary", fontWeight: 850 }}>
+                                Try another search or clear the search to see more experts.
+                              </Typography>
+                              <Button
+                                onClick={() => {
+                                  searchInputRef.current?.focus();
+                                  setSearch("");
+                                }}
+                              >
+                                Clear search query
+                              </Button>
+                            </>
+                          ) : statusFilter !== "all" ? (
+                            <Typography variant="body2" sx={{ color: "text.secondary", fontWeight: 850 }}>
+                              Try selecting another status.
+                            </Typography>
+                          ) : (
+                            <Typography variant="body2" sx={{ color: "text.secondary", fontWeight: 850 }}>
+                              Create a new user to get started.
+                            </Typography>
+                          )}
                         </Stack>
                       </TableCell>
                     </TableRow>
