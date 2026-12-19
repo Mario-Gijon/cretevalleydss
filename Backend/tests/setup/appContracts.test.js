@@ -8,12 +8,6 @@ vi.mock("jsonwebtoken", () => ({
   },
 }));
 
-vi.mock("../../services/email.service.js", () => ({
-  sendVerificationEmail: vi.fn(),
-  sendEmailChangeConfirmation: vi.fn(),
-  sendExpertInvitationEmail: vi.fn(),
-}));
-
 import app from "../../app.js";
 
 describe("application HTTP contracts", () => {

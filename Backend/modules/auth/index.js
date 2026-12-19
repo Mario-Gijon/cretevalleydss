@@ -1,6 +1,4 @@
 export {
-  confirmAuthenticatedEmailChange,
-  confirmSignupAccount,
   deleteAuthenticatedAccount,
   requestAuthenticatedEmailChange,
   revokeAllAuthenticatedSessions,

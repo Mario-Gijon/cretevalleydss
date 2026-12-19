@@ -141,8 +141,8 @@ export default function AdminExpertsSection() {
                     }}
                   >
                     <MenuItem value="all">All statuses</MenuItem>
-                    <MenuItem value="confirmed">Confirmed</MenuItem>
-                    <MenuItem value="pending">Pending</MenuItem>
+                    <MenuItem value="active">Active</MenuItem>
+                    <MenuItem value="inactive">Inactive</MenuItem>
                   </Select>
                 </FormControl>
 
@@ -331,7 +331,7 @@ export default function AdminExpertsSection() {
                           </TableCell>
 
                           <TableCell sx={{ borderBottom: `1px solid ${alpha(theme.palette.common.white, 0.06)}`, py: 1.15 }}>
-                            <AdminStatusPill confirmed={expert?.accountConfirm} />
+                            <AdminStatusPill active={expert?.accountConfirm} />
                           </TableCell>
 
                           <TableCell sx={{ borderBottom: `1px solid ${alpha(theme.palette.common.white, 0.06)}`, py: 1.15, minWidth: 180 }}>
@@ -579,7 +579,7 @@ export default function AdminExpertsSection() {
                 }
                 label={
                   <Typography variant="body2" sx={{ fontWeight: 850 }}>
-                    Account confirmed
+                    Account active
                   </Typography>
                 }
               />
@@ -588,7 +588,7 @@ export default function AdminExpertsSection() {
                 control={<Switch checked disabled color="secondary" />}
                 label={
                   <Typography variant="body2" sx={{ fontWeight: 850 }}>
-                    Admin accounts are always confirmed
+                    Admin accounts are always active
                   </Typography>
                 }
               />

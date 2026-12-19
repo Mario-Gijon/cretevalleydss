@@ -1,12 +1,9 @@
-import { useEffect } from "react";
 import { SvgIcon, Container, Divider, Stack, Typography, Box } from "@mui/material";
 import Grid from "@mui/material/Grid2";
 import { useColorScheme } from "@mui/material/styles";
 import { Outlet, useNavigate } from "react-router-dom";
 
 import UELogoDarkSVG from "../../../assets/eu_dark.svg?react";
-import { useSnackbarAlertContext } from "../../../context/snackbarAlert/snackbarAlert.context";
-import { notifyAuthStatusFromCookies } from "../logic/notifyAuthStatusFromCookies";
 import {
   authFooterContainerSx,
   authLayoutContainerSx,
@@ -26,17 +23,12 @@ const EULogoIcon = (props) => {
 };
 
 const AuthLayout = () => {
-  const { showSnackbarAlert } = useSnackbarAlertContext();
   const { mode, setMode } = useColorScheme();
   const navigate = useNavigate();
 
   const toggleTheme = () => {
     setMode(mode === "dark" ? "light" : "dark");
   };
-
-  useEffect(() => {
-    notifyAuthStatusFromCookies(showSnackbarAlert);
-  }, [showSnackbarAlert]);
 
   return (
     <Box className="dashboard-background" sx={authLayoutContainerSx}>

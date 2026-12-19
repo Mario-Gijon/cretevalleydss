@@ -16,11 +16,11 @@ setupMongoDbTestHooks();
 const alice = "a".repeat(24);
 const bob = "b".repeat(24);
 const path = "/api/auth/gis/drafts";
-const origin = "http://localhost:5177";
+const origin = "https://localhost:5177";
 const sessionTokens = new Map();
 vi.hoisted(() => {
   process.env.OBJECTIVE_DECISION_V2_ENABLED = "false";
-  process.env.GIS_FRONTEND_URL = "http://localhost:5177";
+  process.env.GIS_FRONTEND_URL = "https://localhost:5177";
   process.env.JWT_SECRET = "issue-draft-session-test-secret";
   process.env.JWT_REFRESH = "issue-draft-refresh-test-secret";
 });

@@ -20,7 +20,7 @@ export const filterAdminExperts = ({ experts, search, statusFilter }) => {
     const matchesStatus =
       statusFilter === "all"
         ? true
-        : statusFilter === "confirmed"
+        : statusFilter === "active"
           ? Boolean(expert?.accountConfirm)
           : !expert?.accountConfirm;
 

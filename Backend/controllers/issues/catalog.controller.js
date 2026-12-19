@@ -1,6 +1,6 @@
 import {
   getAvailableIssueModelsPayload,
-  getConfirmedUsersCatalogPayload,
+  getRegisteredUsersCatalogPayload,
 } from "../../modules/issues/catalog/index.js";
 import { sendSuccess } from "../../utils/common/responses.js";
 
@@ -11,7 +11,7 @@ export const modelsInfo = async (_req, res) => {
 };
 
 export const getAllUsers = async (_req, res) => {
-  const users = await getConfirmedUsersCatalogPayload();
+  const users = await getRegisteredUsersCatalogPayload();
 
   return sendSuccess(res, "Users fetched successfully", users);
 };

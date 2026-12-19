@@ -12,7 +12,6 @@ export const createIssueParticipationsAndNotifications = async ({
   input,
   expertByEmail,
   owner,
-  ownerEmail,
   isCriteriaWeightingRequired,
   normalizedExpertWeightsByEmail,
   correlationId,
@@ -21,11 +20,10 @@ export const createIssueParticipationsAndNotifications = async ({
 }) => {
   const participationDocs = [];
   const notificationDocs = [];
-  const emailsToSend = [];
 
   for (const email of input.uniqueExpertEmails) {
     const expertUser = expertByEmail.get(email);
-    const isOwnerExpert = email === ownerEmail;
+    const isOwnerExpert = sameId(expertUser._id, issue.ownerId);
 
     participationDocs.push({
       issue: issue._id,
@@ -49,13 +47,6 @@ export const createIssueParticipationsAndNotifications = async ({
         message: `You have been invited by ${owner.name} to participate in ${input.issueName}.`,
         read: false,
         requiresAction: true,
-      });
-
-      emailsToSend.push({
-        expertEmail: email,
-        issueName: input.issueName,
-        issueDescription: input.issueDescription,
-        ownerEmail,
       });
     }
   }
@@ -126,8 +117,4 @@ export const createIssueParticipationsAndNotifications = async ({
       },
     });
   }
-
-  return {
-    emailsToSend,
-  };
 };

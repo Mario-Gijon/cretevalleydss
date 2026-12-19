@@ -30,9 +30,8 @@ export const getAvailableIssueModelsPayload = async () => {
   };
 };
 
-export const getConfirmedUsersCatalogPayload = async () =>
+export const getRegisteredUsersCatalogPayload = async () =>
   User.find({
-    accountConfirm: true,
     isDeleted: { $ne: true },
   })
     .select("-_id name university email")

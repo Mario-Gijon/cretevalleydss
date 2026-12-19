@@ -1,6 +1,6 @@
 # Playwright E2E
 
-The E2E stack is separate from normal development. It uses the Compose-private `mongo-e2e` host and the `cretevalley_e2e` database. The web and API ports bind to loopback, and outbound invitation email is disabled.
+The E2E stack is separate from normal development. It uses the Compose-private `mongo-e2e` host and the `cretevalley_e2e` database. The web and API ports bind to loopback.
 
 ## One-time setup
 

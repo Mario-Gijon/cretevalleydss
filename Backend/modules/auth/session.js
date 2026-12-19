@@ -27,7 +27,7 @@ export const loginUser = async ({ email, password }) => {
   }
 
   if (!user.accountConfirm) {
-    throw createLoginFieldError("email", "Email not verified");
+    throw createLoginFieldError("email", "Account is inactive");
   }
 
   const isValidPassword = await user.comparePassword(rawPassword);

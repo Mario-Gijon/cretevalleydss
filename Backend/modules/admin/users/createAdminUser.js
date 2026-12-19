@@ -43,7 +43,6 @@ export const createAdminUser = async ({
     university = "",
     email = "",
     password = "",
-    accountConfirm = true,
     role,
   } = payload;
 
@@ -93,23 +92,13 @@ export const createAdminUser = async ({
     });
   }
 
-  if (role !== "admin" && typeof accountConfirm !== "boolean") {
-    throw createBadRequestError("accountConfirm must be boolean", {
-      field: "accountConfirm",
-    });
-  }
-
-  const finalAccountConfirm = role === "admin" ? true : accountConfirm;
-
   const newUser = new User({
     name,
     university,
     email,
     password,
     role,
-    accountConfirm: finalAccountConfirm,
-    tokenConfirm: null,
-    emailTokenConfirm: null,
+    accountConfirm: true,
   });
 
   await newUser.save({ session });

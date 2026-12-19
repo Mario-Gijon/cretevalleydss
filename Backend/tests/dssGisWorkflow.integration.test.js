@@ -125,7 +125,6 @@ describe.skipIf(!enabled)("DSS–GIS over HTTP with isolated MongoDB and PostGIS
       && process.env.MONGODB_DB_NAME === "cretevalley_e2e";
     if ((!loopbackServices && !fix04aInternalServices)
       || process.env.GIS_SERVICE_URL !== gisBase || !process.env.GIS_SERVICE_TOKEN
-      || process.env.DISABLE_OUTBOUND_EMAILS !== "true"
       || !decisionModelsBase || process.env.DECISION_MODELS_SERVICE_BASE_URL !== decisionModelsBase) {
       throw new Error("The integration test requires the existing disposable loopback setup or the explicitly isolated FIX.04A stack, plus disabled mail.");
     }

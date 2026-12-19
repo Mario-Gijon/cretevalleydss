@@ -15,12 +15,6 @@ vi.mock("jsonwebtoken", () => ({
   },
 }));
 
-vi.mock("../../services/email.service.js", () => ({
-  sendVerificationEmail: vi.fn(),
-  sendEmailChangeConfirmation: vi.fn(),
-  sendExpertInvitationEmail: vi.fn(),
-}));
-
 vi.mock("../../services/token.service.js", () => ({
   ACCESS_TOKEN_EXPIRES_IN_SECONDS: 900,
   REFRESH_TOKEN_EXPIRES_IN_SECONDS: 60 * 60 * 24 * 30,
@@ -137,11 +131,10 @@ describe("authenticated account deletion", () => {
       },
     });
 
-    expect(signupResult).toMatchObject({
-      message: "Signup successful",
-      verificationEmail: {
-        email: originalEmail,
-      },
+    expect(signupResult).toEqual({ message: "Signup successful" });
+    expect(await User.findOne({ email: originalEmail }).lean()).toMatchObject({
+      accountConfirm: true,
+      tokenConfirm: null,
     });
   });
 

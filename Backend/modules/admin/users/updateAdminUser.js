@@ -56,6 +56,7 @@ export const updateAdminUser = async ({
     });
   }
   const accountWasConfirmed = user.accountConfirm === true;
+  const previousEmail = user.email;
 
   if (name !== undefined) {
     const cleanName = requireStringForUpdateOrThrow({
@@ -138,12 +139,12 @@ export const updateAdminUser = async ({
   }
 
   if (user.role === "admin") {
-    user.accountConfirm = true;
+    if (role !== undefined) user.accountConfirm = true;
   } else if (typeof accountConfirm === "boolean") {
     user.accountConfirm = accountConfirm;
   }
 
-  let credentialsChanged = false;
+  let credentialsChanged = user.email !== previousEmail;
   if (password !== undefined) {
     const cleanPassword = requireStringForUpdateOrThrow({
       value: password,
@@ -164,7 +165,7 @@ export const updateAdminUser = async ({
     }
   }
 
-  if (accountWasConfirmed && typeof accountConfirm === "boolean" && accountConfirm === false) {
+  if (accountWasConfirmed && user.accountConfirm === false) {
     credentialsChanged = true;
   }
   if (credentialsChanged) user.authVersion = Number(user.authVersion ?? 0) + 1;

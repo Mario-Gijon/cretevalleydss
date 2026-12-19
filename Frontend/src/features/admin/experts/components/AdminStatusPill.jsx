@@ -4,18 +4,18 @@ import ScheduleOutlinedIcon from "@mui/icons-material/ScheduleOutlined";
 import AppStatusChip from "../../../../components/StyledComponents/AppStatusChip";
 
 /**
- * Chip de estado de confirmacion para una fila de experto.
+ * Chip de estado de acceso para una fila de experto.
  *
  * @param {object} props
- * @param {boolean} props.confirmed
+ * @param {boolean} props.active
  * @returns {JSX.Element}
  */
-const AdminStatusPill = ({ confirmed }) => {
+const AdminStatusPill = ({ active }) => {
   return (
     <AppStatusChip
-      label={confirmed ? "Confirmed" : "Pending"}
-      tone={confirmed ? "success" : "warning"}
-      icon={confirmed ? <CheckCircleOutlineIcon /> : <ScheduleOutlinedIcon />}
+      label={active ? "Active" : "Inactive"}
+      tone={active ? "success" : "warning"}
+      icon={active ? <CheckCircleOutlineIcon /> : <ScheduleOutlinedIcon />}
     />
   );
 };

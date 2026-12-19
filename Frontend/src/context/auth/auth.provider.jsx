@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
-import Cookies from "js-cookie";
 
 import { AuthContext } from "./auth.context.js";
 import {
   EmptyAuthState,
   fetchProtectedDataForBootstrap,
   getNotifications,
-  logout,
   readSharedSessionAccount,
 } from "../../services/auth.service.js";
 import { isRecentPendingBackendChange } from "../../utils/pendingBackendChange.js";
@@ -35,14 +33,6 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const initializeAuth = async () => {
-      const emailChangeStatus = Cookies.get("emailChangeStatus");
-
-      if (emailChangeStatus === "verified") {
-        await logout();
-        setLoading(false);
-        return;
-      }
-
       try {
         const response = await fetchProtectedDataForBootstrap();
         const user = response?.data?.user ?? null;

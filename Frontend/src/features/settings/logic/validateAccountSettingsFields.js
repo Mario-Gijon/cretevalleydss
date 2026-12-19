@@ -12,14 +12,6 @@ export const validateName = (name) => {
   return "";
 };
 
-export const validateEmail = (email) => {
-  const emailPattern = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-  if (!emailPattern.test(email)) {
-    return "Invalid email.";
-  }
-  return "";
-};
-
 export const validatePassword = (password) => {
   const passwordPattern = /^(?=.*[0-9])(?=.*[a-zA-Z]).{6,}$/;
   if (!passwordPattern.test(password)) {

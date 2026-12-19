@@ -1,13 +1,25 @@
-import { TextField, IconButton, Button, FormHelperText, CircularProgress } from '@mui/material';
-import RefreshIcon from '@mui/icons-material/Refresh';
-import EmailIcon from '@mui/icons-material/Email';
+import { TextField, IconButton, Button, CircularProgress } from "@mui/material";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import EmailIcon from "@mui/icons-material/Email";
 
+export default function EmailField({
+  initialValue,
+  value,
+  setValue,
+  currentPassword,
+  setCurrentPassword,
+  currentPasswordError,
+  showReset,
+  onSave,
+  error,
+  color,
+  loading,
+}) {
+  const canSave = showReset && Boolean(currentPassword) && !loading;
 
-export default function EmailField({ initialValue, value, setValue, showReset, onSave, error, color, loading }) {
-
-  const handleKeyDown = (e) => {
-    e.key === 'Enter' && onSave()
-  }
+  const handleKeyDown = (event) => {
+    if (event.key === "Enter" && canSave) onSave();
+  };
 
   return (
     <>
@@ -18,12 +30,20 @@ export default function EmailField({ initialValue, value, setValue, showReset, o
         value={value}
         onChange={(e) => setValue(e.target.value)}
         color={color}
-        error={error}
+        error={Boolean(error)}
+        helperText={error}
         autoComplete="off"
-        onKeyDown={showReset && handleKeyDown}
+        disabled={loading}
+        onKeyDown={handleKeyDown}
         InputProps={{
           endAdornment: showReset ? (
-            <IconButton onClick={() => setValue(initialValue)} color="secondary" sx={{ ml: 1 }}>
+            <IconButton
+              aria-label="Reset email"
+              onClick={() => setValue(initialValue)}
+              disabled={loading}
+              color="secondary"
+              sx={{ ml: 1 }}
+            >
               <RefreshIcon color={color} />
             </IconButton>
           ) : null,
@@ -42,14 +62,29 @@ export default function EmailField({ initialValue, value, setValue, showReset, o
           },
         }}
       />
-      {error && <FormHelperText error>{error}</FormHelperText>}
+      {showReset && (
+        <TextField
+          label="Current password"
+          type="password"
+          autoComplete="current-password"
+          variant="filled"
+          fullWidth
+          sx={{ mt: 2 }}
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          onKeyDown={handleKeyDown}
+          error={Boolean(currentPasswordError)}
+          helperText={currentPasswordError}
+          disabled={loading}
+        />
+      )}
       <Button
         variant="contained"
         color={color}
         fullWidth
         sx={{ mt: 2, borderRadius: 2, fontWeight: 700, textTransform: "none", py: 1 }}
         startIcon={!loading && <EmailIcon />}
-        disabled={!showReset || loading}
+        disabled={!canSave}
         onClick={onSave}
       >
         {loading && <CircularProgress size={24} color="inherit" sx={{ mr: 1 }} />}

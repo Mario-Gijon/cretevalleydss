@@ -1,7 +1,5 @@
 import jwt from "jsonwebtoken";
 import {
-  confirmAuthenticatedEmailChange as confirmAuthenticatedEmailChangeUseCase,
-  confirmSignupAccount,
   deleteAuthenticatedAccount,
   getAuthenticatedUserProfilePayload,
   loginUser as loginUserUseCase,
@@ -21,20 +19,6 @@ import {
   setRefreshTokenCookie,
 } from "../services/token.service.js";
 import { createAuthenticatedSession, revokeAuthSession } from "../services/authSession.service.js";
-
-const STATUS_COOKIE_OPTIONS = {
-  secure: false,
-  sameSite: "strict",
-  maxAge: 30000,
-};
-
-const setStatusCookie = (res, name, value) => {
-  res.cookie(name, value, STATUS_COOKIE_OPTIONS);
-};
-
-const redirectToFrontend = (res) => {
-  return res.redirect(`${process.env.ORIGIN_FRONT}/`);
-};
 
 export const loginUser = async (req, res) => {
   const result = await loginUserUseCase({
@@ -147,27 +131,11 @@ export const modifyEmail = async (req, res) => {
   return requestAuthenticatedEmailChange({
     userId: req.uid,
     newEmail: req.body?.newEmail,
-    beforeSessionCleanup: (result) =>
-      sendSuccess(res, result.message, null, 200),
-  });
-};
-
-export const confirmEmailChange = async (req, res) => {
-  return confirmAuthenticatedEmailChangeUseCase({
-    token: req.params?.token,
-    beforeSessionCleanup: () => {
-      setStatusCookie(res, "emailChangeStatus", "verified");
-      return redirectToFrontend(res);
-    },
-    onErrorBeforeSessionCleanup: (error) => {
-      const status = [400, 404, 409].includes(
-        error?.statusCode ?? error?.status
-      )
-        ? "verification_failed"
-        : "error";
-
-      setStatusCookie(res, "emailChangeStatus", status);
-      return redirectToFrontend(res);
+    currentPassword: req.body?.currentPassword,
+    beforeSessionCleanup: (result) => {
+      clearRefreshTokenCookie(res);
+      clearGisAccessCookie(res);
+      return sendSuccess(res, result.message, null, 200);
     },
   });
 };
@@ -177,24 +145,6 @@ export const signupUser = async (req, res) => {
     payload: req.body,
     beforeSessionCleanup: (result) =>
       sendSuccess(res, result.message, null, 201),
-  });
-};
-
-export const accountConfirm = async (req, res) => {
-  return confirmSignupAccount({
-    token: req.params?.token,
-    beforeSessionCleanup: () => {
-      setStatusCookie(res, "accountStatus", "verified");
-      return redirectToFrontend(res);
-    },
-    onErrorBeforeSessionCleanup: (error) => {
-      const status = [400, 404].includes(error?.statusCode ?? error?.status)
-        ? "verification_failed"
-        : "error";
-
-      setStatusCookie(res, "accountStatus", status);
-      return redirectToFrontend(res);
-    },
   });
 };
 

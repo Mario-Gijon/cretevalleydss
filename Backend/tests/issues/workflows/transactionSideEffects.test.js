@@ -17,12 +17,10 @@ const createSession = (events) => ({
 
 describe("issue workflow transaction and side-effect ordering", () => {
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
-  it("commits, emails, and responds before ending the issue-creation session", async () => {
-    vi.stubEnv("DISABLE_OUTBOUND_EMAILS", "false");
+  it("commits and responds before ending the issue-creation session", async () => {
     const events = [];
     const session = createSession(events);
     const prepare = vi.fn(async () => {
@@ -34,11 +32,7 @@ describe("issue workflow transaction and side-effect ordering", () => {
       events.push("persist");
       return {
         issueName: "Contract issue",
-        emailsToSend: [{ expertEmail: "expert@example.com" }],
       };
-    });
-    const sendInvitationEmail = vi.fn(async () => {
-      events.push("email");
     });
 
     await expect(
@@ -47,7 +41,6 @@ describe("issue workflow transaction and side-effect ordering", () => {
         ownerUserId: "owner-id",
         prepare,
         persist,
-        sendInvitationEmail,
         startSession: async () => session,
         beforeSessionCleanup: (result) => {
           events.push("response");
@@ -61,55 +54,12 @@ describe("issue workflow transaction and side-effect ordering", () => {
       "transaction:start",
       "persist",
       "transaction:commit",
-      "email",
       "response",
       "session:end",
     ]);
   });
 
-  it("tolerates an invitation failure only after issue creation committed", async () => {
-    vi.stubEnv("DISABLE_OUTBOUND_EMAILS", "false");
-    const events = [];
-    const session = createSession(events);
-    const emailError = new Error("provider unavailable");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    await expect(
-      createIssueWorkflow({
-        issueInfo: {},
-        ownerUserId: "owner-id",
-        prepare: async () => ({}),
-        persist: async () => ({
-          issueName: "Committed issue",
-          emailsToSend: [{ expertEmail: "expert@example.com" }],
-        }),
-        sendInvitationEmail: async () => {
-          events.push("email:failed");
-          throw emailError;
-        },
-        startSession: async () => session,
-        beforeSessionCleanup: (result) => {
-          events.push("response");
-          return result;
-        },
-      })
-    ).resolves.toEqual({ issueName: "Committed issue" });
-
-    expect(events).toEqual([
-      "transaction:start",
-      "transaction:commit",
-      "email:failed",
-      "response",
-      "session:end",
-    ]);
-    expect(consoleError).toHaveBeenCalledWith(
-      "Failed sending invitation email:",
-      "expert@example.com",
-      emailError
-    );
-  });
-
-  it("does not send invitations when issue creation persistence fails", async () => {
+  it("does not respond with success when issue creation persistence fails", async () => {
     const events = [];
     const persistenceError = new Error("persistence failed");
     const session = {
@@ -118,7 +68,7 @@ describe("issue workflow transaction and side-effect ordering", () => {
         events.push("session:end");
       }),
     };
-    const sendInvitationEmail = vi.fn();
+    const beforeSessionCleanup = vi.fn();
     vi.spyOn(IssueExecutionAttempt, "findOne").mockReturnValue({
       sort: vi.fn().mockResolvedValue(null),
     });
@@ -127,20 +77,20 @@ describe("issue workflow transaction and side-effect ordering", () => {
       createIssueWorkflow({
         issueInfo: {},
         ownerUserId: "owner-id",
+        beforeSessionCleanup,
         prepare: async () => ({}),
         persist: async () => {
           throw persistenceError;
         },
-        sendInvitationEmail,
         startSession: async () => session,
       })
     ).rejects.toBe(persistenceError);
 
-    expect(sendInvitationEmail).not.toHaveBeenCalled();
+    expect(beforeSessionCleanup).not.toHaveBeenCalled();
     expect(events).toEqual(["session:end"]);
   });
 
-  it("commits participant edits and emails before responding, then ends the session", async () => {
+  it("commits participant edits before responding, then ends the session", async () => {
     const events = [];
     const session = createSession(events);
 
@@ -155,11 +105,7 @@ describe("issue workflow transaction and side-effect ordering", () => {
         events.push("edit");
         return {
           issueName: "Issue",
-          invitationEmailsToSend: [{ expertEmail: "expert@example.com" }],
         };
-      },
-      sendInvitationEmail: async () => {
-        events.push("email");
       },
       startSession: async () => session,
       beforeSessionCleanup: () => {
@@ -171,7 +117,6 @@ describe("issue workflow transaction and side-effect ordering", () => {
       "transaction:start",
       "edit",
       "transaction:commit",
-      "email",
       "response",
       "session:end",
     ]);

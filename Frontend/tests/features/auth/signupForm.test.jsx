@@ -298,7 +298,7 @@ describe("SignUpForm", () => {
     });
     await waitFor(() =>
       expect(showSnackbarAlert).toHaveBeenCalledWith(
-        "Signup successfully, check your email for confirmation",
+        "Signup successful. You can now sign in.",
         "success"
       )
     );

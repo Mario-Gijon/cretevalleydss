@@ -28,6 +28,7 @@ describe("issue creation integration", () => {
     });
     const expert = await createConfirmedUser({
       email: "expert@example.com",
+      accountConfirm: false,
     });
     const model = await createIssueModel({
       apiModelKey: "/solve-issue/",
@@ -79,14 +80,6 @@ describe("issue creation integration", () => {
 
     expect(persisted).toEqual({
       issueName: "Example issue",
-      emailsToSend: [
-        {
-          expertEmail: "expert@example.com",
-          issueName: "Example issue",
-          issueDescription: "Example description",
-          ownerEmail: "owner@example.com",
-        },
-      ],
     });
     expect(prepared.apiModelKey).toBe("solve-issue");
     expect(prepared.apiEndpoint.path).toBe("/decision-models/execute");

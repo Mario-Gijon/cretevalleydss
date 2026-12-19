@@ -13,8 +13,6 @@ const smokeUser = {
   accountConfirm: true,
   isDeleted: false,
   deletedAt: null,
-  tokenConfirm: null,
-  emailTokenConfirm: null,
 };
 
 const seedAuthSmokeUser = async () => {

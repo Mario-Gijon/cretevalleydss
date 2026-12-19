@@ -2,27 +2,20 @@ import mongoose from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const dependencyState = vi.hoisted(() => ({
-  confirmAccount: vi.fn(),
-  confirmAuthenticatedUserEmailChange: vi.fn(),
   createSignupAccount: vi.fn(),
   deleteAuthenticatedUserAccount: vi.fn(),
   requestAuthenticatedUserEmailChange: vi.fn(),
-  sendEmailChangeConfirmation: vi.fn(),
-  sendVerificationEmail: vi.fn(),
   updateAuthenticatedUserName: vi.fn(),
   updateAuthenticatedUserPassword: vi.fn(),
   updateAuthenticatedUserUniversity: vi.fn(),
 }));
 
 vi.mock("../../modules/auth/account.js", () => ({
-  confirmAccount: dependencyState.confirmAccount,
   createSignupAccount: dependencyState.createSignupAccount,
   deleteAuthenticatedUserAccount: dependencyState.deleteAuthenticatedUserAccount,
 }));
 
 vi.mock("../../modules/auth/emailChange.js", () => ({
-  confirmAuthenticatedUserEmailChange:
-    dependencyState.confirmAuthenticatedUserEmailChange,
   requestAuthenticatedUserEmailChange:
     dependencyState.requestAuthenticatedUserEmailChange,
 }));
@@ -35,13 +28,7 @@ vi.mock("../../modules/auth/profile.js", () => ({
     dependencyState.updateAuthenticatedUserUniversity,
 }));
 
-vi.mock("../../services/email.service.js", () => ({
-  sendEmailChangeConfirmation: dependencyState.sendEmailChangeConfirmation,
-  sendVerificationEmail: dependencyState.sendVerificationEmail,
-}));
-
 import {
-  confirmSignupAccount,
   requestAuthenticatedEmailChange,
   signupAccount,
   updateAuthenticatedPassword,
@@ -90,145 +77,54 @@ describe("auth application use cases", () => {
     vi.restoreAllMocks();
   });
 
-  it("commits signup persistence before dispatching email and ends the session last", async () => {
-    const verificationEmail = {
-      name: "Mario",
-      email: "mario@example.com",
-      token: "verification-token",
-    };
-
-    dependencyState.createSignupAccount.mockImplementation(
-      async ({ payload, session: receivedSession }) => {
-        events.push("signup-write");
-        expect(payload).toEqual({ email: "mario@example.com" });
-        expect(receivedSession).toBe(session);
-        return {
-          message: "Signup successful",
-          verificationEmail,
-        };
-      }
-    );
-    dependencyState.sendVerificationEmail.mockImplementation(async (payload) => {
-      events.push("verification-email");
-      expect(payload).toBe(verificationEmail);
+  it("commits signup before sending the success response", async () => {
+    const payload = { email: "mario@example.com" };
+    const result = { message: "Signup successful" };
+    dependencyState.createSignupAccount.mockImplementation(async (input) => {
+      expect(input).toEqual({ payload, session });
+      events.push("signup-write");
+      return result;
     });
 
-    const result = await signupAccount({
-      payload: { email: "mario@example.com" },
-      beforeSessionCleanup: (applicationResult) => {
+    await expect(signupAccount({
+      payload,
+      beforeSessionCleanup: (value) => {
         events.push("response");
-        return applicationResult;
+        return value;
       },
-    });
+    })).resolves.toEqual(result);
 
-    expect(result.message).toBe("Signup successful");
-    expect(events).toEqual([
-      "start",
-      "signup-write",
-      "commit",
-      "verification-email",
-      "response",
-      "end",
-    ]);
+    expect(events).toEqual(["start", "signup-write", "commit", "response", "end"]);
   });
 
-  it("commits an email-change request before dispatching email and ends the session last", async () => {
-    const emailChangeConfirmation = {
-      newEmail: "new@example.com",
-      token: "email-change-token",
+  it("commits the direct email change before sending the success response", async () => {
+    session.withTransaction = async (operation) => {
+      events.push("start");
+      const result = await operation();
+      events.push("commit");
+      return result;
     };
-
-    dependencyState.requestAuthenticatedUserEmailChange.mockImplementation(
-      async ({ userId, newEmail, session: receivedSession }) => {
-        events.push("email-change-write");
-        expect(userId).toBe("user-id");
-        expect(newEmail).toBe("new@example.com");
-        expect(receivedSession).toBe(session);
-        return {
-          message: "Please, check new email for confirmation",
-          emailChangeConfirmation,
-        };
-      }
-    );
-    dependencyState.sendEmailChangeConfirmation.mockImplementation(
-      async (payload) => {
-        events.push("email-change-email");
-        expect(payload).toBe(emailChangeConfirmation);
-      }
-    );
-
-    await requestAuthenticatedEmailChange({
+    const input = {
       userId: "user-id",
       newEmail: "new@example.com",
-      beforeSessionCleanup: () => {
+      currentPassword: "Abc123",
+    };
+    const result = { message: "Email changed successfully" };
+    dependencyState.requestAuthenticatedUserEmailChange.mockImplementation(async (args) => {
+      expect(args).toEqual({ ...input, session });
+      events.push("email-change-write");
+      return result;
+    });
+
+    await expect(requestAuthenticatedEmailChange({
+      ...input,
+      beforeSessionCleanup: (value) => {
         events.push("response");
+        return value;
       },
-    });
+    })).resolves.toEqual(result);
 
-    expect(events).toEqual([
-      "start",
-      "email-change-write",
-      "commit",
-      "email-change-email",
-      "response",
-      "end",
-    ]);
-  });
-
-  it("handles a confirmation error before ending its transaction session", async () => {
-    const confirmationError = Object.assign(new Error("token expired"), {
-      statusCode: 400,
-    });
-    dependencyState.confirmAccount.mockImplementation(async () => {
-      events.push("confirm-write");
-      throw confirmationError;
-    });
-
-    await expect(
-      confirmSignupAccount({
-        token: "expired-token",
-        onErrorBeforeSessionCleanup: (error) => {
-          expect(error).toBe(confirmationError);
-          events.push("redirect");
-          return "redirected";
-        },
-      })
-    ).resolves.toBe("redirected");
-
-    expect(events).toEqual([
-      "start",
-      "confirm-write",
-      "abort",
-      "redirect",
-      "end",
-    ]);
-  });
-
-  it("propagates a post-commit email failure without attempting rollback", async () => {
-    const emailError = new Error("email unavailable");
-
-    dependencyState.createSignupAccount.mockImplementation(async () => {
-      events.push("signup-write");
-      return {
-        message: "Signup successful",
-        verificationEmail: { token: "verification-token" },
-      };
-    });
-    dependencyState.sendVerificationEmail.mockImplementation(async () => {
-      events.push("verification-email");
-      throw emailError;
-    });
-
-    await expect(signupAccount({ payload: {} })).rejects.toBe(emailError);
-
-    expect(events).toEqual([
-      "start",
-      "signup-write",
-      "commit",
-      "verification-email",
-      "end",
-    ]);
-    expect(session.abortTransaction).not.toHaveBeenCalled();
+    expect(events).toEqual(["start", "email-change-write", "commit", "response", "end"]);
   });
 
   it("aborts and ends the transaction when a profile mutation fails", async () => {
@@ -251,7 +147,7 @@ describe("auth application use cases", () => {
     expect(session.commitTransaction).not.toHaveBeenCalled();
   });
 
-  it("does not dispatch email when transaction commit fails", async () => {
+  it("does not send a success response when transaction commit fails", async () => {
     const commitError = new Error("commit failed");
     session = createSession(events, { commitError });
     mongoose.startSession.mockResolvedValue(session);
@@ -260,11 +156,11 @@ describe("auth application use cases", () => {
       events.push("signup-write");
       return {
         message: "Signup successful",
-        verificationEmail: { token: "verification-token" },
       };
     });
 
-    await expect(signupAccount({ payload: {} })).rejects.toBe(commitError);
+    const beforeSessionCleanup = vi.fn();
+    await expect(signupAccount({ payload: {}, beforeSessionCleanup })).rejects.toBe(commitError);
 
     expect(events).toEqual([
       "start",
@@ -273,6 +169,6 @@ describe("auth application use cases", () => {
       "abort",
       "end",
     ]);
-    expect(dependencyState.sendVerificationEmail).not.toHaveBeenCalled();
+    expect(beforeSessionCleanup).not.toHaveBeenCalled();
   });
 });

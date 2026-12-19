@@ -42,7 +42,6 @@ describe("IssueEvent journal", () => {
         [expert.email, expert],
       ]),
       owner,
-      ownerEmail: owner.email,
       isCriteriaWeightingRequired: false,
       normalizedExpertWeightsByEmail: null,
       correlationId: "creation-correlation",
@@ -159,7 +158,6 @@ describe("IssueEvent journal", () => {
       expertsToRemove: [expert.email],
       expertWeightsByEmail: null,
       hasExpertWeightsByEmail: false,
-      sendInvitationEmail: async () => {},
     });
 
     expect(await Participation.findOne({ issue: issue._id, expert: expert._id })).toBeNull();
@@ -199,7 +197,6 @@ describe("IssueEvent journal", () => {
         [addedExpert.email]: 0.6,
       },
       hasExpertWeightsByEmail: true,
-      sendInvitationEmail: async () => {},
     });
 
     const weightEvents = await IssueEvent.find({
@@ -231,7 +228,6 @@ describe("IssueEvent journal", () => {
       expertsToRemove: [],
       expertWeightsByEmail: null,
       hasExpertWeightsByEmail: false,
-      sendInvitationEmail: async () => {},
     });
     expect(await IssueEvent.countDocuments({ issue: issue._id, eventType: "expertWeights.changed" })).toBe(1);
   });

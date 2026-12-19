@@ -1,194 +1,100 @@
+import mongoose from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("jsonwebtoken", () => ({
-  default: {
-    sign: (payload) => `email-token:${payload.newEmail}`,
-    verify: (token) => {
-      if (typeof token !== "string" || !token.startsWith("email-token:")) {
-        throw new Error("Invalid token");
-      }
-
-      return {
-        newEmail: token.slice("email-token:".length),
-      };
-    },
-  },
-}));
-
 import { User } from "../../models/Users.js";
-import {
-  confirmAuthenticatedUserEmailChange,
-  requestAuthenticatedUserEmailChange,
-} from "../../modules/auth/emailChange.js";
-import { createConfirmedUser } from "../setup/fixtures.js";
+import { AuthSession } from "../../models/AuthSessions.js";
+import { requestAuthenticatedEmailChange } from "../../modules/auth/application.js";
+import { createAuthenticatedSession } from "../../services/authSession.service.js";
 import { setupMongoDbTestHooks } from "../setup/database.js";
+import { createConfirmedUser } from "../setup/fixtures.js";
 
 setupMongoDbTestHooks();
 
-describe("auth email change module", () => {
-  it("requestAuthenticatedUserEmailChange lowercases and trims new email and stores emailTokenConfirm", async () => {
+const changeEmail = (user, overrides = {}) =>
+  requestAuthenticatedEmailChange({
+    userId: user._id,
+    newEmail: "new@example.com",
+    currentPassword: "Abc123",
+    ...overrides,
+  });
+
+describe("direct email change", () => {
+  it("normalizes the new address and preserves historical fields", async () => {
     const user = await createConfirmedUser({
-      email: "current@example.com",
+      email: "old@example.com",
+      tokenConfirm: "historical-signup-token",
+      emailTokenConfirm: "historical-email-token",
     });
 
-    const result = await requestAuthenticatedUserEmailChange({
-      userId: user._id,
-      newEmail: "  NEW@Example.com  ",
-    });
+    await expect(changeEmail(user, { newEmail: " NEW@Example.com " }))
+      .resolves.toEqual({ message: "Email changed successfully" });
 
-    const updatedUser = await User.findById(user._id);
-
-    expect(result).toEqual({
-      message: "Please, check new email for confirmation",
-      emailChangeConfirmation: {
-        newEmail: "new@example.com",
-        token: "email-token:new@example.com",
-      },
-    });
-    expect(updatedUser.emailTokenConfirm).toBe("email-token:new@example.com");
-  });
-
-  it("requestAuthenticatedUserEmailChange rejects requesting the same email", async () => {
-    const user = await createConfirmedUser({
-      email: "same@example.com",
-    });
-
-    await expect(
-      requestAuthenticatedUserEmailChange({
-        userId: user._id,
-        newEmail: " SAME@example.com ",
-      })
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      field: "newEmail",
-      message: "New email must be different from the current email",
-    });
-  });
-
-  it("requestAuthenticatedUserEmailChange rejects an email already used by another user", async () => {
-    const user = await createConfirmedUser({
-      email: "current@example.com",
-    });
-    await createConfirmedUser({
-      email: "taken@example.com",
-    });
-
-    await expect(
-      requestAuthenticatedUserEmailChange({
-        userId: user._id,
-        newEmail: "taken@example.com",
-      })
-    ).rejects.toMatchObject({
-      statusCode: 409,
-      field: "newEmail",
-      message: "Email already registered",
-    });
-  });
-
-  it("requestAuthenticatedUserEmailChange rejects a missing user", async () => {
-    await expect(
-      requestAuthenticatedUserEmailChange({
-        userId: "000000000000000000000001",
-        newEmail: "new@example.com",
-      })
-    ).rejects.toMatchObject({
-      statusCode: 404,
-      field: "userId",
-      message: "User not found",
-    });
-  });
-
-  it("confirmAuthenticatedUserEmailChange updates the user email and clears emailTokenConfirm", async () => {
-    const user = await createConfirmedUser({
-      email: "current@example.com",
-    });
-
-    await requestAuthenticatedUserEmailChange({
-      userId: user._id,
-      newEmail: "new@example.com",
-    });
-
-    const result = await confirmAuthenticatedUserEmailChange({
-      token: "email-token:new@example.com",
-    });
-
-    const updatedUser = await User.findById(user._id);
-
-    expect(result).toEqual({
-      message: "Email changed successfully",
-    });
-    expect(updatedUser.email).toBe("new@example.com");
-    expect(updatedUser.emailTokenConfirm).toBeNull();
-  });
-
-  it("confirmAuthenticatedUserEmailChange rejects an invalid or empty token", async () => {
-    await expect(
-      confirmAuthenticatedUserEmailChange({
-        token: "   ",
-      })
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      field: "token",
-      message: "Token is required",
-    });
-
-    const user = await createConfirmedUser({
-      email: "current@example.com",
-    });
-
-    await requestAuthenticatedUserEmailChange({
-      userId: user._id,
-      newEmail: "new@example.com",
-    });
-
-    user.emailTokenConfirm = "bad-token";
-    await user.save();
-
-    await expect(
-      confirmAuthenticatedUserEmailChange({
-        token: "bad-token",
-      })
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      field: "token",
-      message: "Invalid email change token",
-    });
-  });
-
-  it("confirmAuthenticatedUserEmailChange rejects an unknown token", async () => {
-    await expect(
-      confirmAuthenticatedUserEmailChange({
-        token: "email-token:missing@example.com",
-      })
-    ).rejects.toMatchObject({
-      statusCode: 404,
-      field: "token",
-      message: "Email change confirmation not found",
-    });
-  });
-
-  it("confirmAuthenticatedUserEmailChange rejects when the new email is now used by another user", async () => {
-    const user = await createConfirmedUser({
-      email: "current@example.com",
-    });
-
-    await requestAuthenticatedUserEmailChange({
-      userId: user._id,
-      newEmail: "new@example.com",
-    });
-
-    await createConfirmedUser({
+    expect(await User.findById(user._id).lean()).toMatchObject({
       email: "new@example.com",
+      authVersion: 1,
+      accountConfirm: true,
+      tokenConfirm: "historical-signup-token",
+      emailTokenConfirm: "historical-email-token",
     });
+  });
 
-    await expect(
-      confirmAuthenticatedUserEmailChange({
-        token: "email-token:new@example.com",
-      })
-    ).rejects.toMatchObject({
-      statusCode: 409,
-      field: "email",
-      message: "Email already registered",
+  it.each([
+    [{ newEmail: "" }, "newEmail"],
+    [{ newEmail: " OLD@EXAMPLE.COM " }, "newEmail"],
+    [{ currentPassword: "incorrect" }, "currentPassword"],
+    [{ currentPassword: undefined }, "currentPassword"],
+  ])("rejects invalid input %j without modifying the account", async (overrides, field) => {
+    const user = await createConfirmedUser({ email: "old@example.com" });
+    await expect(changeEmail(user, overrides)).rejects.toMatchObject({ statusCode: 400, field });
+    expect(await User.findById(user._id).lean()).toMatchObject({
+      email: user.email,
+      authVersion: 0,
     });
+  });
+
+  it("rejects a missing account", async () => {
+    await expect(changeEmail({ _id: new mongoose.Types.ObjectId() }))
+      .rejects.toMatchObject({ statusCode: 404, field: "userId" });
+  });
+
+  it("rejects an address already used by another account", async () => {
+    const user = await createConfirmedUser();
+    await createConfirmedUser({ email: "new@example.com" });
+    await expect(changeEmail(user)).rejects.toMatchObject({ statusCode: 409, field: "newEmail" });
+  });
+
+  it("allows only one concurrent change to claim the same address", async () => {
+    await User.init();
+    const users = await Promise.all([createConfirmedUser(), createConfirmedUser()]);
+    const results = await Promise.allSettled(users.map((user) => changeEmail(user)));
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(results.find(({ status }) => status === "rejected").reason)
+      .toMatchObject({ statusCode: 409, field: "newEmail" });
+    expect(await User.countDocuments({ email: "new@example.com" })).toBe(1);
+  });
+
+  it("rolls back the address and auth version if session revocation fails", async () => {
+    const user = await createConfirmedUser();
+    const { sessionId } = await createAuthenticatedSession({
+      userId: user._id,
+      role: user.role,
+      authVersion: 0,
+    });
+    const failure = new Error("Session update failed");
+    const revoke = vi.spyOn(AuthSession, "updateMany").mockReturnValueOnce({
+      session: vi.fn(),
+      then: (_resolve, reject) => reject(failure),
+    });
+    try {
+      await expect(changeEmail(user)).rejects.toBe(failure);
+    } finally {
+      revoke.mockRestore();
+    }
+
+    expect(await User.findById(user._id).lean()).toMatchObject({
+      email: user.email,
+      authVersion: 0,
+    });
+    expect((await AuthSession.findById(sessionId)).status).toBe("active");
   });
 });

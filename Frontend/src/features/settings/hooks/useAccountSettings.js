@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useAuthContext } from "../../../context/auth/auth.context";
 import { useSnackbarAlertContext } from "../../../context/snackbarAlert/snackbarAlert.context";
 import {
+  EmptyAuthState,
   deleteAccount,
   logout,
   modifyEmail,
@@ -12,7 +13,6 @@ import {
 } from "../../../services/auth.service";
 
 import {
-  validateEmail,
   validateName,
   validatePassword,
   validateUniversity,
@@ -29,6 +29,7 @@ const DEFAULT_ERRORS = Object.freeze({
   university: "",
   name: "",
   email: "",
+  currentEmailPassword: "",
   password: "",
   repeatPassword: "",
 });
@@ -42,17 +43,17 @@ const DEFAULT_ERRORS = Object.freeze({
  */
 export function useAccountSettings({ open, setOpen }) {
   const { showSnackbarAlert } = useSnackbarAlertContext();
-  const { value, setIsLoggedIn, setValue } = useAuthContext();
+  const { value, setIsLoggedIn, setNotifications, setValue } = useAuthContext();
 
   const [university, setUniversity] = useState(value.university);
   const [name, setName] = useState(value.name);
   const [email, setEmail] = useState(value.email);
+  const [currentEmailPassword, setCurrentEmailPassword] = useState("");
   const [password, setPassword] = useState("");
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [showUniversityReset, setShowUniversityReset] = useState(false);
   const [showNameReset, setShowNameReset] = useState(false);
-  const [showEmailReset, setShowEmailReset] = useState(false);
   const [confirmPasswordDialogOpen, setConfirmPasswordDialogOpen] = useState(false);
   const [repeatPassword, setRepeatPassword] = useState("");
   const [loadingUniversity, setLoadingUniversity] = useState(false);
@@ -64,20 +65,22 @@ export function useAccountSettings({ open, setOpen }) {
   const [countdown, setCountdown] = useState(3);
   const [fieldColors, setFieldColors] = useState({ ...DEFAULT_FIELD_COLORS });
   const [errors, setErrors] = useState({ ...DEFAULT_ERRORS });
+  const showEmailReset = email.trim().toLowerCase() !== value.email.toLowerCase();
 
   useEffect(() => {
     setShowUniversityReset(university !== value.university);
     setShowNameReset(name !== value.name);
-    setShowEmailReset(email !== value.email);
-  }, [email, name, university, value.email, value.name, value.university]);
+  }, [name, university, value.name, value.university]);
 
   useEffect(() => {
     if (!open) {
       setUniversity(value.university);
       setName(value.name);
       setEmail(value.email);
+      setCurrentEmailPassword("");
       setPassword("");
       setFieldColors({ ...DEFAULT_FIELD_COLORS });
+      setErrors((previous) => ({ ...previous, email: "", currentEmailPassword: "" }));
     }
   }, [open, value]);
 
@@ -108,6 +111,14 @@ export function useAccountSettings({ open, setOpen }) {
   const handleEmailChange = (newValue) => {
     setEmail(newValue);
     clearFieldFeedback("email");
+    if (newValue.trim().toLowerCase() === value.email.toLowerCase()) {
+      handleCurrentEmailPasswordChange("");
+    }
+  };
+
+  const handleCurrentEmailPasswordChange = (newValue) => {
+    setCurrentEmailPassword(newValue);
+    setErrors((previous) => ({ ...previous, currentEmailPassword: "" }));
   };
 
   const handlePasswordChange = (newValue) => {
@@ -196,35 +207,41 @@ export function useAccountSettings({ open, setOpen }) {
   };
 
   const handleEmailModify = async () => {
-    const error = validateEmail(email);
-    if (error) {
-      setErrors((prevErrors) => ({ ...prevErrors, email: error }));
-      setFieldColors((prevColor) => ({ ...prevColor, email: "error" }));
-      return;
-    }
+    if (!showEmailReset || !currentEmailPassword || loadingEmail) return;
 
     setLoadingEmail(true);
+    clearFieldFeedback("email");
+    setErrors((previous) => ({ ...previous, currentEmailPassword: "" }));
 
-    const response = await modifyEmail(email);
-    const success = Boolean(response?.success);
-    const message = response?.message || "Error updating email";
+    const response = await modifyEmail(email.trim(), currentEmailPassword);
+    setLoadingEmail(false);
 
-    if (success) {
-      setLoadingEmail(false);
-
-      setValue((prevValue) => ({
-        ...prevValue,
-        email,
-      }));
-      setErrors((prevErrors) => ({ ...prevErrors, email: "" }));
-      setFieldColors((prevColor) => ({ ...prevColor, email: "success" }));
-      showSnackbarAlert(message, "success");
+    if (response?.success) {
+      setCurrentEmailPassword("");
+      setValue(EmptyAuthState);
+      setNotifications([]);
+      setOpen(false);
+      showSnackbarAlert("Email changed successfully. Sign in with your new email.", "success");
+      setIsLoggedIn(false);
       return;
     }
 
-    setLoadingEmail(false);
-    setErrors((prevErrors) => ({ ...prevErrors, email: message }));
-    setFieldColors((prevColor) => ({ ...prevColor, email: "error" }));
+    const message = response?.message || "Error updating email.";
+    const { field, details } = response?.error ?? {};
+    const emailError = details?.newEmail || (field === "newEmail" ? message : "");
+    const passwordError = details?.currentPassword || (field === "currentPassword" ? message : "");
+
+    setErrors((previous) => ({
+      ...previous,
+      email: emailError,
+      currentEmailPassword: passwordError,
+    }));
+    if (emailError) {
+      setFieldColors((previous) => ({ ...previous, email: "error" }));
+    }
+    if (!emailError && !passwordError) {
+      showSnackbarAlert(message, "error");
+    }
   };
 
   const handlePasswordModify = () => {
@@ -308,6 +325,8 @@ export function useAccountSettings({ open, setOpen }) {
     university,
     name,
     email,
+    currentEmailPassword,
+    handleCurrentEmailPasswordChange,
     password,
     confirmOpen,
     showUniversityReset,

@@ -79,13 +79,14 @@ describe("normalizeParticipantEditionRequest", () => {
 });
 
 describe("editIssueExperts", () => {
-  it("owner can add an existing confirmed user as expert to an active issue", async () => {
+  it("owner can add an existing user with a historical inactive account as expert to an active issue", async () => {
     const owner = await createConfirmedUser({
       name: "Owner User",
       email: "owner@example.com",
     });
     const expert = await createConfirmedUser({
       email: "expert@example.com",
+      accountConfirm: false,
     });
     const issue = await createIssueFixture({
       ownerId: owner._id,
@@ -115,14 +116,6 @@ describe("editIssueExperts", () => {
 
     expect(result).toEqual({
       issueName: "Participant issue",
-      invitationEmailsToSend: [
-        {
-          expertEmail: "expert@example.com",
-          issueName: "Participant issue",
-          issueDescription: "Minimal issue fixture",
-          ownerEmail: "owner@example.com",
-        },
-      ],
     });
     expect(participations).toHaveLength(1);
     expect(participations[0]).toMatchObject({
@@ -208,14 +201,13 @@ describe("editIssueExperts", () => {
       requiresAction: true,
     });
 
-    const result = await editIssueExperts({
+    await editIssueExperts({
       issueId: issue._id,
       userId: owner._id,
       expertsToAdd: [expert.email],
       expertsToRemove: [],
     });
 
-    expect(result.invitationEmailsToSend).toEqual([]);
     expect(await Participation.countDocuments({ issue: issue._id })).toBe(1);
     expect(await Notification.countDocuments({ issue: issue._id })).toBe(1);
     const exitLog = await ExitUserIssue.findOne({
@@ -268,7 +260,7 @@ describe("editIssueExperts", () => {
       leafNames: ["Leaf criterion"],
     });
 
-    const result = await editIssueExperts({
+    await editIssueExperts({
       issueId: issue._id,
       userId: owner._id,
       expertsToAdd: [owner.email],
@@ -284,7 +276,6 @@ describe("editIssueExperts", () => {
       user: owner._id,
     }).lean();
 
-    expect(result.invitationEmailsToSend).toEqual([]);
     expect(participation).toMatchObject({
       invitationStatus: "accepted",
       entryPhase: 4,

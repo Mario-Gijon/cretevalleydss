@@ -27,12 +27,6 @@ vi.mock("../../../middlewares/requireToken.js", () => ({
   },
 }));
 
-vi.mock("../../../services/email.service.js", () => ({
-  sendVerificationEmail: vi.fn(),
-  sendEmailChangeConfirmation: vi.fn(),
-  sendExpertInvitationEmail: vi.fn(),
-}));
-
 import app from "../../../app.js";
 import { ExitUserIssue } from "../../../models/ExitUserIssue.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";

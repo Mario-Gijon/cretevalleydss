@@ -8,36 +8,11 @@ const authState = vi.hoisted(() => ({
   },
 }));
 
-const emailServiceState = vi.hoisted(() => ({
-  sendEmailChangeConfirmation: vi.fn(),
-  sendVerificationEmail: vi.fn(),
-}));
-
 vi.mock("jsonwebtoken", () => ({
   default: {
-    sign: (payload) => {
-      if (payload?.newEmail) {
-        return `email-token:${payload.newEmail}`;
-      }
-
-      return `signed-token:${payload?.uid ?? "unknown"}`;
-    },
-    verify: (token) => {
-      if (typeof token === "string" && token.startsWith("email-token:")) {
-        return {
-          newEmail: token.slice("email-token:".length),
-        };
-      }
-
-      return authState.currentPayload;
-    },
+    sign: (payload) => `signed-token:${payload?.uid ?? "unknown"}`,
+    verify: () => authState.currentPayload,
   },
-}));
-
-vi.mock("../../services/email.service.js", () => ({
-  sendVerificationEmail: emailServiceState.sendVerificationEmail,
-  sendEmailChangeConfirmation: emailServiceState.sendEmailChangeConfirmation,
-  sendExpertInvitationEmail: vi.fn(),
 }));
 
 import app from "../../app.js";
@@ -79,8 +54,6 @@ describe("auth profile module", () => {
       uid: null,
       role: "user",
     };
-    emailServiceState.sendEmailChangeConfirmation.mockReset();
-    emailServiceState.sendVerificationEmail.mockReset();
   });
 
   it("getAuthenticatedUserProfilePayload returns the expected profile for a normal user", async () => {
@@ -320,7 +293,6 @@ describe("auth profile API contracts", () => {
       uid: null,
       role: "user",
     };
-    emailServiceState.sendEmailChangeConfirmation.mockReset();
   });
 
   it("authenticated GET /api/auth/me returns the expected profile shape", async () => {
@@ -424,7 +396,7 @@ describe("auth profile API contracts", () => {
     expect(await updatedUser.comparePassword("New123")).toBe(true);
   });
 
-  it("authenticated PATCH /api/auth/me/email returns success without sending a real email", async () => {
+  it("authenticated PATCH /api/auth/me/email updates the address immediately", async () => {
     const user = await createConfirmedUser({
       email: "old@example.com",
     });
@@ -436,6 +408,7 @@ describe("auth profile API contracts", () => {
       .set(getAuthHeader())
       .send({
         newEmail: "new@example.com",
+        currentPassword: "Abc123",
       })
       .expect(200);
 
@@ -443,15 +416,11 @@ describe("auth profile API contracts", () => {
 
     expect(response.body).toMatchObject({
       success: true,
-      message: "Please, check new email for confirmation",
+      message: "Email changed successfully",
       data: null,
     });
-    expect(updatedUser.emailTokenConfirm).toBeTruthy();
-    expect(emailServiceState.sendEmailChangeConfirmation).toHaveBeenCalledTimes(1);
-    expect(emailServiceState.sendEmailChangeConfirmation).toHaveBeenCalledWith({
-      newEmail: "new@example.com",
-      token: "email-token:new@example.com",
-    });
+    expect(updatedUser.email).toBe("new@example.com");
+    expect(updatedUser.emailTokenConfirm).toBeNull();
   });
 
   it("unauthenticated profile mutation requests are rejected", async () => {

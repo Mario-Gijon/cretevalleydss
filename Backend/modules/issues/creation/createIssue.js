@@ -96,7 +96,6 @@ export const prepareIssueCreation = async ({
   const {
     model,
     owner,
-    ownerEmail,
     expertByEmail,
     apiModelKey,
     apiEndpoint,
@@ -289,7 +288,6 @@ export const prepareIssueCreation = async ({
     ownerUserId,
     model,
     owner,
-    ownerEmail,
     expertByEmail,
     apiModelKey,
     apiEndpoint,
@@ -326,7 +324,6 @@ export const persistPreparedIssueCreation = async ({
     ownerUserId,
     model,
     owner,
-    ownerEmail,
     expertByEmail,
     apiModelKey,
     apiEndpoint,
@@ -561,12 +558,11 @@ export const persistPreparedIssueCreation = async ({
   const isCriteriaWeightingRequired =
     persistedCriteriaWeighting.isCriteriaWeightingRequired;
 
-  const { emailsToSend } = await createIssueParticipationsAndNotifications({
+  await createIssueParticipationsAndNotifications({
     issue,
     input,
     expertByEmail,
     owner,
-    ownerEmail,
     isCriteriaWeightingRequired,
     normalizedExpertWeightsByEmail:
       usesExpertWeights ? normalizedExpertWeightsByEmail : null,
@@ -581,7 +577,6 @@ export const persistPreparedIssueCreation = async ({
   return {
     issueName: input.issueName,
     ...(includeIssueId || persistedCriteriaWeighting.executionAttempt ? { issueId: issue._id } : {}),
-    emailsToSend,
     ...(persistedCriteriaWeighting.executionAttempt ? { executionAttemptId: persistedCriteriaWeighting.executionAttempt._id, initialWeights: issue.modelParameters.weights } : {}),
   };
 };

@@ -119,7 +119,10 @@ export const editIssueExperts = async ({
   );
 
   const users = allEmailsToFetch.length
-    ? await User.find({ email: { $in: allEmailsToFetch } }).session(session).lean()
+    ? await User.find({
+        email: { $in: allEmailsToFetch },
+        isDeleted: { $ne: true },
+      }).session(session).lean()
     : [];
 
   const userByEmail = new Map(
@@ -164,7 +167,7 @@ export const editIssueExperts = async ({
     });
   }
 
-  const invitationEmailsToSend = await addExpertsToActiveIssue({
+  await addExpertsToActiveIssue({
     issue: context.issue,
     owner: context.owner,
     userId,
@@ -239,11 +242,5 @@ export const editIssueExperts = async ({
 
   return {
     issueName: context.issue.name,
-    invitationEmailsToSend: invitationEmailsToSend.map((expertEmail) => ({
-      expertEmail,
-      issueName: context.issue.name,
-      issueDescription: context.issue.description,
-      ownerEmail: context.owner.email,
-    })),
   };
 };

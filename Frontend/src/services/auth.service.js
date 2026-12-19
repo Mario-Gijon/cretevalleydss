@@ -248,18 +248,26 @@ export const modifyName = async (newName) =>
   );
 
 /**
- * Solicita el cambio de email del usuario autenticado.
+ * Actualiza el email y limpia el access token tras la revocación de sesiones.
  *
  * @param {string} newEmail Nuevo email.
+ * @param {string} currentPassword Contraseña actual.
  * @returns {Promise<object>}
  */
-export const modifyEmail = async (newEmail) =>
-  requestAuthPayloadOrNetworkError(
+export const modifyEmail = async (newEmail, currentPassword) => {
+  const data = await requestAuthPayloadOrNetworkError(
     "/auth/me/email",
-    jsonRequest("PATCH", { newEmail }),
+    jsonRequest("PATCH", { newEmail, currentPassword }),
     "Error updating email:",
     "Error updating email."
   );
+
+  if (data?.success) {
+    clearAccessToken();
+  }
+
+  return data;
+};
 
 /**
  * Obtiene las notificaciones del usuario actual.

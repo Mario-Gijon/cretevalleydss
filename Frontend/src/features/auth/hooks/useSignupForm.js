@@ -69,7 +69,7 @@ export const useSignupForm = () => {
 
       setErrors(signupFormInitialErrors);
       showSnackbarAlert(
-        "Signup successfully, check your email for confirmation",
+        "Signup successful. You can now sign in.",
         "success"
       );
       rememberGisReturnForSignup(window.location.search);

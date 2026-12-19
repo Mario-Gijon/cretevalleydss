@@ -41,9 +41,7 @@ describe("public API route inventory", () => {
     expect(listRoutes(authRouter, "/api/auth")).toEqual(
       [
         "DELETE /api/auth/me",
-        "GET /api/auth/account/confirm/:token",
         "GET /api/auth/admin/check",
-        "GET /api/auth/email-change/confirm/:token",
         "GET /api/auth/gis/issues",
         "GET /api/auth/gis/issues/:issueId/alternatives",
         "GET /api/auth/gis/me",

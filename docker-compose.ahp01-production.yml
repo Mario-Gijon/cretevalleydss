@@ -67,7 +67,6 @@ services:
       ORIGIN_CRETEVALLEY: http://127.0.0.1:5174
       ORIGIN_SULEIMAN: http://127.0.0.1:5174
       DECISION_MODELS_SERVICE_BASE_URL: http://decision-models-service:7000
-      DISABLE_OUTBOUND_EMAILS: "true"
       E2E_AHP01_ISOLATED: "true"
       GIS_INTEGRATION_ENABLED: "false"
     depends_on:

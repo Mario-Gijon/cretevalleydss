@@ -150,10 +150,6 @@
                     "format": "password",
                     "example": "secret123"
                   },
-                  "accountConfirm": {
-                    "type": "boolean",
-                    "example": true
-                  },
                   "role": {
                     "type": "string",
                     "example": "user"
@@ -1536,7 +1532,7 @@
         ],
         "security": [],
         "summary": "Registra un nuevo usuario",
-        "description": "Crea una cuenta pendiente de confirmación y envía un correo de verificación.\nAplica validaciones previas con express-validator.\n",
+        "description": "Crea una cuenta activa con acceso inmediato mediante correo y contraseña.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -2209,8 +2205,8 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Solicita el cambio de email del usuario autenticado",
-        "description": "Genera un token de confirmación y envía un correo al nuevo email.\nEl cambio real no se aplica hasta confirmar el token.\nRequiere un access token válido.\nAplica validaciones previas con express-validator.\n",
+        "summary": "Cambia el email del usuario autenticado",
+        "description": "Cambia el email con la contraseña actual y revoca todas las sesiones del usuario. La respuesta elimina las cookies de sesión.\n",
         "security": [
           {
             "bearerAuth": []
@@ -2223,13 +2219,18 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "newEmail"
+                  "newEmail",
+                  "currentPassword"
                 ],
                 "properties": {
                   "newEmail": {
                     "type": "string",
                     "format": "email",
                     "example": "mario.new@example.com"
+                  },
+                  "currentPassword": {
+                    "type": "string",
+                    "format": "password"
                   }
                 }
               }
@@ -2238,7 +2239,7 @@
         },
         "responses": {
           "200": {
-            "description": "Solicitud de cambio de email procesada correctamente",
+            "description": "Email actualizado y sesiones revocadas",
             "content": {
               "application/json": {
                 "schema": {
@@ -2255,7 +2256,7 @@
                     },
                     "message": {
                       "type": "string",
-                      "example": "Please, check new email for confirmation"
+                      "example": "Email changed successfully"
                     },
                     "data": {
                       "nullable": true,
@@ -2268,7 +2269,7 @@
             }
           },
           "400": {
-            "description": "Error de validación o solicitud inválida"
+            "description": "Formato de email inválido, email sin cambios o contraseña actual incorrecta o ausente"
           },
           "401": {
             "description": "Access token ausente, expirado o inválido"
@@ -2340,58 +2341,6 @@
           },
           "500": {
             "description": "Error interno del servidor"
-          }
-        }
-      }
-    },
-    "/auth/account/confirm/{token}": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "security": [],
-        "summary": "Confirma una cuenta de usuario",
-        "description": "Valida el token de confirmación y redirige al frontend principal.\nEl resultado se expone mediante una cookie temporal `accountStatus`.\n",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token",
-            "required": true,
-            "description": "Token de confirmación de cuenta",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "302": {
-            "description": "Redirección al frontend con el resultado de la confirmación"
-          }
-        }
-      }
-    },
-    "/auth/email-change/confirm/{token}": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "security": [],
-        "summary": "Confirma un cambio de email",
-        "description": "Valida el token de cambio de email y redirige al frontend principal.\nEl resultado se expone mediante una cookie temporal `emailChangeStatus`.\n",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token",
-            "required": true,
-            "description": "Token de confirmación del cambio de email",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "302": {
-            "description": "Redirección al frontend con el resultado de la confirmación"
           }
         }
       }
@@ -2508,7 +2457,7 @@
           "Issues"
         ],
         "summary": "Obtiene los usuarios disponibles para crear o editar issues",
-        "description": "Devuelve los usuarios confirmados visibles para asignaciones de issues.\nRequiere un access token válido.\n",
+        "description": "Devuelve los usuarios registrados que pueden recibir invitaciones internas.\nRequiere un access token válido.\n",
         "security": [
           {
             "bearerAuth": []
@@ -2859,7 +2808,7 @@
           "Issues"
         ],
         "summary": "Crea un nuevo issue",
-        "description": "Crea un issue con alternativas, criterios, expertos, snapshots de dominios\ny evaluaciones iniciales. Tras la persistencia puede enviar invitaciones por email.\nRequiere un access token válido.\n",
+        "description": "Crea un issue con alternativas, criterios, expertos, snapshots de dominios\ny evaluaciones iniciales. Las invitaciones se gestionan mediante notificaciones internas a expertos registrados.\nRequiere un access token válido.\n",
         "security": [
           {
             "bearerAuth": []

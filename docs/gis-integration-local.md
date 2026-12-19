@@ -10,7 +10,7 @@ The verified publication snapshot is the source of truth. The backend restores e
 
 ## Configuration and start
 
-This feature is development-only. The API requires `NODE_ENV=development` and `GIS_INTEGRATION_ENABLED=true`; production Compose does not enable or route it. DSS development Compose defaults `DISABLE_OUTBOUND_EMAILS=true`, and invitation sends are also intercepted whenever the GIS development integration is enabled. Keep the local URLs on loopback and configure the same `GIS_INTEGRATION_NETWORK` value in both repositories (default `cretevalleygis-dss-integration`). GIS exposes no new host port for this bridge. The Compose development networks use explicit `/24` subnets by default (`10.254.241.0/24` for the GIS bridge and `10.254.242.0/24` for DSS); override `GIS_INTEGRATION_SUBNET` or `DSS_DEV_NETWORK_SUBNET` if they overlap an existing LAN/VPN route.
+This feature is development-only. The API requires `NODE_ENV=development` and `GIS_INTEGRATION_ENABLED=true`; production Compose does not enable or route it. Keep the local URLs on loopback and configure the same `GIS_INTEGRATION_NETWORK` value in both repositories (default `cretevalleygis-dss-integration`). GIS exposes no new host port for this bridge. The Compose development networks use explicit `/24` subnets by default (`10.254.241.0/24` for the GIS bridge and `10.254.242.0/24` for DSS); override `GIS_INTEGRATION_SUBNET` or `DSS_DEV_NETWORK_SUBNET` if they overlap an existing LAN/VPN route.
 
 1. Copy the normal ignored env files from their examples and fill the DSS backend's local database/auth settings.
 2. In GIS `.env`, keep `GIS_INTEGRATION_NETWORK=cretevalleygis-dss-integration` and set `DSS_RETURN_URL=http://localhost:5173/dashboard/create`.
@@ -50,7 +50,7 @@ Mantén el backend GIS unido a la red privada cretevalleygis-dss-integration y D
 
 ## Guion local de demostración
 
-Para un Issue sintético nuevo, combina dos alternativas manuales con dos alternativas geográficas importadas desde una publicación confirmada. Añade criterios GIS de superficie y perímetro y al menos un criterio subjetivo. En la matriz, las celdas GIS compatibles se completan y bloquean por separado; las alternativas manuales o sin dato conservan campos editables. El selector de dominios informa del rango publicado: configura un dominio numérico que cubra las unidades físicas antes de crear el Issue. Usa únicamente cuentas locales existentes, mantén `DISABLE_OUTBOUND_EMAILS=true` y no reutilices Issues reales ni Issues con evaluaciones entregadas.
+Para un Issue sintético nuevo, combina dos alternativas manuales con dos alternativas geográficas importadas desde una publicación confirmada. Añade criterios GIS de superficie y perímetro y al menos un criterio subjetivo. En la matriz, las celdas GIS compatibles se completan y bloquean por separado; las alternativas manuales o sin dato conservan campos editables. El selector de dominios informa del rango publicado: configura un dominio numérico que cubra las unidades físicas antes de crear el Issue. Usa únicamente cuentas locales existentes y no reutilices Issues reales ni Issues con evaluaciones entregadas.
 
 ## Presentación vigente del asistente
 

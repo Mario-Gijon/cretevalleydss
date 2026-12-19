@@ -15,8 +15,6 @@ const issueExpert = {
   accountConfirm: true,
   isDeleted: false,
   deletedAt: null,
-  tokenConfirm: null,
-  emailTokenConfirm: null,
 };
 
 const securityOutsider = {
@@ -28,8 +26,6 @@ const securityOutsider = {
   accountConfirm: true,
   isDeleted: false,
   deletedAt: null,
-  tokenConfirm: null,
-  emailTokenConfirm: null,
 };
 
 const issueModel = {

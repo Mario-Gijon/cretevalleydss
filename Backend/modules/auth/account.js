@@ -1,5 +1,3 @@
-import { nanoid } from "nanoid";
-
 import { Issue } from "../../models/Issues.js";
 import { Participation } from "../../models/Participations.js";
 import { User } from "../../models/Users.js";
@@ -78,58 +76,25 @@ export const createSignupAccount = async ({
     });
   }
 
-  const tokenConfirm = nanoid();
-
   const user = new User({
     name,
     university,
     email,
     password,
-    tokenConfirm,
+    accountConfirm: true,
   });
 
-  await user.save({ session });
+  try {
+    await user.save({ session });
+  } catch (error) {
+    if (error.code === 11000 && error.keyPattern?.email) {
+      throw createConflictError("Email already registered", { field: "email" });
+    }
+    throw error;
+  }
 
   return {
     message: "Signup successful",
-    verificationEmail: {
-      name: user.name,
-      email: user.email,
-      token: tokenConfirm,
-    },
-  };
-};
-
-export const confirmAccount = async ({
-  token,
-  session = null,
-}) => {
-  const cleanToken = String(token ?? "").trim();
-
-  if (!cleanToken) {
-    throw createBadRequestError("Token is required", {
-      field: "token",
-    });
-  }
-
-  const user = await applyOptionalSession(
-    User.findOne({ tokenConfirm: cleanToken }),
-    session
-  );
-
-  if (!user) {
-    throw createNotFoundError("Account confirmation not found", {
-      field: "token",
-    });
-  }
-
-  user.accountConfirm = true;
-  user.tokenConfirm = null;
-
-  await user.save({ session });
-
-  return {
-    message: "Account verified successfully",
   };
 };
 

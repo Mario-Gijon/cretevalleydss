@@ -110,6 +110,7 @@ export const newNameValidationRules = [
 
 export const newEmailValidationRules = [
   createEmailRule("newEmail"),
+  body("currentPassword").isString().notEmpty(),
 
   validationResultExpress,
 ];

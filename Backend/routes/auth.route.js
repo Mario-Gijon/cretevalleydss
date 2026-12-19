@@ -9,12 +9,10 @@ import {
   logoutAll,
   deleteAccount,
   updatePassword,
-  accountConfirm,
   infoUser,
   modifyUniversity,
   modifyName,
   modifyEmail,
-  confirmEmailChange,
 } from "../controllers/auth.controller.js";
 
 import { requireToken } from "../middlewares/requireToken.js";
@@ -85,10 +83,6 @@ router.patch(
 );
 
 router.get("/refresh", requireRefreshToken, refreshToken);
-
-router.get("/account/confirm/:token", asyncHandler(accountConfirm));
-
-router.get("/email-change/confirm/:token", asyncHandler(confirmEmailChange));
 
 router.get("/admin/check", requireToken, requireAdmin, (req, res) => {
   return sendSuccess(res, "Admin access granted");

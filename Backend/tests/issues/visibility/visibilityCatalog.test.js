@@ -37,12 +37,6 @@ vi.mock("../../../middlewares/requireToken.js", () => ({
   },
 }));
 
-vi.mock("../../../services/email.service.js", () => ({
-  sendVerificationEmail: vi.fn(),
-  sendEmailChangeConfirmation: vi.fn(),
-  sendExpertInvitationEmail: vi.fn(),
-}));
-
 vi.mock("../../../modules/issues/finished/finishedPayload/index.js", () => ({
   buildFinishedIssuePayload: finishedPayloadState.buildFinishedIssuePayload,
   supportsFinishedIssuePayload: finishedPayloadState.supportsFinishedIssuePayload,
@@ -723,7 +717,7 @@ describe("users and models catalogs", () => {
     finishedPayloadState.supportsFinishedIssuePayload.mockClear();
   });
 
-  it("GET /api/issues/users returns confirmed active users only with safe fields", async () => {
+  it("GET /api/issues/users returns registered users with safe fields and excludes deleted accounts", async () => {
     const requester = await createConfirmedUser({
       name: "Requester",
       email: "requester@example.com",
@@ -770,12 +764,11 @@ describe("users and models catalogs", () => {
         },
       ]),
     });
-    expect(response.body.data).not.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ email: "deleted@example.com" }),
-        expect.objectContaining({ email: "pending@example.com" }),
-      ])
-    );
+    expect(response.body.data.map(({ email }) => email).sort()).toEqual([
+      "pending@example.com",
+      "requester@example.com",
+      "visible@example.com",
+    ]);
     for (const user of response.body.data) {
       expect(Object.keys(user).sort()).toEqual(["email", "name", "university"]);
     }

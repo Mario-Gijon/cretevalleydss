@@ -45,6 +45,8 @@ export function AccountSettings({ open, setOpen }) {
     university,
     name,
     email,
+    currentEmailPassword,
+    handleCurrentEmailPasswordChange,
     password,
     confirmOpen,
     showUniversityReset,
@@ -153,6 +155,9 @@ export function AccountSettings({ open, setOpen }) {
 
             <Grid item size={{ xs: 12, sm: 6 }}>
               <EmailField
+                currentPassword={currentEmailPassword}
+                setCurrentPassword={handleCurrentEmailPasswordChange}
+                currentPasswordError={errors.currentEmailPassword}
                 initialValue={value.email}
                 value={email}
                 setValue={handleEmailChange}

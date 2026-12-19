@@ -39,7 +39,6 @@
     "chartjs-plugin-zoom": "^2.2.0",
     "dayjs": "^1.11.13",
     "invariant": "^2.2.4",
-    "js-cookie": "^3.0.6",
     "moment": "^2.31.0",
     "prop-types": "^15.8.1",
     "react": "^19.0.0",

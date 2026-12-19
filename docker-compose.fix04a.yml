@@ -28,7 +28,6 @@ services:
       ORIGIN_SULEIMAN: http://localhost:15174
       MONGODB_URI: mongodb://mongo-e2e:27017/?replicaSet=rs0
       MONGODB_DB_NAME: cretevalley_e2e
-      DISABLE_OUTBOUND_EMAILS: "true"
       C61_ARAS_EVIDENCE_FILE: /e2e-data/fix04a-aras-evidence.json
       C6_EVIDENCE_FILE: /e2e-data/fix04a-topsis-evidence.json
       FIX04A_MATRIX_EVIDENCE_FILE: /e2e-data/fix04a-eligibility-matrix.json

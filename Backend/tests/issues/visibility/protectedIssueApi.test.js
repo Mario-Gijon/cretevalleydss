@@ -1,6 +1,7 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExitUserIssue } from "../../../models/ExitUserIssue.js";
+import { Notification } from "../../../models/Notifications.js";
 import { Participation } from "../../../models/Participations.js";
 
 const authState = vi.hoisted(() => ({
@@ -8,10 +9,6 @@ const authState = vi.hoisted(() => ({
     uid: null,
     role: "user",
   },
-}));
-
-const emailServiceState = vi.hoisted(() => ({
-  sendExpertInvitationEmail: vi.fn(),
 }));
 
 vi.mock("jsonwebtoken", () => ({
@@ -30,12 +27,6 @@ vi.mock("../../../middlewares/requireToken.js", () => ({
     req.role = authState.currentPayload.role ?? "user";
     return next();
   },
-}));
-
-vi.mock("../../../services/email.service.js", () => ({
-  sendVerificationEmail: vi.fn(),
-  sendEmailChangeConfirmation: vi.fn(),
-  sendExpertInvitationEmail: emailServiceState.sendExpertInvitationEmail,
 }));
 
 import app from "../../../app.js";
@@ -63,7 +54,6 @@ describe("protected issue API basics", () => {
       uid: null,
       role: "user",
     };
-    emailServiceState.sendExpertInvitationEmail.mockReset();
   });
 
   it("rejects unauthenticated requests to /api/issues/active", async () => {
@@ -229,7 +219,8 @@ describe("protected issue API basics", () => {
     ).toMatchObject({
       invitationStatus: "pending",
     });
-    expect(emailServiceState.sendExpertInvitationEmail).toHaveBeenCalledTimes(1);
+    expect(await Notification.findOne({ issue: issue._id, expert: expert._id }).lean())
+      .toMatchObject({ type: "invitation", requiresAction: true, read: false });
   });
 
   it("non-owner cannot PATCH /api/issues/:id/experts", async () => {

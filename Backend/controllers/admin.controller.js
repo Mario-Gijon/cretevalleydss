@@ -41,6 +41,7 @@ import {
   createBadRequestError,
   createConflictError,
 } from "../utils/common/errors.js";
+import { runWithTransaction } from "../utils/common/mongoose.js";
 import { sendSuccess } from "../utils/common/responses.js";
 
 const throwIfDuplicateEmailError = (error) => {
@@ -232,12 +233,12 @@ export const createUserAdmin = async (req, res) => {
 
 export const updateUserAdmin = async (req, res) => {
   try {
-    const result = await updateAdminUserUseCase({
-      payload: {
-        ...req.body,
-        id: req.params.id,
-      },
-    });
+    const result = await runWithTransaction((session) =>
+      updateAdminUserUseCase({
+        payload: { ...req.body, id: req.params.id },
+        session,
+      })
+    );
 
     return sendSuccess(
       res,

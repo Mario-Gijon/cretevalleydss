@@ -1,6 +1,5 @@
 import mongoose from "mongoose";
 
-import { sendExpertInvitationEmail } from "../../../services/email.service.js";
 import { endSessionSafely } from "../../../utils/common/mongoose.js";
 import { editIssueExperts } from "./editIssueExperts.js";
 import { createIssueEventOperationMetadata } from "../events/index.js";
@@ -12,7 +11,6 @@ export const editIssueExpertsWorkflow = async ({
   expertsToRemove,
   expertWeightsByEmail,
   hasExpertWeightsByEmail,
-  sendInvitationEmail = sendExpertInvitationEmail,
   startSession = () => mongoose.startSession(),
   editExperts = editIssueExperts,
   beforeSessionCleanup = (result) => result,
@@ -35,18 +33,6 @@ export const editIssueExpertsWorkflow = async ({
         session,
       });
     });
-
-    for (const emailPayload of result.invitationEmailsToSend) {
-      try {
-        await sendInvitationEmail(emailPayload);
-      } catch (error) {
-        console.error(
-          "Failed sending invitation email:",
-          emailPayload.expertEmail,
-          error
-        );
-      }
-    }
 
     return await beforeSessionCleanup(result);
   } finally {

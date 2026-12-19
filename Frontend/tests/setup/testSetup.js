@@ -75,7 +75,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.sessionStorage.clear();
-  document.cookie = "emailChangeStatus=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
 });
 
 afterAll(() => {

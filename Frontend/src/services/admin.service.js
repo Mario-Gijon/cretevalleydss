@@ -73,7 +73,7 @@ export const createUser = async (userData) =>
  * @param {string} payload.university Universidad.
  * @param {string} payload.email Email.
  * @param {string} payload.password Contraseña.
- * @param {boolean} payload.accountConfirm Estado de confirmación.
+ * @param {boolean} payload.accountConfirm Estado de activación.
  * @param {string} payload.role Rol.
  * @returns {Promise<object|false>}
  */

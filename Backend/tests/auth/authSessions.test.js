@@ -3,9 +3,10 @@ import jwt from "jsonwebtoken";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import app from "../../app.js";
+import { Participation } from "../../models/Participations.js";
 import { AuthSession } from "../../models/AuthSessions.js";
 import { User } from "../../models/Users.js";
-import { createConfirmedUser } from "../setup/fixtures.js";
+import { createConfirmedUser, createIssueFixture, createParticipationFixture } from "../setup/fixtures.js";
 import { setupMongoDbTestHooks } from "../setup/database.js";
 
 setupMongoDbTestHooks();
@@ -152,6 +153,111 @@ describe("persistent DSS–GIS authentication sessions", () => {
     await request(app).get("/api/auth/me").set("Authorization", `Bearer ${second.body.data.token}`).expect(401);
     await request(app).post("/api/auth/login").send({ email: user.email, password: "N3wPassword" }).expect(200);
     await request(app).post("/api/auth/login").send({ email: user.email, password }).expect(400);
+  });
+
+  it("revokes all DSS and GIS sessions on email change and keeps permissions tied to user IDs", async () => {
+    const user = await createConfirmedUser({ role: "admin" });
+    const first = await login(user);
+    const second = await login(user);
+    const owner = await createConfirmedUser();
+    const issue = await createIssueFixture({ ownerId: owner._id });
+    const invitation = await createParticipationFixture({
+      issueId: issue._id, expertId: user._id,
+    });
+
+    const change = (currentPassword) => request(app).patch("/api/auth/me/email")
+      .set("Authorization", `Bearer ${first.body.data.token}`)
+      .send({ newEmail: "updated@example.com", currentPassword });
+
+    await change(undefined).expect(400);
+    await change("wrong").expect(400);
+    await request(app).get("/api/auth/admin/check")
+      .set("Authorization", `Bearer ${second.body.data.token}`).expect(200);
+
+    const response = await change(password).expect(200);
+    for (const name of ["refreshToken", "dssAccessToken"]) {
+      expect(cookiePair(response, name)).toBe(`${name}=`);
+    }
+
+    for (const signedIn of [first, second]) {
+      const refreshToken = refreshValue(signedIn);
+      const { sid } = jwt.verify(refreshToken, REFRESH_SECRET);
+      expect(await AuthSession.findById(sid).lean()).toMatchObject({
+        status: "revoked", revokeReason: "email_changed",
+      });
+      await refresh(refreshToken).expect(401);
+      await request(app).get("/api/auth/me")
+        .set("Authorization", `Bearer ${signedIn.body.data.token}`).expect(401);
+      await request(app).get("/api/auth/gis/me")
+        .set("Cookie", cookiePair(signedIn, "dssAccessToken")).expect(401);
+    }
+
+    await request(app).post("/api/auth/login").send({ email: user.email, password }).expect(400);
+    const updatedLogin = await login({ email: "updated@example.com" });
+    expect(updatedLogin.body.data).toMatchObject({ userId: String(user._id), role: "admin" });
+    await request(app).get("/api/auth/admin/check")
+      .set("Authorization", `Bearer ${updatedLogin.body.data.token}`).expect(200);
+
+    await request(app).post("/api/auth/signup")
+      .send({ name: "New user", university: "Test", email: user.email, password, repeatPassword: password })
+      .expect(201);
+    const reusedEmailLogin = await login(user);
+    expect(reusedEmailLogin.body.data.role).toBe("user");
+    expect(reusedEmailLogin.body.data.userId).not.toBe(String(user._id));
+    await request(app).get("/api/auth/admin/check")
+      .set("Authorization", `Bearer ${reusedEmailLogin.body.data.token}`).expect(403);
+    expect(await Participation.findById(invitation._id).lean())
+      .toMatchObject({ expert: user._id, invitationStatus: "pending" });
+    expect(await Participation.exists({ issue: issue._id, expert: reusedEmailLogin.body.data.userId }))
+      .toBeNull();
+  });
+
+  it("creates active administrator-managed accounts", async () => {
+    const admin = await createConfirmedUser({ role: "admin" });
+    const signedIn = await login(admin);
+    const email = "managed@example.com";
+    await request(app).post("/api/admin/experts")
+      .set("Authorization", `Bearer ${signedIn.body.data.token}`)
+      .send({ name: "New user", university: "Test", email, password, accountConfirm: false })
+      .expect(201);
+
+    expect(await User.findOne({ email }).lean()).toMatchObject({ accountConfirm: true, role: "user" });
+    await login({ email });
+  });
+
+  it("revokes existing sessions when an administrator edits a user's email", async () => {
+    const admin = await createConfirmedUser({ role: "admin" });
+    const target = await createConfirmedUser();
+    const adminLogin = await login(admin);
+    const targetLogin = await login(target);
+    const newEmail = "admin-updated@example.com";
+
+    await request(app).patch(`/api/admin/experts/${target._id}`)
+      .set("Authorization", `Bearer ${adminLogin.body.data.token}`)
+      .send({ email: newEmail }).expect(200);
+
+    await refresh(refreshValue(targetLogin)).expect(401);
+    await refresh(refreshValue(adminLogin)).expect(200);
+    const updatedLogin = await login({ email: newEmail });
+    expect(updatedLogin.body.data).toMatchObject({ userId: String(target._id), role: "user" });
+  });
+
+  it("lets administrators assign ownership to registered accounts regardless of historical activation", async () => {
+    const admin = await createConfirmedUser({ role: "admin" });
+    const target = await createConfirmedUser({ accountConfirm: false });
+    const owner = await createConfirmedUser();
+    const issue = await createIssueFixture({ ownerId: owner._id });
+    const signedIn = await login(admin);
+
+    await request(app).patch(`/api/admin/issues/${issue._id}/owner`)
+      .set("Authorization", `Bearer ${signedIn.body.data.token}`)
+      .send({ newOwnerId: String(target._id) }).expect(200).expect(({ body }) => {
+        expect(body.data.owner.newOwner.id).toBe(String(target._id));
+      });
+
+    expect(await User.findById(target._id).lean()).toMatchObject({
+      accountConfirm: false, role: "user",
+    });
   });
 
   it("supports global revocation while preserving independently revocable device sessions", async () => {

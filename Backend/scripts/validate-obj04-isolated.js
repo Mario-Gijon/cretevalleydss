@@ -17,7 +17,6 @@ assert.equal(process.env.E2E_ISOLATED_STACK, "true");
 assert.equal(process.env.MONGODB_URI, "mongodb://mongo-e2e:27017/?replicaSet=rs0");
 assert.equal(process.env.MONGODB_DB_NAME, "cretevalley_obj04");
 assert.equal(process.env.GIS_SERVICE_URL, "http://gis-backend-e2e:7200");
-assert.equal(process.env.DISABLE_OUTBOUND_EMAILS, "true");
 assert.equal(process.env.OBJECTIVE_DECISION_V2_ENABLED, "true");
 
 const dssBase = "http://backend-e2e:5000";

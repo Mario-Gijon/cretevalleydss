@@ -1,4 +1,4 @@
 export {
   getAvailableIssueModelsPayload,
-  getConfirmedUsersCatalogPayload,
+  getRegisteredUsersCatalogPayload,
 } from "./getIssueCatalogPayloads.js";

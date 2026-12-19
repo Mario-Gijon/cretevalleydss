@@ -80,7 +80,7 @@ the Backend issue.
 `no-consensus-criteria-weighting` uses TOPSIS with Manual Criteria Weights. It
 executes real expert manual weighting through `criteriaWeighting` →
 `weightsFinished` → `alternativeEvaluation` → `finished`, requiring the local
-Backend, DecisionModelsService, configured confirmed users, and a compatible
+Backend, DecisionModelsService, configured active users, and a compatible
 numeric expression domain.
 
 `no-consensus-expert-weights` uses WASPAS with creator-defined Quality/Cost

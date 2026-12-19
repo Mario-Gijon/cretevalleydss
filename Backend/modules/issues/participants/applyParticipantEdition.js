@@ -34,8 +34,6 @@ export const addExpertsToActiveIssue = async ({
   occurredAt,
   session = null,
 }) => {
-  const invitationEmailsToSend = [];
-
   for (const email of expertEmails) {
     const expertUser = userByEmail.get(email);
     if (!expertUser) continue;
@@ -127,12 +125,8 @@ export const addExpertsToActiveIssue = async ({
           initialInvitationStatus: participation.invitationStatus,
         },
       });
-
-      invitationEmailsToSend.push(email);
     }
   }
-
-  return invitationEmailsToSend;
 };
 
 export const removeExpertsFromActiveIssue = async ({

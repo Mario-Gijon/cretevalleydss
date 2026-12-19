@@ -43,6 +43,7 @@ const userSchema = new Schema({
     type: Date,
     default: null,
   },
+  // Retained for historical MongoDB documents. Signup and email changes issue no tokens.
   tokenConfirm: {
     type: String,
     default: null,
@@ -60,6 +61,7 @@ const userSchema = new Schema({
     type: Date,
     default: null,
   },
+  // Historical account activation flag, also used to disable access.
   accountConfirm: {
     type: Boolean,
     default: false,
