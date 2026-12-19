@@ -111,7 +111,7 @@ export default function AdminExpertsSection() {
                   size="small"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by name, email, university..."
+                  placeholder="Search experts using multiple words..."
                   autoComplete="off"
                   color="info"
                   sx={{

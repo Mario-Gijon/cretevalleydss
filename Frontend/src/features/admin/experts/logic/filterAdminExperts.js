@@ -5,17 +5,20 @@ export const normalizeAdminExpertText = (value) => {
 };
 
 export const filterAdminExperts = ({ experts, search, statusFilter }) => {
-  const query = normalizeAdminExpertText(search);
+  const terms = normalizeAdminExpertText(search).split(/\s+/).filter(Boolean);
   const list = Array.isArray(experts) ? experts : [];
 
   return list.filter((expert) => {
-    const matchesSearch =
-      !query ||
-      normalizeAdminExpertText(expert?.name).includes(query) ||
-      normalizeAdminExpertText(expert?.email).includes(query) ||
-      normalizeAdminExpertText(expert?.university).includes(query) ||
-      normalizeAdminExpertText(expert?.role).includes(query) ||
-      normalizeAdminExpertText(expert?.accountCreation).includes(query);
+    const searchableFields = [
+      expert?.name,
+      expert?.email,
+      expert?.university,
+      expert?.role,
+      expert?.accountCreation,
+    ].map(normalizeAdminExpertText);
+    const matchesSearch = terms.every((term) =>
+      searchableFields.some((field) => field.includes(term))
+    );
 
     const matchesStatus =
       statusFilter === "all"
