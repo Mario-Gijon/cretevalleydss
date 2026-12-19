@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   Avatar,
   Backdrop,
@@ -54,6 +55,7 @@ import AdminStatusPill from "./components/AdminStatusPill";
 import { useAdminExpertsSection } from "./hooks/useAdminExpertsSection";
 
 export default function AdminExpertsSection() {
+  const searchInputRef = useRef(null);
   const {
     theme,
     isMdDown,
@@ -109,6 +111,8 @@ export default function AdminExpertsSection() {
               >
                 <TextField
                   size="small"
+                  inputRef={searchInputRef}
+                  inputProps={{ "aria-label": "Search experts" }}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search experts using multiple words..."
@@ -127,6 +131,20 @@ export default function AdminExpertsSection() {
                         <SearchIcon fontSize="small" sx={{ opacity: 0.72 }} />
                       </InputAdornment>
                     ),
+                    endAdornment: search ? (
+                      <InputAdornment position="end">
+                        <IconButton
+                          aria-label="Clear search"
+                          size="small"
+                          onClick={() => {
+                            setSearch("");
+                            searchInputRef.current?.focus();
+                          }}
+                        >
+                          <CancelOutlinedIcon fontSize="small" />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : null,
                   }}
                 />
 

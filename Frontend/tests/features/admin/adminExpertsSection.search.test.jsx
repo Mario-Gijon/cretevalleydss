@@ -1,0 +1,53 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../../../src/services/admin.service", () => ({
+  getAllUsers: vi.fn(async () => ({
+    success: true,
+    data: {
+      users: [
+        { id: "1", name: "Ana Pérez", email: "ana@example.com", university: "Granada", role: "expert", accountConfirm: true },
+        { id: "2", name: "Luis Martín", email: "luis@example.com", university: "Oviedo", role: "expert", accountConfirm: true },
+        { id: "3", name: "Eva Ruiz", email: "eva@example.com", university: "Sevilla", role: "expert", accountConfirm: false },
+      ],
+    },
+  })),
+  createUser: vi.fn(),
+  deleteUser: vi.fn(),
+  updateUser: vi.fn(),
+}));
+
+import AdminExpertsSection from "../../../src/features/admin/experts/AdminExpertsSection";
+import { renderWithProviders } from "../../setup/renderWithProviders";
+
+describe("AdminExpertsSection search", () => {
+  it("clears search by keyboard while preserving the status filter", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminExpertsSection />);
+
+    expect(await screen.findByText("Ana Pérez")).toBeInTheDocument();
+    const search = screen.getByRole("textbox", { name: "Search experts" });
+    expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+
+    const status = screen.getByRole("combobox");
+    await user.click(status);
+    await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Active" }));
+    await user.type(search, "Ana");
+
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    expect(screen.queryByText("Luis Martín")).not.toBeInTheDocument();
+    expect(screen.queryByText("Eva Ruiz")).not.toBeInTheDocument();
+    await user.tab();
+    expect(clear).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+    expect(status).toHaveTextContent("Active");
+    expect(screen.getByText("Ana Pérez")).toBeInTheDocument();
+    expect(screen.getByText("Luis Martín")).toBeInTheDocument();
+    expect(screen.queryByText("Eva Ruiz")).not.toBeInTheDocument();
+  });
+});
