@@ -9,6 +9,7 @@ import { Notification } from "../../models/Notifications.js";
 import { Participation } from "../../models/Participations.js";
 import { ExpressionDomain } from "../../models/ExpressionDomain.js";
 import { IssueModel } from "../../models/IssueModels.js";
+import { createSignupAccount } from "../../modules/auth/account.js";
 import { User } from "../../models/Users.js";
 import {
   prepareIssueCreation,
@@ -29,6 +30,26 @@ export const createConfirmedUser = async (overrides = {}) => {
     accountConfirm: true,
     ...overrides,
   });
+};
+
+export const createAccountEligibilityFixtures = async () => {
+  const signupEmail = `signup-${uniqueSuffix()}@example.com`;
+  await createSignupAccount({
+    payload: {
+      name: "New active user",
+      university: "Testing University",
+      email: signupEmail,
+      password: "Abc123",
+    },
+  });
+  const newActive = await User.findOne({ email: signupEmail });
+  const historicalActive = await createConfirmedUser({ tokenConfirm: "legacy-active" });
+  const historicalInactive = await createConfirmedUser({
+    accountConfirm: false,
+    tokenConfirm: "legacy-inactive",
+  });
+  const deleted = await createConfirmedUser({ isDeleted: true });
+  return { newActive, historicalActive, historicalInactive, deleted };
 };
 
 export const createIssueModel = async (overrides = {}) => {

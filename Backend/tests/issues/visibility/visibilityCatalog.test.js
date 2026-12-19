@@ -52,6 +52,7 @@ import { getFinishedIssueInfoPayload } from "../../../modules/issues/finished/ge
 import { hideFinishedIssueForUser } from "../../../modules/issues/lifecycle/hideFinishedIssue.js";
 import {
   buildCreateIssueInfo,
+  createAccountEligibilityFixtures,
   createConfirmedUser,
   createExpressionDomainFixture,
   createIssueFixture,
@@ -717,26 +718,12 @@ describe("users and models catalogs", () => {
     finishedPayloadState.supportsFinishedIssuePayload.mockClear();
   });
 
-  it("GET /api/issues/users returns registered users with safe fields and excludes deleted accounts", async () => {
+  it("GET /api/issues/users returns only active accounts with safe fields", async () => {
     const requester = await createConfirmedUser({
       name: "Requester",
       email: "requester@example.com",
     });
-    await createConfirmedUser({
-      name: "Visible User",
-      university: "Visible University",
-      email: "visible@example.com",
-    });
-    await createConfirmedUser({
-      name: "Deleted User",
-      email: "deleted@example.com",
-      isDeleted: true,
-    });
-    await createConfirmedUser({
-      name: "Pending User",
-      email: "pending@example.com",
-      accountConfirm: false,
-    });
+    const { newActive, historicalActive } = await createAccountEligibilityFixtures();
 
     authState.currentPayload = {
       uid: String(requester._id),
@@ -758,17 +745,22 @@ describe("users and models catalogs", () => {
           email: "requester@example.com",
         },
         {
-          name: "Visible User",
-          university: "Visible University",
-          email: "visible@example.com",
+          name: historicalActive.name,
+          university: historicalActive.university,
+          email: historicalActive.email,
+        },
+        {
+          name: newActive.name,
+          university: newActive.university,
+          email: newActive.email,
         },
       ]),
     });
     expect(response.body.data.map(({ email }) => email).sort()).toEqual([
-      "pending@example.com",
-      "requester@example.com",
-      "visible@example.com",
-    ]);
+      requester.email,
+      historicalActive.email,
+      newActive.email,
+    ].sort());
     for (const user of response.body.data) {
       expect(Object.keys(user).sort()).toEqual(["email", "name", "university"]);
     }

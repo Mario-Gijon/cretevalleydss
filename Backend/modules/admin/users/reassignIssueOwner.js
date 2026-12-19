@@ -40,13 +40,20 @@ export const reassignIssueOwner = async ({
       session,
     }),
     applyOptionalSession(
-      User.findOne({ _id: newOwnerId, isDeleted: { $ne: true } }).select("name email role"),
+      User.findOne({ _id: newOwnerId, isDeleted: { $ne: true } })
+        .select("name email role accountConfirm"),
       session
     ),
   ]);
 
   if (!newOwner) {
     throw createNotFoundError("Target user not found", {
+      field: "newOwnerId",
+    });
+  }
+
+  if (newOwner.accountConfirm !== true) {
+    throw createBadRequestError("Target user account is inactive", {
       field: "newOwnerId",
     });
   }

@@ -5,8 +5,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import app from "../../app.js";
 import { Participation } from "../../models/Participations.js";
 import { AuthSession } from "../../models/AuthSessions.js";
+import { Issue } from "../../models/Issues.js";
 import { User } from "../../models/Users.js";
-import { createConfirmedUser, createIssueFixture, createParticipationFixture } from "../setup/fixtures.js";
+import {
+  createAccountEligibilityFixtures,
+  createConfirmedUser,
+  createIssueFixture,
+  createParticipationFixture,
+} from "../setup/fixtures.js";
 import { setupMongoDbTestHooks } from "../setup/database.js";
 
 setupMongoDbTestHooks();
@@ -242,20 +248,34 @@ describe("persistent DSS–GIS authentication sessions", () => {
     expect(updatedLogin.body.data).toMatchObject({ userId: String(target._id), role: "user" });
   });
 
-  it("lets administrators assign ownership to registered accounts regardless of historical activation", async () => {
+  it("lets administrators reassign ownership only to active accounts", async () => {
     const admin = await createConfirmedUser({ role: "admin" });
-    const target = await createConfirmedUser({ accountConfirm: false });
     const owner = await createConfirmedUser();
+    const { newActive, historicalActive, historicalInactive, deleted } =
+      await createAccountEligibilityFixtures();
     const issue = await createIssueFixture({ ownerId: owner._id });
     const signedIn = await login(admin);
-
-    await request(app).patch(`/api/admin/issues/${issue._id}/owner`)
+    const reassignTo = (target) => request(app).patch(`/api/admin/issues/${issue._id}/owner`)
       .set("Authorization", `Bearer ${signedIn.body.data.token}`)
-      .send({ newOwnerId: String(target._id) }).expect(200).expect(({ body }) => {
+      .send({ newOwnerId: String(target._id) });
+
+    await reassignTo(historicalInactive).expect(400).expect(({ body }) => {
+      expect(body).toMatchObject({
+        message: "Target user account is inactive",
+        error: { field: "newOwnerId" },
+      });
+    });
+    await reassignTo(deleted).expect(404);
+    expect((await Issue.findById(issue._id)).ownerId).toEqual(owner._id);
+
+    for (const target of [newActive, historicalActive]) {
+      await reassignTo(target).expect(200).expect(({ body }) => {
         expect(body.data.owner.newOwner.id).toBe(String(target._id));
       });
+      expect((await Issue.findById(issue._id)).ownerId).toEqual(target._id);
+    }
 
-    expect(await User.findById(target._id).lean()).toMatchObject({
+    expect(await User.findById(historicalInactive._id).lean()).toMatchObject({
       accountConfirm: false, role: "user",
     });
   });

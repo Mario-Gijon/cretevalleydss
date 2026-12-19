@@ -86,6 +86,7 @@ export const loadCreateIssueActorsAndModel = async ({
 
   const expertUsers = await User.find({
     email: { $in: normalizedExpertEmails },
+    accountConfirm: true,
     isDeleted: { $ne: true },
   }).session(session);
 

@@ -11,6 +11,7 @@ import { Participation } from "../../../models/Participations.js";
 import { prepareIssueCreation } from "../../../modules/issues/creation/createIssue.js";
 import {
   buildCreateIssueInfo,
+  createAccountEligibilityFixtures,
   createConfirmedUser,
   createExpressionDomainFixture,
   createIssueModel,
@@ -28,7 +29,7 @@ describe("issue creation integration", () => {
     });
     const expert = await createConfirmedUser({
       email: "expert@example.com",
-      accountConfirm: false,
+      tokenConfirm: "legacy-active",
     });
     const model = await createIssueModel({
       apiModelKey: "/solve-issue/",
@@ -167,6 +168,34 @@ describe("issue creation integration", () => {
     });
     expect(notifications[0].message).toContain("Owner User");
     expect(notifications[0].message).toContain("Example issue");
+  });
+
+  it("accepts new and historical active experts and rejects inactive or deleted accounts", async () => {
+    const owner = await createConfirmedUser();
+    const { newActive, historicalActive, historicalInactive, deleted } =
+      await createAccountEligibilityFixtures();
+    const model = await createIssueModel();
+    const domain = await createExpressionDomainFixture({ userId: owner._id });
+    const issueInfo = buildCreateIssueInfo({
+      selectedModelId: model._id,
+      globalDomainId: domain._id,
+      addedExperts: [newActive.email, historicalActive.email],
+    });
+
+    for (const excluded of [historicalInactive, deleted]) {
+      await expect(prepareAndPersistIssueCreation({
+        issueInfo: { ...issueInfo, addedExperts: [...issueInfo.addedExperts, excluded.email] },
+        ownerUserId: owner._id,
+      })).rejects.toMatchObject({ statusCode: 400, field: "addedExperts" });
+    }
+    expect(await Issue.countDocuments()).toBe(0);
+    expect(await Notification.countDocuments()).toBe(0);
+
+    await prepareAndPersistIssueCreation({ issueInfo, ownerUserId: owner._id });
+    const participants = await Participation.find().lean();
+    expect(participants.map(({ expert }) => String(expert)).sort()).toEqual(
+      [newActive, historicalActive].map(({ _id }) => String(_id)).sort()
+    );
   });
 
   it("rejects a duplicate issue name", async () => {

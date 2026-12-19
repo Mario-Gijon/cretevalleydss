@@ -133,7 +133,7 @@ export const editIssueExperts = async ({
     participationByEmail.has(email)
   );
   const actualExpertsToAdd = finalExpertsToAdd.filter(
-    (email) => !participationByEmail.has(email) && userByEmail.has(email)
+    (email) => !participationByEmail.has(email) && userByEmail.get(email)?.accountConfirm === true
   );
   const removeSet = new Set(actualExpertsToRemove);
   const finalExpertEmails = [

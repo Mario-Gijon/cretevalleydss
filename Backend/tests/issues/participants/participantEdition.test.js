@@ -11,6 +11,7 @@ import { editIssueExperts } from "../../../modules/issues/participants/editIssue
 import { writeIssueStateSnapshot } from "../../../modules/issues/stateSnapshots/issueStateSnapshot.js";
 import { normalizeParticipantEditionRequest } from "../../../modules/issues/participants/loadParticipantEditionContext.js";
 import {
+  createAccountEligibilityFixtures,
   createConfirmedUser,
   createIssueCriteriaFixture,
   createIssueEvaluationFixture,
@@ -79,14 +80,14 @@ describe("normalizeParticipantEditionRequest", () => {
 });
 
 describe("editIssueExperts", () => {
-  it("owner can add an existing user with a historical inactive account as expert to an active issue", async () => {
+  it("owner can add a historical active account as expert to an active issue", async () => {
     const owner = await createConfirmedUser({
       name: "Owner User",
       email: "owner@example.com",
     });
     const expert = await createConfirmedUser({
       email: "expert@example.com",
-      accountConfirm: false,
+      tokenConfirm: "legacy-active",
     });
     const issue = await createIssueFixture({
       ownerId: owner._id,
@@ -151,6 +152,36 @@ describe("editIssueExperts", () => {
       stage: "criteriaWeighting",
     });
     expect(exitLog.history[0].timestamp).toBeTruthy();
+  });
+
+  it("invites only active accounts and can still remove a participant who became inactive", async () => {
+    const owner = await createConfirmedUser();
+    const { newActive, historicalActive, historicalInactive, deleted } =
+      await createAccountEligibilityFixtures();
+    const issue = await createIssueFixture({ ownerId: owner._id });
+    await createIssueCriteriaFixture({ issueId: issue._id, leafNames: ["Criterion"] });
+
+    await editIssueExperts({
+      issueId: issue._id,
+      userId: owner._id,
+      expertsToAdd: [newActive, historicalActive, historicalInactive, deleted].map(({ email }) => email),
+      expertsToRemove: [],
+    });
+
+    const eligibleIds = [newActive, historicalActive].map(({ _id }) => String(_id)).sort();
+    const participations = await Participation.find({ issue: issue._id }).lean();
+    expect(participations.map(({ expert }) => String(expert)).sort()).toEqual(eligibleIds);
+    const invitations = await Notification.find({ issue: issue._id, type: "invitation" }).lean();
+    expect(invitations.map(({ expert }) => String(expert)).sort()).toEqual(eligibleIds);
+
+    await createParticipationFixture({ issueId: issue._id, expertId: historicalInactive._id });
+    await editIssueExperts({
+      issueId: issue._id,
+      userId: owner._id,
+      expertsToAdd: [],
+      expertsToRemove: [historicalInactive.email],
+    });
+    expect(await Participation.exists({ issue: issue._id, expert: historicalInactive._id })).toBeNull();
   });
 
   it("adding an already participating expert is idempotent", async () => {
