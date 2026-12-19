@@ -69,6 +69,7 @@ export default function AdminExpertsSection() {
     form,
     confirmDelete,
     fetchExpertsData,
+    experts,
     filteredExperts,
     openCreate,
     openEdit,
@@ -195,6 +196,13 @@ export default function AdminExpertsSection() {
 
         <Paper elevation={0} sx={{ backgroundColor: "transparent" }}>
           <Box sx={{ position: "relative", zIndex: 1 }}>
+            <Typography
+              role="status"
+              variant="body2"
+              sx={{ mb: 1, color: "text.secondary", fontWeight: 850 }}
+            >
+              Showing {filteredExperts.length} of {experts.length} experts
+            </Typography>
             <TableContainer
               sx={{
                 maxHeight: "64vh",

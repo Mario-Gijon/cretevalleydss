@@ -22,6 +22,32 @@ import AdminExpertsSection from "../../../src/features/admin/experts/AdminExpert
 import { renderWithProviders } from "../../setup/renderWithProviders";
 
 describe("AdminExpertsSection search", () => {
+  it("reports visible and total experts as search and status change", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminExpertsSection />);
+
+    expect(await screen.findByText("Ana Pérez")).toBeInTheDocument();
+    const count = screen.getByRole("status");
+    const search = screen.getByRole("textbox", { name: "Search experts" });
+    const status = screen.getByRole("combobox");
+    expect(count).toHaveTextContent("Showing 3 of 3 experts");
+
+    await user.type(search, "Ana");
+    expect(count).toHaveTextContent("Showing 1 of 3 experts");
+    expect(search).toHaveFocus();
+
+    await user.click(status);
+    await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Inactive" }));
+    expect(count).toHaveTextContent("Showing 0 of 3 experts");
+    expect(screen.getByText("No users found")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(count).toHaveTextContent("Showing 1 of 3 experts");
+    await user.click(status);
+    await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "All statuses" }));
+    expect(count).toHaveTextContent("Showing 3 of 3 experts");
+  });
+
   it("clears search by keyboard while preserving the status filter", async () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminExpertsSection />);
