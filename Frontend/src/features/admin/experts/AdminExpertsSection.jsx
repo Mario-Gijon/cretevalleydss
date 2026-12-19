@@ -113,7 +113,16 @@ export default function AdminExpertsSection() {
                 <TextField
                   size="small"
                   inputRef={searchInputRef}
-                  inputProps={{ "aria-label": "Search experts" }}
+                  inputProps={{
+                    "aria-label": "Search experts",
+                    onKeyDown: (event) => {
+                      if (event.key === "Escape" && search) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setSearch("");
+                      }
+                    },
+                  }}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search experts using multiple words..."

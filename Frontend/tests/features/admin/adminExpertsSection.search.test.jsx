@@ -22,6 +22,44 @@ import AdminExpertsSection from "../../../src/features/admin/experts/AdminExpert
 import { renderWithProviders } from "../../setup/renderWithProviders";
 
 describe("AdminExpertsSection search", () => {
+  it("clears only the focused search on Escape", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminExpertsSection />);
+
+    expect(await screen.findByText("Ana Pérez")).toBeInTheDocument();
+    const search = screen.getByRole("textbox", { name: "Search experts" });
+    const status = screen.getByRole("combobox");
+    const count = screen.getByRole("status");
+
+    await user.click(status);
+    await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Active" }));
+    await user.type(search, "Ana");
+    expect(count).toHaveTextContent("Showing 1 of 3 experts");
+    expect(screen.queryByText("Luis Martín")).not.toBeInTheDocument();
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Clear search" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("Ana");
+    expect(count).toHaveTextContent("Showing 1 of 3 experts");
+
+    await user.click(search);
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(status).toHaveTextContent("Active");
+    expect(count).toHaveTextContent("Showing 2 of 3 experts");
+    expect(screen.getByText("Ana Pérez")).toBeInTheDocument();
+    expect(screen.getByText("Luis Martín")).toBeInTheDocument();
+    expect(screen.queryByText("Eva Ruiz")).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(status).toHaveTextContent("Active");
+    expect(count).toHaveTextContent("Showing 2 of 3 experts");
+  });
+
   it("reports visible and total experts as search and status change", async () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminExpertsSection />);
