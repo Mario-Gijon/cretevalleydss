@@ -13,7 +13,7 @@ The system supports direct and pairwise evaluations. The model service includes 
 
 ## Development
 
-The [local development guide](docs/development.md) covers Docker Compose and the required environment files. The frontend runs at [localhost:5173](http://localhost:5173). See [deployment](docs/deployment.md) for a production style setup and the [finished issue contract](docs/finished-issue-contract.md) for result data.
+The [local development guide](docs/development.md) covers Docker Compose and the required environment files. The frontend runs at [localhost:5173](http://localhost:5173). See [deployment](docs/deployment.md) for a production style setup and the [finished issue contract](docs/finished-issue-contract.md) for result data. For new models, follow the [Decision Plugins and Analysis contribution guide](docs/decision-plugins-analysis.md).
 
 ## GIS integration
 

@@ -1,5 +1,7 @@
 # DSS-2 H2 · Experimental Lab
 
+> Historical implementation record. For current UI and reuse conventions, see [Decision Plugins and Finished Issue Analysis](decision-plugins-analysis.md).
+
 ## Capability and creation
 
 The model manifest may declare `experimentalLabCapability` as

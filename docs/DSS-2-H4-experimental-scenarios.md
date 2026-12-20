@@ -1,5 +1,7 @@
 # DSS-2 H4 · Laboratorio, escenarios y comparación
 
+> Registro histórico del hito. Para la interfaz vigente y las convenciones reutilizables, consulta [Decision Plugins and Finished Issue Analysis](decision-plugins-analysis.md).
+
 ## Alcance
 
 Experimental Lab aparece como pestaña hermana de Visualizations e Interpretation dentro de Finished Issue > Analysis. La pestaña requiere capacidad `topsisNumericWeightsV1`, autorización de la API, activación y `showLab` con estado `ready` o `partial`. La sensibilidad de H3 conserva su entrada y su comportamiento propios.

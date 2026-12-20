@@ -1,5 +1,7 @@
 # DSS-2 H3 · Análisis y sensibilidad
 
+> Registro histórico del hito. Para la interfaz vigente y las convenciones reutilizables, consulta [Decision Plugins and Finished Issue Analysis](decision-plugins-analysis.md).
+
 ## Alcance
 
 Visualizations e Interpretation mantienen General, Criteria weighting y Alternative evaluation en ese orden. Las guías explican cómo leer cada representación. La interpretación procede de los análisis deterministas almacenados y conserva sus límites y empates.

@@ -96,6 +96,8 @@ The frontend consumes this contract directly.
 
 ## Frontend consumption
 
+For the current visualization, interpretation, ranking and comparison patterns, see the [Decision Plugins and Analysis contribution guide](decision-plugins-analysis.md).
+
 The Finished Issue dialog keeps the response as one canonical `payload` and
 selects an execution by `"base"` or a scenario id. Selecting a scenario never
 merges it into, clones, or otherwise mutates the issue. Overview, Evaluations,
