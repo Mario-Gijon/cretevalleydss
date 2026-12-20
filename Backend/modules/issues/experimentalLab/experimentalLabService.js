@@ -36,7 +36,8 @@ export async function loadOfficialLabBase(issue) {
     || attempt.modelContext?.apiModelKey !== issue.apiModelKey
     || stage.result?.modelExecution?.apiModelKey !== issue.apiModelKey
     || attempt.request?.body?.context?.issue?.id !== String(issue._id)) throw conflict();
-  try { return { ...makeBaseContract({ issue, stage, attempt }), issueId: String(issue._id) }; }
+  try { return { ...makeBaseContract({ issue, stage, attempt }), issueId: String(issue._id),
+    officialStage: stage, officialAttempt: attempt }; }
   catch { throw conflict(); }
 }
 

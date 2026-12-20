@@ -20,10 +20,12 @@ const categoryTickLabels = (categories) => {
   return labels.size ? labels : null;
 };
 
-const axis = ({ label, stacked = false, category = false, categories }) => {
+const axis = ({ label, stacked = false, category = false, categories, min, max }) => {
   const labels = categoryTickLabels(categories);
   return {
   stacked,
+  ...(!category && Number.isFinite(min) ? { min } : {}),
+  ...(!category && Number.isFinite(max) ? { max } : {}),
   grid: {
     display: !category,
     color: "rgba(255,255,255,0.10)",
@@ -62,12 +64,12 @@ export const buildCartesianChartOptions = ({ xAxis = {}, yAxis = {}, horizontal 
   plugins: commonPlugins(tooltipLabel),
   scales: horizontal
     ? {
-        x: axis({ label: xAxis.label, stacked, categories: xAxis.categories }),
+        x: axis({ label: xAxis.label, stacked, categories: xAxis.categories, min: xAxis.min, max: xAxis.max }),
         y: axis({ label: yAxis.label, stacked, category: true, categories: yAxis.categories }),
       }
     : {
         x: axis({ label: xAxis.label, stacked, category: true, categories: xAxis.categories }),
-        y: axis({ label: yAxis.label, stacked, categories: yAxis.categories }),
+        y: axis({ label: yAxis.label, stacked, categories: yAxis.categories, min: yAxis.min, max: yAxis.max }),
       },
 });
 

@@ -1,10 +1,10 @@
 import axios from "axios";
-import { IssueScenario } from "../../../models/IssueScenarios.js";
+import { persistScenarioRuns } from "./persistScenarioRuns.js";
 import { createBadRequestError, createInternalError } from "../../../utils/common/errors.js";
 import { isPlainObject } from "../../../utils/common/objects.js";
 import { buildScenarioExecutionContext } from "./buildScenarioExecutionContext.js";
 import { discoverScenarioReplayPhasesOrThrow } from "./loadScenarioEvaluationData.js";
-import { executeScenarioModel, markExecutionApplied, markExecutionApplicationFailed } from "../modelExecution/index.js";
+import { executeScenarioModel, markExecutionApplicationFailed } from "../modelExecution/index.js";
 import { createIssueEventOperationMetadata } from "../events/index.js";
 import { tryGenerateFinishedIssueExecutionAnalysis } from "../resultsAnalysis/index.js";
 
@@ -58,7 +58,6 @@ export const createIssueScenario = async ({
   const replayPhases = await discoverScenarioReplayPhasesOrThrow({ issue: { _id: issueId } });
   const correlationId = createIssueEventOperationMetadata().correlationId;
   const completedPhaseRuns = [];
-  let scenario;
 
   try {
     for (const phase of replayPhases) {
@@ -75,32 +74,21 @@ export const createIssueScenario = async ({
       completedPhaseRuns.push({ context, requestSnapshot, ...execution });
     }
 
-    const firstContext = completedPhaseRuns[0]?.context;
-    scenario = await IssueScenario.create({
-      issue: firstContext.issue._id, createdBy: userId, name: normalizedInput.scenarioName,
-      description: normalizedInput.scenarioDescription, targetModel: firstContext.targetModel._id,
-      config: { parameterOverrides: cloneJsonCompatibleOrThrow(normalizedInput.paramOverrides, "paramOverrides") },
-      phaseResults: completedPhaseRuns.map(({ context, requestSnapshot, standardResult, modelExecution, rawOutput, executionAttempt }) => ({
-        phase: context.evaluationPhase,
-        source: { stageResult: context.stageResultId, domainType: context.domainType },
-        requestSnapshot,
-        result: {
-          standardResult: cloneJsonCompatibleOrThrow(standardResult, "standardResult"),
-          modelExecution: cloneJsonCompatibleOrThrow(modelExecution, "modelExecution"),
-          rawOutput: cloneJsonCompatibleOrThrow(rawOutput, "rawOutput"),
-        },
-        execution: { attemptId: executionAttempt._id, startedAt: executionAttempt.startedAt, completedAt: executionAttempt.completedAt },
-      })),
-    });
   } catch (error) {
     // Completed phase calls remain auditable but cannot be considered applied
     // if the aggregate Scenario was not successfully created.
     await markAttemptsApplicationFailed({ attempts: completedPhaseRuns, error });
     throw error;
   }
-  await Promise.all(completedPhaseRuns.map(({ executionAttempt }) => markExecutionApplied({
-    attemptId: executionAttempt._id, entityType: "scenario", entityId: scenario._id, resultSnapshot: scenario.toObject(),
-  })));
+  const firstContext = completedPhaseRuns[0].context;
+  const scenario = await persistScenarioRuns({
+    fields: {
+      issue: firstContext.issue._id, createdBy: userId, name: normalizedInput.scenarioName,
+      description: normalizedInput.scenarioDescription, targetModel: firstContext.targetModel._id,
+      config: { parameterOverrides: cloneJsonCompatibleOrThrow(normalizedInput.paramOverrides, "paramOverrides") },
+    },
+    runs: completedPhaseRuns,
+  });
   try {
     await generateAnalysis({ issueId: scenario.issue, userId, executionKey: String(scenario._id) });
   } catch {

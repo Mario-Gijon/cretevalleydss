@@ -1,0 +1,63 @@
+import { buildAlternativeColors } from "../../../../../components/analyticalGraphs/logic/alternativeColors.js";
+
+const numericBase = (execution) => execution?.rawOutput?.numericEvidence?.base;
+const sameNumericSpace = (executions) => {
+  const bases = executions.map(numericBase);
+  if (bases.some((base) => !base || !Array.isArray(base.matrix))) return false;
+  const signature = (base) => JSON.stringify([base.alternativeIds, base.criterionIds, base.directions, base.matrix]);
+  return bases.every((base) => signature(base) === signature(bases[0]));
+};
+
+// Only TOPSIS quantities with an established common meaning receive shared axes.
+export function compareVisualizationScales({ executions, entries }) {
+  const descriptors = entries.map((entry) => entry.visualization).filter(Boolean);
+  const key = descriptors[0]?.key;
+  const colorAlternatives = ["topsis-numeric-closeness", "topsis-numeric-ideal-distances"].includes(key);
+  const colors = colorAlternatives ? buildAlternativeColors(executions, descriptors) : null;
+  const coloredEntries = entries.map((entry) => !entry.visualization || !colorAlternatives ? entry : ({
+    ...entry, visualization: { ...entry.visualization, alternativeColors: colors },
+  }));
+  const sameType = descriptors.length > 0 && descriptors.every((item) => item.key === key && item.type === descriptors[0].type);
+  const comparable = sameType && sameNumericSpace(executions);
+  if (!comparable) return { entries: coloredEntries, warning: "These views may use different inputs or units. Scales are shown independently." };
+  let scale = null;
+  if (key === "topsis-numeric-closeness") {
+    scale = { valueAxis: { min: 0, max: 1 } };
+  } else if (key === "topsis-collective-performance-profile") {
+    scale = { scale: { min: 0, max: 1 } };
+  } else if (key === "topsis-numeric-ideal-distances") {
+    const values = descriptors.flatMap((d) => (d.data?.series || []).flatMap((s) => (s.points || []).flatMap((p) => [p.x, p.y]))).filter(Number.isFinite);
+    const max = Math.max(0, ...values) || 1;
+    scale = { xAxis: { min: 0, max }, yAxis: { min: 0, max } };
+  } else if (["topsis-positive-distance-contributions", "topsis-negative-distance-contributions"].includes(key)) {
+    const totals = descriptors.flatMap((d) => (d.data?.categories || []).map((_, i) =>
+      (d.data?.series || []).reduce((sum, s) => sum + (Number.isFinite(s.values?.[i]) ? s.values[i] : 0), 0)));
+    scale = { valueAxis: { min: 0, max: Math.max(0, ...totals) || 1 } };
+  }
+  if (!scale) return { entries: coloredEntries, warning: "A common scale is unavailable for this visualization." };
+  return { warning: null, entries: coloredEntries.map((entry) => {
+    if (!entry.visualization) return entry;
+    const d = entry.visualization;
+    const merged = { ...d };
+    for (const [field, limits] of Object.entries(scale)) merged[field] = { ...d[field], ...limits };
+    return { ...entry, visualization: merged };
+  }) };
+}
+
+export function groupCorrespondingVisualizations(entries) {
+  const identity = (visualization, index) => {
+    const key = visualization.key || `unidentified-${index}-${visualization.type || "unknown"}`;
+    const scope = visualization.scope;
+    return scope?.dimension && scope?.id ? `${key}::${scope.dimension}:${scope.id}` : key;
+  };
+  const keys = new Map();
+  entries.forEach(({ visualizations }) => (visualizations || []).forEach((v, index) => {
+    const key = identity(v, index);
+    if (!keys.has(key)) keys.set(key, v);
+  }));
+  return [...keys].map(([key, descriptor]) => ({
+    key, descriptor, entries: entries.map(({ execution, visualizations }) => ({
+      execution, visualization: (visualizations || []).find((v, index) => identity(v, index) === key) || null,
+    })),
+  }));
+}

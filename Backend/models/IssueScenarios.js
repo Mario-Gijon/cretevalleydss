@@ -37,6 +37,7 @@ const issueScenarioSchema = new Schema(
         type: Schema.Types.Mixed,
         default: {},
       },
+      experimentalLab: { type: Schema.Types.Mixed, default: undefined },
     },
 
     phaseResults: {
@@ -73,6 +74,7 @@ const issueScenarioSchema = new Schema(
             startedAt: { type: Date, required: true },
             completedAt: { type: Date, required: true },
           },
+          provenance: { type: Schema.Types.Mixed, default: undefined },
         },
       ],
       required: true,

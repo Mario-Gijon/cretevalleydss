@@ -3,6 +3,7 @@ import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Toolt
 
 import GraphUnavailable from "./GraphUnavailable.jsx";
 import { buildCartesianChartOptions, chartColor } from "../chartTheme.js";
+import { alternativeColor } from "../logic/alternativeColors.js";
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
@@ -18,6 +19,9 @@ const BarAnalyticalGraph = ({ visualization }) => {
   const valueAxis = horizontal ? "x" : "y";
   if (Number.isFinite(visualization.valueAxis?.min)) chartOptions.scales[valueAxis].min = visualization.valueAxis.min;
   if (Number.isFinite(visualization.valueAxis?.max)) chartOptions.scales[valueAxis].max = visualization.valueAxis.max;
+  if (visualization.alternativeColors) chartOptions.plugins.legend.display = false;
+  const categoryColors = visualization.alternativeColors ? categories.map((_, i) =>
+    alternativeColor(data.categoryIds?.length === categories.length ? data.categoryIds[i] : null, visualization.alternativeColors)) : null;
   return <Bar
     data-testid="bar-analytical-graph"
     data={{
@@ -25,8 +29,8 @@ const BarAnalyticalGraph = ({ visualization }) => {
       datasets: series.map((item, index) => ({
         label: item.label || item.key,
         data: item.values,
-        backgroundColor: `${chartColor(index)}b8`,
-        borderColor: chartColor(index),
+        backgroundColor: categoryColors ? categoryColors.map((color) => `${color}b8`) : `${chartColor(index)}b8`,
+        borderColor: categoryColors || chartColor(index),
         borderWidth: 1,
         borderRadius: 5,
         borderSkipped: false,

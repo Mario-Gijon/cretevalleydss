@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 
 import { useSnackbarAlertContext } from "../../../context/snackbarAlert/snackbarAlert.context";
+import { useExperimentalLabAvailability } from "./useExperimentalLabAvailability.js";
 import { useFinishedIssueData } from "./useFinishedIssueData.js";
 import { useFinishedIssueEvaluationsSelection } from "./useFinishedIssueEvaluationsSelection.js";
 import { useFinishedIssueNavigation } from "./useFinishedIssueNavigation.js";
@@ -18,9 +19,11 @@ export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDia
     refreshPayload: data.refreshPayload,
     showSnackbarAlert,
   });
+  const lab = useExperimentalLabAvailability({ issueId: data.issueId, issue: data.payload?.issue, open: openFinishedIssueDialog });
   const navigation = useFinishedIssueNavigation({
     payload: data.payload,
     open: openFinishedIssueDialog,
+    showLab: lab.show,
   });
   const evaluationsSelection = useFinishedIssueEvaluationsSelection({ payload: data.payload, selectedPhase: navigation.selectedPhase });
   const resultsExecutionOptions = useMemo(
@@ -50,6 +53,9 @@ export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDia
     },
     resultsAnalysisNavigation: {
       activeView: navigation.activeResultsAnalysisView,
+      showLab: lab.show,
+      labStatus: lab.status,
+      retryLab: lab.retry,
       setActiveView: navigation.setActiveResultsAnalysisView,
     },
     resultsAnalysis: {
@@ -57,6 +63,7 @@ export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDia
       selection: resultsSelection,
       reload: resultsReload,
     },
+    lab: { ...lab, refreshPayload: data.refreshPayload, showSnackbarAlert },
     evaluationsSelection: { ...evaluationsSelection, selectedPhase: navigation.selectedPhase },
     runs,
     models: {

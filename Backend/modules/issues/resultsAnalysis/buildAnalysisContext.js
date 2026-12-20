@@ -64,7 +64,7 @@ const buildHistoricalExperts = (snapshots) => {
 };
 
 const attemptInput = (attempt, field) => {
-  const body = object(attempt.request?.body, `${field}.request.body`);
+  const body = object(attempt.request?.executionInput ?? attempt.request?.body, `${field}.request.body`);
   return { modelParameters: body.modelParameters, evaluations: body.evaluations, context: body.context };
 };
 const appliedResult = (attempt, field) => {

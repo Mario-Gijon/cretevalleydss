@@ -3,6 +3,7 @@ import { Chart as ChartJS, Legend, LinearScale, PointElement, ScatterController,
 
 import GraphUnavailable from "./GraphUnavailable.jsx";
 import { buildCartesianChartOptions, chartColor } from "../chartTheme.js";
+import { alternativePointColor } from "../logic/alternativeColors.js";
 import {
   buildPreferenceDistributionDatasets,
   getPreferenceDistributionMetrics,
@@ -30,9 +31,11 @@ const ScatterAnalyticalGraph = ({ visualization }) => {
   const normalized = chartSeries.map((item, index) => ({
     label: item.label || item.key,
     expertKey: isPreferenceDistribution ? item.expertKey : undefined,
-    data: (item.points || []).filter((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)).map((point) => ({ x: point.x, y: point.y, id: point.id, label: point.label, details: point.details, expertKey: point.expertKey })),
-    backgroundColor: `${chartColor(index)}d9`,
-    borderColor: chartColor(index),
+    data: (item.points || []).filter((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)).map((point) => ({ x: point.x, y: point.y, id: point.id, alternativeIds: point.alternativeIds, label: point.label, details: point.details, expertKey: point.expertKey })),
+    backgroundColor: visualization.alternativeColors
+      ? (context) => `${alternativePointColor(context.raw, visualization.alternativeColors)}d9` : `${chartColor(index)}d9`,
+    borderColor: visualization.alternativeColors
+      ? (context) => alternativePointColor(context.raw, visualization.alternativeColors) : chartColor(index),
     pointStyle: isPreferenceDistribution ? "circle" : undefined,
     pointRadius: isPreferenceDistribution ? 5.5 : 5,
     pointHoverRadius: isPreferenceDistribution ? 6.5 : 7,
@@ -62,6 +65,9 @@ const ScatterAnalyticalGraph = ({ visualization }) => {
       return `${point.label || "Point"} (${point.x}, ${point.y})${detailText(point.details) ? ` — ${detailText(point.details)}` : ""}`;
     },
   });
+  if (Number.isFinite(visualization.xAxis?.min)) baseOptions.scales.x.min = visualization.xAxis.min;
+  if (Number.isFinite(visualization.xAxis?.max)) baseOptions.scales.x.max = visualization.xAxis.max;
+  if (visualization.alternativeColors) baseOptions.plugins.legend.display = false;
   const chartOptions = isPreferenceDistribution
     ? {
         ...baseOptions,

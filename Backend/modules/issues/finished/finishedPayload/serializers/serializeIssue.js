@@ -11,7 +11,7 @@ export const serializeIssue = ({ issue }) => ({
   id: toRequiredId(issue, "issue"),
   ...(issue.inputContractVersion === 2 ? { inputContractVersion: 2 } : {}),
   ...(hasNumericWeightsLab(issue.experimentalLabCapability)
-    ? { experimentalLabCapability: { ...issue.experimentalLabCapability } } : {}),
+    ? { experimentalLabCapability: { ...issue.experimentalLabCapability }, enableExperimentalLab: issue.enableExperimentalLab === true } : {}),
   name: issue.name,
   hasGeographicAlternatives: (issue.gisIntegration?.alternatives || []).length > 0,
   description: issue.description,

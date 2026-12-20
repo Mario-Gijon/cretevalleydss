@@ -103,6 +103,7 @@ const serializeScenarioPhaseResult = (phaseResult) => {
       startedAt: time(phaseResult?.execution?.startedAt ?? null),
       completedAt: time(phaseResult?.execution?.completedAt ?? null),
     },
+    ...(phaseResult.provenance ? { provenance: cloneScenarioValue(phaseResult.provenance, "scenario.phaseResults.provenance") } : {}),
   };
 };
 
@@ -117,7 +118,8 @@ const serializeScenario = (entry) => {
     name: entry.name,
     description: entry.description,
     targetModelId: id(entry.targetModel),
-    config: { parameterOverrides: cloneScenarioValue(entry.config?.parameterOverrides, "scenario.config.parameterOverrides") },
+    config: { parameterOverrides: cloneScenarioValue(entry.config?.parameterOverrides, "scenario.config.parameterOverrides"),
+      ...(entry.config?.experimentalLab ? { experimentalLab: cloneScenarioValue(entry.config.experimentalLab, "scenario.config.experimentalLab") } : {}) },
     phaseResults,
     createdAt: time(entry.createdAt ?? null),
     updatedAt: time(entry.updatedAt ?? null),

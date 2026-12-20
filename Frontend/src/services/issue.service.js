@@ -390,6 +390,7 @@ export const createIssueScenario = async ({
   scenarioDescription,
   targetModelId,
   paramOverrides,
+  experimentalLab,
 }) => {
   const normalizedIssueId = getIssueId(issueId);
 
@@ -399,7 +400,7 @@ export const createIssueScenario = async ({
       scenarioName,
       scenarioDescription,
       targetModelId,
-      paramOverrides,
+      ...(experimentalLab ? { experimentalLab } : { paramOverrides }),
     }),
     "Error creating scenario."
   );

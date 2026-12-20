@@ -5,8 +5,14 @@ import {
   removeIssueScenario,
 } from "../../modules/issues/scenarios/index.js";
 import { sendSuccess } from "../../utils/common/responses.js";
+import { createLabIssueScenario } from "../../modules/issues/scenarios/createLabIssueScenario.js";
 
 export const createIssueScenario = async (req, res) => {
+  if (req.body && Object.hasOwn(req.body, "experimentalLab")) {
+    const result = await createLabIssueScenario({ userId: req.uid, issueId: req.params.id, body: req.body });
+    if (result.status === "pending") res.set("Retry-After", "2");
+    return sendSuccess(res, "Experimental scenario", result, result.status === "pending" ? 202 : 201);
+  }
   const { scenarioId } = await createIssueScenarioUseCase({
     userId: req.uid,
     issueId: req.params.id,

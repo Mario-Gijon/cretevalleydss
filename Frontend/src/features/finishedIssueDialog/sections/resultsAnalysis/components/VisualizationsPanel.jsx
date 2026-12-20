@@ -24,6 +24,7 @@ import RankingMovementChart from "./RankingMovementChart.jsx";
 import { buildGenericRankingMovement } from "../logic/buildGenericRankingMovement.js";
 import { RANKING_ALTERNATIVE_COLORS } from "../logic/rankingAlternativeColors.js";
 import { buildVisualizationLayout } from "../logic/modelVisualizationLayout.js";
+import { compareVisualizationScales, groupCorrespondingVisualizations } from "../logic/compareVisualizationScales.js";
 import { buildModelAnalysisSections, scopedEntities, sectionsForExecution, visualizationsForScope } from "../logic/modelAnalysisSections.js";
 import { getVisualizationReadingGuide } from "../logic/visualizationReadingGuides.js";
 import { buildGeneralVisualizationsLayout } from "../logic/buildGeneralVisualizationsLayout.js";
@@ -630,7 +631,7 @@ const VisualizationPane = ({ descriptor, execution, index, compactTitle }) => {
     || alternatives.find((item) => item.key === "topsis-numeric-ideal-distances");
   return <Box key={typeof descriptor?.key === "string" && descriptor.key ? descriptor.key : `${execution.key}-visualization-${index}`} data-testid="alternative-evaluation-visualization-pane" sx={{ minWidth: 0, width: "100%" }}>
     <AnalyticalGraph visualization={descriptor} chartHeight={chartHeight} chartMinWidth={chartMinWidth} titleVariant={compactTitle ? "subtitle1" : "h6"} />
-    {execution.sensitivity && descriptor === anchor && <CriterionSensitivity key={execution.sensitivity.issueId} context={execution.sensitivity} />}
+    {execution.sensitivity && anchor && descriptor?.key === anchor.key && <CriterionSensitivity key={execution.sensitivity.issueId} context={execution.sensitivity} />}
   </Box>;
 };
 
@@ -656,12 +657,48 @@ const SectionPanes = ({ visualizations, execution, stacked = false, leadFullWidt
   </Box> : <Box key={rowIndex} data-testid="semantic-section-pane-row" sx={{ minWidth: 0, width: "100%" }}><VisualizationPane descriptor={row[0].visualization} execution={execution} index={rowIndex} compactTitle={compactTitles} /></Box>)}</Stack>;
 };
 
+const ScopeSelector = ({ section, entities, selectedEntity, selectedScopeKey, setSelectedScopeKey }) => (
+  <FormControl size="small" color="secondary" sx={{ minWidth: 190, maxWidth: "100%" }}>
+    <InputLabel id={`${section.id}-scope-label`}>{selectedEntity?.dimension || "Entity"}</InputLabel>
+    <Select labelId={`${section.id}-scope-label`} label={selectedEntity?.dimension || "Entity"} value={selectedScopeKey || ""} onChange={(event) => setSelectedScopeKey(event.target.value)}>
+      {entities.map((entity) => <MenuItem key={`${entity.dimension}:${entity.id}`} value={`${entity.dimension}:${entity.id}`}>{entity.label}</MenuItem>)}
+    </Select>
+  </FormControl>
+);
+
+const ComparedSection = ({ section, entries, scope }) => {
+  const groups = groupCorrespondingVisualizations(entries);
+  return <Box data-testid="model-analysis-semantic-section" sx={cardSx}>
+    <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1} sx={{ mb: 1 }}>
+      <Typography variant="h6" component="h3" sx={{ fontWeight: 900 }}>{section.title}</Typography>
+      {scope && <ScopeSelector section={section} {...scope} />}
+    </Stack>
+    <Stack spacing={2}>{groups.map((group) => {
+      const compared = compareVisualizationScales({ executions: entries.map((entry) => entry.execution), entries: group.entries });
+      return <Box key={group.key} sx={{ minWidth: 0 }}>
+        {compared.warning && <Typography variant="body2" color="text.secondary">{compared.warning}</Typography>}
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: `repeat(${entries.length}, minmax(0, 1fr))` }, gap: 1.5, minWidth: 0 }}>
+          {compared.entries.map(({ execution, visualization }) => <Box key={execution.key} sx={{
+            minWidth: 0, borderTop: "3px solid", borderColor: execution.color, pt: 1,
+          }}>
+            <Typography variant="subtitle1" sx={{ color: execution.color, fontWeight: 900, overflowWrap: "anywhere" }}>{execution.displayLabel}</Typography>
+            {visualization ? <VisualizationPane descriptor={visualization} execution={execution} index={0} compactTitle />
+              : <VisualizationUnavailableState minHeight={130} />}
+          </Box>)}
+        </Box>
+      </Box>;
+    })}</Stack>
+  </Box>;
+};
+
 const SemanticSection = ({ section }) => {
   const entities = scopedEntities(section);
   const selectable = entities.length > 3;
   const [selectedScopeKey, setSelectedScopeKey] = useState(selectable ? `${entities[0].dimension}:${entities[0].id}` : null);
   const selectedEntity = entities.find((entity) => `${entity.dimension}:${entity.id}` === selectedScopeKey) || null;
   const visibleEntries = section.executions.map((entry) => ({ ...entry, visualizations: visualizationsForScope(entry.visualizations, selectedEntity) }));
+  const scope = selectable ? { entities, selectedEntity, selectedScopeKey, setSelectedScopeKey } : null;
+  if (visibleEntries.length > 1) return <ComparedSection section={section} entries={visibleEntries} scope={scope} />;
   const isSingleton = visibleEntries.length === 1 && visibleEntries[0].visualizations.length === 1;
   const stacked = section.presentation?.layout === "stacked";
   const leadFullWidth = section.presentation?.layout === "lead-full-width";
@@ -669,7 +706,7 @@ const SemanticSection = ({ section }) => {
   return <Box data-testid="model-analysis-semantic-section" sx={cardSx}>
     <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1} sx={{ mb: isSingleton ? 0 : 1.4 }}>
       {!isSingleton ? <Box><Typography variant="h6" component="h3" sx={{ fontWeight: 900 }}>{section.title}</Typography></Box> : null}
-      {selectable ? <FormControl size="small" color="secondary" sx={{ minWidth: 190 }}><InputLabel id={`${section.id}-scope-label`}>{selectedEntity?.dimension || "Entity"}</InputLabel><Select labelId={`${section.id}-scope-label`} label={selectedEntity?.dimension || "Entity"} value={selectedScopeKey || ""} onChange={(event) => setSelectedScopeKey(event.target.value)}>{entities.map((entity) => <MenuItem key={`${entity.dimension}:${entity.id}`} value={`${entity.dimension}:${entity.id}`}>{entity.label}</MenuItem>)}</Select></FormControl> : null}
+      {scope ? <ScopeSelector section={section} {...scope} /> : null}
     </Stack>
     <Box sx={{ ...finishedIssueScrollbarSx, overflowX: visibleEntries.length > 2 ? "auto" : "visible", overflowY: "hidden" }}>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: visibleEntries.length > 1 ? scenarioColumns : "minmax(0, 1fr)" }, columnGap: { xs: 0, md: 1.4 }, rowGap: 1.4, minWidth: visibleEntries.length > 2 ? `${visibleEntries.length * 360}px` : 0 }}>

@@ -21,6 +21,7 @@ const serializePhaseResult = (phaseResult) => ({
     startedAt: toIsoOrNull(phaseResult.execution?.startedAt),
     completedAt: toIsoOrNull(phaseResult.execution?.completedAt),
   },
+  ...(phaseResult.provenance ? { provenance: cloneSerializable(phaseResult.provenance, {}) } : {}),
 });
 
 export const serializeScenarios = ({ scenarios }) => scenarios.map((scenario) => ({

@@ -38,7 +38,7 @@ def _ids(values, field):
     return values
 
 
-def run_weight_lab(payload):
+def run_weight_lab(payload, *, materialize=False):
     if not isinstance(payload, dict) or set(payload) != {"evidence", "rankingMode", "variants"}:
         raise ValueError("Invalid lab request fields")
     evidence, mode, variants = payload["evidence"], payload["rankingMode"], payload["variants"]
@@ -55,6 +55,8 @@ def run_weight_lab(payload):
         raise ValueError("Numeric evidence exceeds lab dimensions")
     if not isinstance(variants, list) or not 1 <= len(variants) <= MAX_VARIANTS:
         raise ValueError("Invalid variant count")
+    if materialize and len(variants) != 1:
+        raise ValueError("A scenario requires exactly one variant")
     if rows * cols * len(variants) > MAX_WORK:
         raise ValueError("Lab request exceeds work limit")
     directions = base.get("directions")
@@ -102,6 +104,23 @@ def run_weight_lab(payload):
     results = []
     for key, vector in requests:
         result = evaluate(vector)
+        if materialize:
+            # Preserve the official TOPSIS output contracts, including the
+            # intermediate evidence consumed by model analysis.
+            raw_base = {"alternativeIds": alternatives, "criterionIds": criteria,
+                        "directions": directions, "weights": vector, "matrix": matrix}
+            evidence_out = {"version": 1, "base": raw_base, **result}
+            matrix_used = result["weightedMatrix"]
+            if mode == "ordinal":
+                varying = [j for j in range(cols) if any(row[j] != matrix[0][j] for row in matrix[1:])]
+                retained = varying or list(range(cols))
+                matrix_used = [[row[j] for j in retained] for row in matrix]
+            return {"version": 1, "hash": key, "rawOutput": {
+                "collective_matrix": matrix, "matrix_used": matrix_used,
+                "collective_scores": result["scores"], "collective_ranking": result["ranking"],
+                "ranks": result["ranks"], "discriminates": result["discriminates"],
+                "numericEvidence": evidence_out,
+            }}
         results.append({"hash": key, **{field: result[field] for field in
                         ("scores", "ranking", "ranks", "discriminates")}})
     return {"version": 1, "variants": results}

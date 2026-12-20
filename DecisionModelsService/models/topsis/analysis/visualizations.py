@@ -94,6 +94,7 @@ def _closeness_chart(facts: dict[str, Any]) -> dict[str, Any] | None:
         "valueAxis": {"min": 0, "max": 1},
         "data": {
             "categories": [item["name"] for item in result["items"]],
+            "categoryIds": [item["alternativeId"] for item in result["items"]],
             "series": [{"key": "closeness", "label": "Relative closeness",
                         "values": [item["score"] for item in result["items"]]}],
         },
@@ -156,6 +157,7 @@ def _ideal_distance_scatter(facts: dict[str, Any]) -> dict[str, Any] | None:
             )
         plot_points.append({
             "id": ",".join(item["alternativeId"] for item in members),
+            "alternativeIds": [item["alternativeId"] for item in members],
             "label": label,
             "x": x,
             "y": y,
