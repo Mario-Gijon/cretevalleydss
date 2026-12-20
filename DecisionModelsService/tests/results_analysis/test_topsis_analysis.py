@@ -266,9 +266,24 @@ def test_single_alternative_execution_does_not_claim_a_finite_score():
     request["context"]["alternatives"] = request["context"]["alternatives"][:1]
     for evaluation in request["evaluations"]:
         evaluation["payload"] = {"alt-supplier-a": evaluation["payload"]["alt-supplier-a"]}
-    data, _context, analysis = _execute_and_analyze(request)
-
-    assert len(data["rankedAlternatives"]) == 1
+    # New executions require two alternatives. Historical single-row results
+    # remain readable without inventing a finite score.
+    response = execute_topsis(GenericModelExecutionRequest.model_validate(request))
+    from fastapi.responses import JSONResponse
+    assert isinstance(response, JSONResponse)
+    alternative = request["context"]["alternatives"][0]
+    row = list(request["evaluations"][0]["payload"][alternative["id"]].values())
+    context = {"rounds": [{"phase": 0, "execution": {
+        "input": request, "result": {
+            "standardResult": {"rankedAlternatives": [{"alternativeId": alternative["id"],
+                "name": alternative["name"], "rank": 1, "score": None}],
+                "collectiveEvaluations": {alternative["id"]: dict(zip(
+                    [item["id"] for item in request["context"]["criteria"]], row))}},
+            "rawOutput": {"collective_matrix": [row], "matrix_used": [row],
+                          "collective_scores": [None], "collective_ranking": [0]},
+        },
+    }}]}
+    analysis = analyze_issue(context)
     assert analysis["facts"]["result"]["available"] is False
     assert "topsis-numeric-ranking-scores" not in _by_key(analysis)
     assert "topsis-numeric-ideal-distances" not in _by_key(analysis)

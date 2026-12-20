@@ -26,6 +26,15 @@ def _name_list(items: list[dict[str, Any]]) -> str:
     return ", ".join(names[:-1]) + f", and {names[-1]}"
 
 
+def _leading_tie(result: dict[str, Any]) -> bool:
+    alternatives = result["items"]
+    if not alternatives:
+        return False
+    leader = alternatives[0]
+    return any(item["score"] == leader["score"] or item["technicalRank"] == leader["technicalRank"]
+               for item in alternatives[1:])
+
+
 def _overall(facts: dict[str, Any]) -> str | None:
     result = facts["result"]
     alternatives = result["items"]
@@ -52,6 +61,12 @@ def _overall(facts: dict[str, Any]) -> str | None:
             f"{tied_names} share the highest executed TOPSIS score. Their exact tie does "
             "not distinguish a preferred alternative."
         )
+    rank_tie = [item for item in alternatives if item["technicalRank"] == top["technicalRank"]]
+    if len(rank_tie) > 1:
+        return (
+            f"{_name_list(rank_tie)} share the highest TOPSIS rank within the execution's "
+            "tie tolerance. The ranking does not distinguish a preferred alternative."
+        )
     return f"**{_escape(top['name'])}** has the highest executed TOPSIS relative-closeness score."
 
 
@@ -63,7 +78,7 @@ def _criterion_comparison(facts: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     top = alternatives[0]
-    top_score_tie = any(group["score"] == top["score"] for group in result["exactScoreTies"])
+    top_score_tie = _leading_tie(result)
     if top_score_tie:
         return None
     comparison_alternative = next(
@@ -164,7 +179,7 @@ def _distance_interpretation(facts: dict[str, Any]) -> str | None:
         return None
 
     leader = alternatives[0]
-    if any(group["score"] == leader["score"] for group in result["exactScoreTies"]):
+    if _leading_tie(result):
         return None
     comparator = next(
         (item for item in alternatives[1:] if item["score"] != leader["score"]),
@@ -218,7 +233,7 @@ def _leading_distance_contributions(facts: dict[str, Any]) -> str | None:
     if not result["available"] or not distances["available"]:
         return None
     leader = result["items"][0]
-    if any(group["score"] == leader["score"] for group in result["exactScoreTies"]):
+    if _leading_tie(result):
         return None
     distance = next(
         (item for item in distances["items"] if item["alternativeId"] == leader["alternativeId"]),

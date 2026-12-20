@@ -14,7 +14,7 @@ from models.shared_expression_domains import (
     resolve_linguistic_label_definition,
 )
 from .run import run_topsis
-from .numeric_contract import numeric_input, numeric_topsis
+from .numeric_contract import finite_number, numeric_input, numeric_topsis
 
 
 def _criterion_type(value: Any) -> str:
@@ -112,6 +112,12 @@ def _weights(payload: GenericModelExecutionRequest, criteria_count: int) -> list
     if len(weights) != criteria_count:
         raise ValueError("weights length must match the number of criteria")
 
+    # The shared reader accepts coercible values. Numeric TOPSIS requires
+    # actual finite numbers, including at the API boundary.
+    raw_weights = (payload.modelParameters or {}).get("weights") or {}
+    for criterion in (payload.context or {}).get("criteria") or []:
+        key = str(criterion.get("id") or "").strip()
+        finite_number(raw_weights.get(key), f"weights['{key}']")
     return weights
 
 
@@ -203,6 +209,7 @@ def execute_topsis(payload: GenericModelExecutionRequest) -> dict[str, Any] | JS
                 data["collective_matrix"],
                 _weights(payload, len(criteria)),
                 [_criterion_type(item.get("type")) for item in criteria],
+                alternative_ids=data["alternative_ids"], criterion_ids=data["criterion_ids"],
             )
             result["plots_graphic"] = {}
             return success_response(
@@ -221,6 +228,8 @@ def execute_topsis(payload: GenericModelExecutionRequest) -> dict[str, Any] | JS
             execution_input["matrices"],
             weights=execution_input["weights"],
             criterion_type=execution_input["criterion_directions"],
+            alternative_ids=execution_input["alternative_ids"],
+            criterion_ids=execution_input["criterion_ids"],
         )
 
         return success_response(

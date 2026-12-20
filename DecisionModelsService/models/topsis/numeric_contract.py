@@ -1,7 +1,19 @@
-"""Version 2 numeric TOPSIS input and vector-normalized distances."""
+"""Numeric TOPSIS with vector normalization and Euclidean distances.
+
+Column scaling before normalization avoids overflow and leaves the normalized
+values unchanged mathematically. Zero columns remain zero. When both ideal
+distances vanish the score is 0.5 and the result does not discriminate.
+
+Scores are ordered by their actual values. Competition ranks group scores
+within the tolerances below against the first score of each group. The v1
+adapter retains ordinal ranking and uses reverse input order for exact ties.
+"""
 
 import math
 from typing import Any
+
+RANK_REL_TOLERANCE = 1e-12
+RANK_ABS_TOLERANCE = 1e-15
 
 
 def finite_number(value: Any, field: str) -> float:
@@ -14,6 +26,15 @@ def finite_number(value: Any, field: str) -> float:
     if not math.isfinite(number):
         raise ValueError(f"{field} must be a finite number")
     return number
+
+
+def arithmetic_mean(values: list[float]) -> float:
+    """Keep the original equal-expert mean finite at floating-point extremes."""
+    try:
+        return math.fsum(values) / len(values)
+    except OverflowError:
+        scale = max(abs(value) for value in values)
+        return (math.fsum(value / scale for value in values) / len(values)) * scale
 
 
 def preference_number(value: Any, criterion: dict) -> float:
@@ -83,14 +104,21 @@ def numeric_input(context: dict, evaluations: list) -> dict:
                     raise ValueError(f"Objective values for {key} must cover all alternatives")
                 value = finite_number(values[alternative_id], key)
             else:
-                value = math.fsum(matrix[row_index][key] / len(matrices) for matrix in matrices)
+                value = arithmetic_mean([matrix[row_index][key] for matrix in matrices])
             row.append(value)
         collective.append(row)
     return {"collective_matrix": collective, "alternative_ids": alternative_ids,
             "criterion_ids": criterion_ids}
 
 
-def numeric_topsis(matrix: list[list[float]], weights: list[float], directions: list[str]) -> dict:
+def numeric_topsis(
+    matrix: list[list[float]], weights: list[float], directions: list[str], *,
+    alternative_ids: list[str] | None = None, criterion_ids: list[str] | None = None,
+) -> dict:
+    if (not isinstance(matrix, list) or not isinstance(weights, list)
+            or not isinstance(directions, list)
+            or any(not isinstance(row, list) for row in matrix)):
+        raise ValueError("Invalid TOPSIS matrix or criterion structure")
     if len(matrix) < 2 or not weights or len(weights) != len(directions):
         raise ValueError("Invalid TOPSIS dimensions")
     if any(len(row) != len(weights) for row in matrix):
@@ -117,10 +145,20 @@ def numeric_topsis(matrix: list[list[float]], weights: list[float], directions: 
             for col, direction in zip(zip(*weighted), directions)]
     worst = [min(col) if direction == "max" else max(col)
              for col, direction in zip(zip(*weighted), directions)]
+    if alternative_ids is not None or criterion_ids is not None:
+        for ids, count in ((alternative_ids, len(matrix)), (criterion_ids, len(weights))):
+            if (not isinstance(ids, list) or len(ids) != count
+                    or any(not isinstance(key, str) or not key for key in ids)
+                    or len(set(ids)) != count):
+                raise ValueError("Invalid TOPSIS identifiers")
     scores = []
+    positive_distances = []
+    negative_distances = []
     for row in weighted:
         d_best = math.dist(row, best)
         d_worst = math.dist(row, worst)
+        positive_distances.append(d_best)
+        negative_distances.append(d_worst)
         scores.append(0.5 if d_best + d_worst == 0 else d_worst / (d_best + d_worst))
     # Equal scores receive the same competition rank. Original order breaks display ties only.
     order = sorted(range(len(scores)), key=lambda index: -scores[index])
@@ -128,10 +166,27 @@ def numeric_topsis(matrix: list[list[float]], weights: list[float], directions: 
     last_score = None
     rank = 0
     for position, index in enumerate(order, 1):
-        if last_score is None or not math.isclose(scores[index], last_score, rel_tol=1e-12, abs_tol=1e-15):
+        if last_score is None or not math.isclose(
+            scores[index], last_score, rel_tol=RANK_REL_TOLERANCE, abs_tol=RANK_ABS_TOLERANCE
+        ):
             rank = position
             last_score = scores[index]
         ranks[index] = rank
-    return {"collective_matrix": matrix, "matrix_used": weighted,
-            "collective_scores": scores, "collective_ranking": order,
-            "ranks": ranks, "discriminates": any(a != b for a, b in zip(best, worst))}
+    discriminates = any(a != b for a, b in zip(best, worst))
+    result = {"collective_matrix": matrix, "matrix_used": weighted,
+              "collective_scores": scores, "collective_ranking": order,
+              "ranks": ranks, "discriminates": discriminates}
+    if alternative_ids is not None and criterion_ids is not None:
+        # A detached snapshot of the inputs and intermediates of this execution.
+        result["numericEvidence"] = {
+            "version": 1,
+            "base": {"alternativeIds": list(alternative_ids), "criterionIds": list(criterion_ids),
+                     "directions": list(directions), "weights": list(weights),
+                     "matrix": [row.copy() for row in matrix]},
+            "weightedMatrix": [row.copy() for row in weighted],
+            "positiveIdeal": best, "negativeIdeal": worst,
+            "positiveDistances": positive_distances, "negativeDistances": negative_distances,
+            "scores": scores.copy(), "ranking": order.copy(), "ranks": ranks.copy(),
+            "discriminates": discriminates,
+        }
+    return result

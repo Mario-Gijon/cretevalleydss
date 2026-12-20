@@ -136,6 +136,131 @@ def _same_matrix(left: list[list[float]], right: list[list[float]]) -> bool:
     )
 
 
+def _relative_position(value: float, minimum: float, maximum: float, direction: str | None) -> float | None:
+    if direction not in {"max", "min"}:
+        return None
+    if minimum == maximum:
+        return 0.5
+    span = maximum - minimum
+    if not math.isfinite(span):
+        scale = max(abs(minimum), abs(maximum))
+        value, minimum, maximum = value / scale, minimum / scale, maximum / scale
+        span = maximum - minimum
+    return (value - minimum) / span if direction == "max" else (maximum - value) / span
+
+
+def _executed_distances(
+    evidence: Any, raw: dict[str, Any], alternative_ids: list[str],
+    criteria: list[dict[str, Any]], weights: list[float] | None,
+    matrix: list[list[float]] | None, ranked: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]] | None, str | None]:
+    """Read the execution snapshot and validate its links to the public result."""
+    if (not isinstance(evidence, dict) or isinstance(evidence.get("version"), bool)
+            or evidence.get("version") != 1):
+        return None, "unsupported_numeric_evidence"
+    if matrix is None or not alternative_ids or not criteria or raw.get("matrix_used") is None:
+        return None, "required_execution_evidence_unavailable"
+    if any(item["score"] is None for item in ranked):
+        return None, "executed_scores_unavailable"
+    base = evidence.get("base")
+    if not isinstance(base, dict):
+        return None, "required_execution_evidence_unavailable"
+    criterion_ids = [item["criterionId"] for item in criteria]
+    directions = [item["direction"] for item in criteria]
+    if base.get("alternativeIds") != alternative_ids or base.get("criterionIds") != criterion_ids:
+        raise ValueError("numericEvidence identifiers conflict with execution input")
+    if base.get("directions") != directions:
+        raise ValueError("numericEvidence directions conflict with execution input")
+    base_weights = _list(base.get("weights"), "numericEvidence.base.weights")
+    if base_weights is None or len(base_weights) != len(criteria):
+        return None, "required_execution_evidence_unavailable"
+    base_weights = [_required_finite(value, "numericEvidence weight") for value in base_weights]
+    if weights is not None and not all(_same_number(a, b) for a, b in zip(base_weights, weights)):
+        raise ValueError("numericEvidence weights conflict with execution input")
+    base_matrix = _matrix_from_raw(base.get("matrix"), len(alternative_ids), len(criteria), "numericEvidence.base.matrix")
+    weighted = _matrix_from_raw(evidence.get("weightedMatrix"), len(alternative_ids), len(criteria), "numericEvidence.weightedMatrix")
+    if base_matrix is None or weighted is None:
+        return None, "required_execution_evidence_unavailable"
+    if not _same_matrix(base_matrix, matrix):
+        raise ValueError("numericEvidence matrix conflicts with collective evaluations")
+
+    # v1 exposes the filtered unweighted matrix; v2 exposes the weighted one.
+    varying = [j for j in range(len(criteria)) if any(row[j] != matrix[0][j] for row in matrix[1:])]
+    retained = varying or list(range(len(criteria)))
+    filtered = [[row[j] for j in retained] for row in matrix]
+    raw_used = raw.get("matrix_used")
+    used_weighted = _matrix_from_raw(raw_used, len(alternative_ids), len(criteria), "rawOutput.matrix_used")
+    used_filtered = _matrix_from_raw(raw_used, len(alternative_ids), len(retained), "rawOutput.matrix_used")
+    if not ((used_weighted is not None and _same_matrix(used_weighted, weighted))
+            or (used_filtered is not None and _same_matrix(used_filtered, filtered))):
+        raise ValueError("numericEvidence conflicts with rawOutput.matrix_used")
+
+    def vector(field: str, size: int) -> list[float] | None:
+        values = _list(evidence.get(field), f"numericEvidence.{field}")
+        if values is None or len(values) != size:
+            return None
+        return [_required_finite(value, f"numericEvidence.{field}") for value in values]
+
+    positive = vector("positiveIdeal", len(criteria))
+    negative = vector("negativeIdeal", len(criteria))
+    d_positive = vector("positiveDistances", len(alternative_ids))
+    d_negative = vector("negativeDistances", len(alternative_ids))
+    scores = vector("scores", len(alternative_ids))
+    if any(value is None for value in (positive, negative, d_positive, d_negative, scores)):
+        return None, "required_execution_evidence_unavailable"
+    if any(abs(value) > 1 + SCORE_VALIDATION_TOLERANCE for row in weighted for value in row):
+        raise ValueError("numericEvidence weighted matrix is outside the numeric range")
+    for j, direction in enumerate(directions):
+        if direction not in {"max", "min"}:
+            return None, "criterion_directions_unavailable"
+        column = [row[j] for row in weighted]
+        best, worst = (max(column), min(column)) if direction == "max" else (min(column), max(column))
+        if not _same_number(positive[j], best) or not _same_number(negative[j], worst):
+            raise ValueError("numericEvidence ideals conflict with weighted matrix")
+    if (evidence.get("ranking") != raw.get("collective_ranking")
+            or evidence.get("ranks") != raw.get("ranks")
+            or evidence.get("discriminates") != raw.get("discriminates")):
+        raise ValueError("numericEvidence ranking or discrimination conflicts with rawOutput")
+    raw_scores = raw.get("collective_scores")
+    if (not isinstance(raw_scores, list) or len(raw_scores) != len(scores)
+            or any(_finite(a) is None or not _same_number(a, b) for a, b in zip(raw_scores, scores))):
+        raise ValueError("numericEvidence scores conflict with rawOutput")
+    ranks = evidence.get("ranks")
+    if not isinstance(ranks, list) or len(ranks) != len(alternative_ids):
+        return None, "required_execution_evidence_unavailable"
+    by_id = {item["alternativeId"]: item for item in ranked}
+    if set(by_id) != set(alternative_ids):
+        raise ValueError("numericEvidence alternatives conflict with standardResult")
+    if evidence.get("discriminates") != any(a != b for a, b in zip(positive, negative)):
+        raise ValueError("numericEvidence discrimination conflicts with ideals")
+    items = []
+    for i, alternative_id in enumerate(alternative_ids):
+        item = by_id[alternative_id]
+        if (item["score"] is None or not _same_number(item["score"], scores[i])
+                or item["technicalRank"] != ranks[i]):
+            raise ValueError("numericEvidence scores or ranks conflict with standardResult")
+        p, n = d_positive[i], d_negative[i]
+        pc = [(a - b) ** 2 for a, b in zip(weighted[i], positive)]
+        nc = [(a - b) ** 2 for a, b in zip(weighted[i], negative)]
+        if (p < 0 or n < 0 or not _same_number(math.sqrt(sum(pc)), p)
+                or not _same_number(math.sqrt(sum(nc)), n)):
+            raise ValueError("numericEvidence distances conflict with weighted matrix and ideals")
+        closeness = n / (p + n) if p + n else 0.5
+        if not _same_number(closeness, scores[i]):
+            raise ValueError("numericEvidence distances conflict with executed score")
+        def contributions(values: list[float]) -> list[dict[str, Any]]:
+            return [{"criterionId": c["criterionId"], "criterionName": c["name"],
+                     "direction": c["direction"], "configuredWeight": base_weights[j],
+                     "squaredDistanceContribution": value}
+                    for j, (c, value) in enumerate(zip(criteria, values))]
+        items.append({**item, "rowIndex": i, "closeness": scores[i],
+                      "positiveDistance": p, "negativeDistance": n,
+                      "positiveSquaredDistance": sum(pc), "negativeSquaredDistance": sum(nc),
+                      "positiveSquaredContributions": contributions(pc),
+                      "negativeSquaredContributions": contributions(nc)})
+    return sorted(items, key=lambda item: item["technicalRank"]), None
+
+
 def _validate_ranked_alternatives(
     raw_ranking: Any,
     ranked: list[dict[str, Any]],
@@ -306,9 +431,12 @@ def extract_topsis_evidence(context: dict[str, Any]) -> dict[str, Any]:
         if score is not None and not 0 <= score <= 1:
             raise ValueError(f"standardResult.rankedAlternatives[{index}].score is outside TOPSIS relative-closeness range [0, 1]")
         ranked.append({"alternativeId": alternative_id, "name": name, "technicalRank": rank, "score": score})
-    if sorted(item["technicalRank"] for item in ranked) != list(range(1, len(ranked) + 1)):
-        raise ValueError("standardResult ranks must form a consecutive technical ordering")
     ranked.sort(key=lambda item: item["technicalRank"])
+    previous_rank = None
+    for position, item in enumerate(ranked, 1):
+        if item["technicalRank"] != previous_rank and item["technicalRank"] != position:
+            raise ValueError("standardResult ranks must form an ordinal or competition ordering")
+        previous_rank = item["technicalRank"]
 
     _validate_ranked_alternatives(raw.get("collective_ranking"), ranked, input_alternatives)
     _validate_score_vectors(raw.get("collective_scores"), ranked, input_alternatives)
@@ -362,17 +490,21 @@ def extract_topsis_evidence(context: dict[str, Any]) -> dict[str, Any]:
             criterion["hasObservedVariation"] = minimum != maximum
             criterion["collectiveEvaluations"] = values
             criterion["relativeFavorability"] = [
-                0.5 if minimum == maximum else (
-                    (value - minimum) / (maximum - minimum)
-                    if criterion["direction"] == "max"
-                    else (maximum - value) / (maximum - minimum)
-                ) if criterion["direction"] in {"max", "min"} else None
-                for value in values
+                _relative_position(value, minimum, maximum, criterion["direction"]) for value in values
             ]
 
     distance_items: list[dict[str, Any]] | None = None
     distance_reason: str | None = "required_execution_evidence_unavailable"
-    if collective_matrix is not None and weights is not None and criteria and len(input_alternative_ids) == len(ranked):
+    if "numericEvidence" in raw:
+        distance_items, distance_reason = _executed_distances(
+            raw["numericEvidence"], raw, input_alternative_ids, criteria, weights, collective_matrix, ranked
+        )
+        if distance_items is not None and weights is None:
+            for criterion, weight in zip(criteria, raw["numericEvidence"]["base"]["weights"]):
+                criterion["configuredWeight"] = weight
+    elif collective_matrix is not None and weights is not None and criteria and len(input_alternative_ids) == len(ranked):
+        # Historical outputs predate numericEvidence. Retain the checked legacy
+        # reconstruction for those records only.
         # clean_matrix removes constant columns; when all columns are constant it
         # keeps all of them. Map the retained matrix back to its executed criteria.
         varying = [index for index in range(len(criteria)) if any(row[index] != collective_matrix[0][index] for row in collective_matrix[1:])]
@@ -474,7 +606,12 @@ def extract_topsis_evidence(context: dict[str, Any]) -> dict[str, Any]:
         "criteria": criteria,
         "inputAlternativeIds": input_alternative_ids,
         "collectiveMatrix": collective_matrix,
-        "aggregation": {"method": "arithmetic_mean", "expertWeightsApplied": False},
+        "aggregation": {
+            "method": ("objective_values" if input_criteria and all(
+                item.get("evaluationMode") == "objective" for item in input_criteria
+            ) else "arithmetic_mean"),
+            "expertWeightsApplied": False,
+        },
         "distances": {"available": distance_items is not None, "reason": distance_reason, "items": distance_items or []},
     }
 
