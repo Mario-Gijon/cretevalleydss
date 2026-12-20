@@ -5,7 +5,8 @@ import EmojiEventsRoundedIcon from "@mui/icons-material/EmojiEventsRounded";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LightbulbRoundedIcon from "@mui/icons-material/LightbulbRounded";
-import TrendingDownRoundedIcon from "@mui/icons-material/TrendingDownRounded";
+import InsightsRoundedIcon from "@mui/icons-material/InsightsRounded";
+import LightbulbOutlinedIcon from "@mui/icons-material/LightbulbOutlined";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import ViewListRoundedIcon from "@mui/icons-material/ViewListRounded";
 import {
@@ -18,6 +19,7 @@ import {
   summaryPanelHeaderSx,
   summaryHeaderIconSx,
   findingsGridSx,
+  keyFindingsPanelSx,
   findingCardSx,
   findingListSx,
   findingHeadlineSx,
@@ -37,19 +39,15 @@ const SummaryValue = ({ icon, label, value }) => (
   </Box>
 );
 
-const findingIcons = {
-  winner: EmojiEventsRoundedIcon,
-  gap: BarChartRoundedIcon,
-  last: TrendingDownRoundedIcon,
-};
+const findingIcons = [LightbulbOutlinedIcon, BarChartRoundedIcon, InsightsRoundedIcon];
 
-const FindingCard = ({ finding }) => {
-  const FindingIcon = findingIcons[finding.kind] || BarChartRoundedIcon;
+const FindingCard = ({ finding, index }) => {
+  const FindingIcon = findingIcons[index] ?? BarChartRoundedIcon;
   return (
-    <Box sx={findingCardSx(finding.kind)}>
+    <Box sx={findingCardSx(index)}>
       <FindingIcon className="finding-icon" sx={{ fontSize: 21 }} aria-hidden="true" />
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="subtitle2" sx={findingTitleSx(finding.kind)}>{finding.title}</Typography>
+        <Typography variant="subtitle2" sx={findingTitleSx}>{finding.title}</Typography>
         {finding.kind === "overview" ? (
           <Box component="ul" sx={findingListSx}>
             {finding.items.map((item) => <Box component="li" key={item}><Typography variant="body2">{item}</Typography></Box>)}
@@ -96,13 +94,13 @@ const DashboardView = ({ data }) => {
       </Box>
 
       {data.findings.length > 0 && (
-        <Box component="section" aria-labelledby="key-findings-title" sx={summaryPanelSx}>
+        <Box component="section" aria-labelledby="key-findings-title" sx={keyFindingsPanelSx}>
           <Box sx={summaryPanelHeaderSx}>
             <Box sx={summaryHeaderIconSx("gold")}><LightbulbRoundedIcon sx={{ fontSize: 18 }} /></Box>
             <Typography id="key-findings-title" variant="h6" sx={sectionTitleSx}>Key findings</Typography>
           </Box>
           <Box sx={findingsGridSx}>
-            {data.findings.map((finding) => <FindingCard key={finding.kind} finding={finding} />)}
+            {data.findings.map((finding, index) => <FindingCard key={finding.kind} finding={finding} index={index} />)}
           </Box>
         </Box>
       )}

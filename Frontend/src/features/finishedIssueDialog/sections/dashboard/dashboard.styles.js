@@ -159,14 +159,21 @@ export const rankingBarSx = (index, width) => ({
 
 export const rankingBarCellSx = { display: { xs: "none", sm: "flex" }, alignItems: "center", minWidth: 0 };
 
-export const findingCardSx = (kind) => {
-  const colors = {
-    winner: { fg: "success.light", bg: "rgba(66, 194, 139, 0.085)", border: "rgba(66, 194, 139, 0.26)" },
-    overview: { fg: "secondary.light", bg: "rgba(52, 170, 199, 0.055)", border: "rgba(89, 213, 218, 0.17)" },
-    last: { fg: "#c3a6e8", bg: "rgba(151, 110, 201, 0.075)", border: "rgba(177, 137, 220, 0.20)" },
-  };
-  const color = colors[kind] || colors.overview;
+export const keyFindingsPanelSx = (theme) => ({
+  ...summaryPanelSx,
+  ...theme.applyStyles("light", { background: "none", bgcolor: "background.paper", color: "text.primary" }),
+});
+
+export const findingCardSx = (index) => (theme) => {
+  const { success, secondary, primary, experimentalLab } = (theme.vars ?? theme).palette;
+  const colors = [
+    { dark: success.light, light: "#17612c", bg: "rgba(66, 194, 139, 0.085)", border: "rgba(66, 194, 139, 0.26)" },
+    { dark: secondary.light, light: primary.main, bg: "rgba(52, 170, 199, 0.055)", border: "rgba(89, 213, 218, 0.17)" },
+    { dark: "#c3a6e8", light: experimentalLab?.dark ?? "#512374", bg: "rgba(151, 110, 201, 0.075)", border: "rgba(177, 137, 220, 0.20)" },
+  ];
+  const color = colors[index] ?? colors[1];
   return {
+    "--finding-accent": color.dark,
     display: "grid",
     gridTemplateColumns: "31px minmax(0, 1fr)",
     alignItems: "start",
@@ -177,7 +184,8 @@ export const findingCardSx = (kind) => {
     borderRadius: 1.6,
     border: `1px solid ${color.border}`,
     bgcolor: color.bg,
-    "& .finding-icon": { color: color.fg, mt: 0.1 },
+    "& .finding-icon": { color: "var(--finding-accent)", mt: 0.1 },
+    ...theme.applyStyles("light", { "--finding-accent": color.light }),
   };
 };
 
@@ -211,10 +219,10 @@ export const findingBodySx = {
   overflowWrap: "break-word",
 };
 
-export const findingTitleSx = (kind) => ({
+export const findingTitleSx = {
   fontWeight: 600,
-  color: kind === "winner" ? "success.light" : kind === "last" ? "#c3a6e8" : "secondary.light",
-});
+  color: "var(--finding-accent)",
+};
 
 // Legacy preview styles remain for reusable dashboard cards still covered by
 // their own feature tests; the Summary view no longer imports them.
