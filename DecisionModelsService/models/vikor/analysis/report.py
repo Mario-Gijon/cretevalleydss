@@ -38,8 +38,11 @@ def build_report(facts):
             f"The verified compromise set contains {names(selected)}. "
             f"The advantage condition {'passes' if comp['c1'] else 'fails'} and the stability condition {'passes' if comp['c2'] else 'fails'}.")
     else:
-        reason = 'The provider returned a different set from the 2004 conditions.' if comp['reason'] == 'provider_compromise_discrepancy' else 'The stored set could not be verified under the 2004 conditions.'
-        add('compromise', 'Compromise unverified', reason)
+        if comp['reason'] == 'dss_flat_terms_extension':
+            add('compromise', 'DSS flat-term extension', 'A flat active term contributes zero. The DSS extension does not establish a normative 2004 compromise set.')
+        else:
+            reason = 'The provider returned a different set from the 2004 conditions.' if comp['reason'] == 'provider_compromise_discrepancy' else 'The stored set could not be verified under the 2004 conditions.'
+            add('compromise', 'Compromise unverified', reason)
     v = facts['v']
     add('strategy', 'Strategy coefficient',
         f"At v = {v:.6g}, Q weights normalized S at {v:.1%} and normalized R at {1-v:.1%}.")

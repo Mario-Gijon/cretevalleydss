@@ -119,9 +119,15 @@ def extract_vikor_evidence(context):
             or not all(finite(x) for x in row) for row in matrix)):
         return base
     # clean_matrix retains varying columns, or all columns if every column is constant.
-    retained = [j for j in range(m) if any(row[j] != matrix[0][j] for row in matrix[1:])] or list(range(m))
-    if (used != [[row[j] for j in retained] for row in matrix] or not isinstance(used_weights, list)
-            or len(used_weights) != len(retained) or any(not finite(w) or not close(w, weights[j]) for w, j in zip(used_weights, retained))):
+    varying = [j for j in range(m) if any(row[j] != matrix[0][j] for row in matrix[1:])] or list(range(m))
+    if used == matrix:
+        retained = list(range(m))
+    elif used == [[row[j] for j in varying] for row in matrix]:
+        retained = varying
+    else:
+        return base
+    if (not isinstance(used_weights, list) or len(used_weights) != len(retained)
+            or any(not finite(w) or not close(w, weights[j]) for w, j in zip(used_weights, retained))):
         return base
     base.update(v=v, criteria=[{'id': c['id'], 'name': c['name'], 'direction': d, 'weight': w}
                                 for c, d, w in zip(criteria, directions, weights)])
@@ -135,20 +141,24 @@ def extract_vikor_evidence(context):
         base['reason'] = 'execution_evidence_discrepancy'
         return base
     ds, dr = max(s) - min(s), max(r) - min(r)
-    if ds == 0 or dr == 0:
-        base['reason'] = 'undefined_normalization_range'
-        return base
     # Validate stored flows against the stored matrix and their Q/score identity.
     # This is an integrity check of frozen evidence and never calls the model.
     cols = [[row[j] for row in used] for j in range(len(retained))]
-    if any(max(col) == min(col) for col in cols):
-        base['reason'] = 'constant_criterion_policy'
+    flat_active = (any(all(row[j] == matrix[0][j] for row in matrix[1:]) and weights[j] > 0 for j in range(m))
+                   or (v > 0 and ds == 0) or (v < 1 and dr == 0))
+    if flat_active and raw.get('solution') != []:
+        base['reason'] = 'unverified_flat_term_policy'
+        return base
+    if not ((v > 0 and ds) or (v < 1 and dr)):
+        base['reason'] = 'no_discriminating_active_term'
         return base
     for i, row in enumerate(used):
-        losses = [w * ((max(col) - x) if directions[j] == 'max' else (x - min(col))) / (max(col) - min(col))
+        losses = [(w * ((max(col) - x) if directions[j] == 'max' else (x - min(col))) / (max(col) - min(col))
+                   if max(col) != min(col) else 0)
                   for x, w, col, j in zip(row, used_weights, cols, retained)]
         score = by_id[alternatives[i]['id']].get('score')
-        expected_q = v * (s[i] - min(s)) / ds + (1 - v) * (r[i] - min(r)) / dr
+        expected_q = ((v * (s[i] - min(s)) / ds if ds and v else 0)
+                      + ((1 - v) * (r[i] - min(r)) / dr if dr and v < 1 else 0))
         if (not close(s[i], sum(losses)) or not close(r[i], max(losses)) or not close(q[i], expected_q)
                 or not finite(score) or not close(score, 1 - q[i]) or not -TOL <= q[i] <= 1 + TOL):
             base['reason'] = 'execution_evidence_discrepancy'
@@ -159,7 +169,12 @@ def extract_vikor_evidence(context):
             or any(by_id[alternatives[i]['id']].get('rank') != rank for rank, i in enumerate(order, 1))):
         base['reason'] = 'ranking_discrepancy'
         return base
-    check = check_compromise(s, r, q, raw.get('solution'))
+    check = ({'status': 'unavailable', 'reason': 'dss_flat_terms_extension'} if flat_active
+             else check_compromise(s, r, q, raw.get('solution')))
+    base['method'] = 'dss_flat_terms_extension' if flat_active else 'vikor_2004'
+    base['flatCriteriaActive'] = any(all(row[j] == matrix[0][j] for row in matrix[1:])
+                                     and weights[j] > 0 for j in range(m))
+    base['normalizationRanges'] = {'s': ds, 'r': dr}
     if check['status'] == 'verified':
         check['alternativeIds'] = [alternatives[i]['id'] for i in check.pop('indices')]
     base.update(available=True, reason=None, compromise=check,

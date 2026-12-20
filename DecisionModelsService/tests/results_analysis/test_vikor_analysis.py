@@ -124,3 +124,21 @@ def test_markdown_labels_are_escaped():
     result = analyze_issue(ctx)
     assert '<script>' not in result['interpretation']
     assert r'\<script\>' in result['interpretation']
+
+
+def test_dss_extension_is_labeled_without_certifying_a_paper_compromise(monkeypatch):
+    from models.vikor import run
+    monkeypatch.setattr(run, 'get_plots_graphics_from_matrices', lambda *args, **kwargs: {})
+    ctx = context()
+    execution = ctx['rounds'][0]['execution']
+    raw = run.run_vikor({'expert': [[1, 1], [1, 2], [1, 3]]}, [.5, .5], ['min', 'max'])
+    execution['result']['rawOutput'] = raw
+    execution['result']['standardResult']['rankedAlternatives'] = [
+        {'alternativeId': f'a{i+1}', 'name': f'Alternative {i+1}', 'rank': rank, 'score': raw['collective_scores'][i]}
+        for rank, i in enumerate(raw['collective_ranking'], 1)]
+    facts = analyze_issue(ctx)['facts']
+    assert facts['available'] and facts['method'] == 'dss_flat_terms_extension'
+    assert facts['compromise']['reason'] == 'dss_flat_terms_extension'
+    assert facts['keyFindings'][1]['title'] == 'DSS flat-term extension'
+    raw['solution'] = [[3, 0]]
+    assert not extract_vikor_evidence(ctx)['available']
