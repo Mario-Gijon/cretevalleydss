@@ -215,8 +215,8 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
       </Stack>}
       {!vector && <Alert severity="warning">Enter valid weights between 0 and 1. A full vector must sum to 1.
         {sum !== null && Number(sum.toFixed(3)) === 1 && Math.abs(sum - 1) > 1e-12 && " The displayed sum rounds to 1, but the exact sum is invalid."}</Alert>}
-      <Box>
-        <Typography variant="subtitle2">Current configuration</Typography>
+      <Box component={mode === "single" ? "details" : "div"}>
+        {mode === "single" ? <Box component="summary" sx={{ cursor: "pointer" }}>Current configuration</Box> : <Typography variant="subtitle2">Current configuration</Typography>}
         <Box component="table" aria-label="Current weight configuration" sx={tableSx}>
           <thead><tr><th scope="col">Criterion</th><th scope="col">Weight</th></tr></thead>
           <tbody>{contract.criteria.map((label, i) => <tr key={contract.criterionIds[i]}>
@@ -230,7 +230,6 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
       </Stack>
     </Stack>
     <Stack component="section" aria-label="Experimental result" spacing={1} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
-      <Typography variant="h6" component="h3">Experimental result (Relative closeness C)</Typography>
       <Box aria-live="polite">
         {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress size={18} /><Typography>Calculating…</Typography></Stack>}
         {(status !== "ready" || confirmedKey !== spec?.key) && ranking && <Typography color="text.secondary">Previous confirmed ranking. It does not reflect the current weights.</Typography>}
@@ -240,7 +239,6 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
       </Box>
       {ranking && <Box>
         {!result.discriminates && <Alert severity="info">These weights do not distinguish the alternatives.</Alert>}
-        <Typography variant="caption" color="text.secondary">Bars use the fixed C scale from 0 to 1.</Typography>
         <FinalResultRanking ranking={ranking} scale="unit" label="Experimental result ranking" />
       </Box>}
     </Stack>

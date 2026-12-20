@@ -6,11 +6,8 @@ export default function ExpertProjectionData({ projections }) {
   const available = (projections || []).map((projection) => ({
     projection, rows: buildProjectedExpertDistances(projection),
   })).filter(({ rows }) => rows.length);
-  if (!available.length) return <Typography variant="body2" color="text.secondary">
-    Comparable expert distances are unavailable for this projection.
-  </Typography>;
-  return <Box component="details" sx={{ mt: 1, "& summary": { cursor: "pointer", color: "secondary.light" } }}>
-    <summary>Projection distances and closest experts</summary>
+  if (!available.length) return null;
+  return <Box sx={{ position: "absolute", width: 1, height: 1, p: 0, m: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>
     {available.map(({ projection, rows }) => <Box key={projection.key} sx={{ mt: 1 }}>
       {available.length > 1 && <Typography fontWeight={700}>{projection.displayLabel}</Typography>}
       <Box sx={{ overflowX: "auto" }}>

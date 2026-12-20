@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
-import { Box, Button, FormControl, InputLabel, MenuItem, Select, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import { Box, Button, ClickAwayListener, IconButton, Tooltip, FormControl, InputLabel, MenuItem, Select, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { buildRelationshipViews, relationshipLeaders, relationshipNeighbors } from "../logic/alternativeRelationshipViews.js";
 import { hasAlternativeRelationshipsVisualization } from "../logic/hasAlternativeRelationshipsVisualization.js";
 import { resultsChartCardSx } from "../resultsChart.styles.js";
@@ -40,9 +41,9 @@ function Matrix({ map, scale, detail }) {
   return <Stack spacing={1}>
     {pager("Rows", rowPage, setRowPage)}{pager("Columns", colPage, setColPage)}
     <Box tabIndex={0} role="region" aria-label="Distance matrix, scroll for more" sx={{ overflow: "auto", maxWidth: "100%" }}>
-      <Box component="table" sx={{ borderCollapse: "separate", borderSpacing: 0.5, width: "100%", tableLayout: "fixed", minWidth: 120 + cols.length * 100,
-        "& th": { overflowWrap: "anywhere", textAlign: "left", p: 0.5 }, "& td": { textAlign: "center", p: 0.25 } }}>
-        <caption>Distances between alternatives</caption>
+      <Box component="table" aria-label="Distances between alternatives" sx={{ borderCollapse: "separate", borderSpacing: 0.5, width: "100%", tableLayout: "fixed", minWidth: 120 + cols.length * 100,
+        "& th": { overflowWrap: "anywhere", textAlign: "center", p: 0.5 }, "& td": { textAlign: "center", p: 0.25 } }}>
+
         <thead><tr><th scope="col">Alternative</th>{cols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.key}><th scope="row">{r.label}</th>{cols.map((c) => {
           const distance = r.key === c.key ? 0 : pairs.get(JSON.stringify([r.key, c.key]))?.absolute;
@@ -100,7 +101,7 @@ function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, represe
     {phases.length > 1 ? <FormControl size="small" sx={{ width: { xs: "100%", sm: 220 } }}><InputLabel id={`${id}-phase`}>Phase</InputLabel>
       <Select labelId={`${id}-phase`} label="Phase" value={selected.phase.phase} onChange={(e) => setPhase(e.target.value)}>
         {phases.map((p) => <MenuItem key={p.phase.phase} value={p.phase.phase}>{phaseLabel(p.phase.phase)}</MenuItem>)}
-      </Select></FormControl> : <Typography variant="subtitle2">{phaseLabel(selected.phase.phase)}</Typography>}
+      </Select></FormControl> : null}
     {!map && <>
       <Typography role="status" variant="body2">Recorded relationships are shown for this result.</Typography>
       <Typography variant="body2" color="text.secondary">
@@ -120,6 +121,7 @@ export default function AlternativeRelationshipsVisualization({ executions = [] 
   const [representation, setRepresentation] = useState("matrix");
   const [anchor, setAnchor] = useState(null);
   const [detail, setDetail] = useState(true);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [selectedPhases, setSelectedPhases] = useState({});
   const visible = useMemo(() => executions.filter((e) => hasAlternativeRelationshipsVisualization([e]))
     .map((execution) => ({ execution, phases: buildRelationshipViews(execution) })), [executions]);
@@ -139,7 +141,14 @@ export default function AlternativeRelationshipsVisualization({ executions = [] 
           ? "Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results."
           : "Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative."}</Typography>
       {maps.length > 0 && <>
-        {representation === "matrix" && <Box aria-hidden="true" sx={{ width: 140, height: 8, borderRadius: 1, background: `linear-gradient(to right, ${blue(0, effectiveDetail)}, ${blue(1, effectiveDetail)})` }} />}
+        {representation === "matrix" && <ClickAwayListener onClickAway={() => setInfoOpen(false)}><Box sx={{ alignSelf: "flex-start", display: "inline-flex" }}
+          onKeyDown={(event) => { if (event.key === "Escape" && infoOpen) { event.stopPropagation(); setInfoOpen(false); } }}>
+          <Tooltip open={infoOpen} onOpen={() => setInfoOpen(true)} onClose={() => setInfoOpen(false)} title={<Box>
+          <Box sx={{ width: 140, height: 8, borderRadius: 1, background: `linear-gradient(to right, ${blue(0, effectiveDetail)}, ${blue(1, effectiveDetail)})` }} />
+          <Typography variant="caption">Min {shown(0)} · Max {shown(scale)}</Typography>
+        </Box>} describeChild enterTouchDelay={0} leaveTouchDelay={4000}>
+          <IconButton size="small" aria-label="Distance color scale" onClick={() => setInfoOpen(true)}><InfoOutlinedIcon fontSize="small" /></IconButton>
+        </Tooltip></Box></ClickAwayListener>}
         <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ md: "center" }} gap={1} flexWrap="wrap">
         <ToggleButtonGroup exclusive size="small" color="secondary" value={representation} aria-label="Alternative relationship representation"
           onChange={(_, value) => value && setRepresentation(value)} sx={{ flexWrap: "wrap" }}>
