@@ -1,5 +1,6 @@
 import { IssueResultsAnalysis } from "../../../models/IssueResultsAnalyses.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
+import { readTopsisInterpretationSamples } from "../experimentalLab/experimentalLabService.js";
 import { requestGenericIssueAnalysis } from "../../../services/modelApi/genericResultsAnalysisClient.js";
 import { requestModelIssueAnalysis } from "../../../services/modelApi/modelResultsAnalysisClient.js";
 import { createBadRequestError } from "../../../utils/common/errors.js";
@@ -20,7 +21,7 @@ const normalizeExecutionKeyOrThrow = (executionKey) => {
 };
 
 const assertFinishedIssueAccess = async ({ issueId, userId, getIssue = getIssueByIdOrThrow }) => {
-  const issue = await getIssue(issueId, { select: "ownerId active currentStage", lean: true });
+  const issue = await getIssue(issueId, { select: "ownerId active currentStage model apiModelKey consensusPhase experimentalLabCapability enableExperimentalLab", lean: true });
   await assertUserCanAccessIssue({ issue, userId, message: "You are not allowed to access this finished issue" });
   if (issue.active !== false || issue.currentStage !== "finished") {
     throw createBadRequestError("Generic analysis is only available for finished issues", { field: "issueId" });
@@ -89,6 +90,7 @@ const generateAndReplace = async ({
   executionProjector = projectExecutionAnalysisContext,
   requestAnalysis = requestGenericIssueAnalysis,
   requestModelAnalysis = requestModelIssueAnalysis,
+  readTopsisSamples = readTopsisInterpretationSamples,
   now = () => new Date(),
 }) => {
   const history = await historyBuilder({ issueId: issue._id });
@@ -99,6 +101,18 @@ const generateAndReplace = async ({
   const criteriaApiModelKey = criteriaContext ? resolveCriteriaWeightingApiModelKeyOrThrow(projected.analysisContext) : null;
   const criteriaAnalysis = criteriaContext ? await requestModelAnalysis({ apiModelKey: criteriaApiModelKey, analysisContext: criteriaContext }) : null;
   const apiModelKey = resolveAlternativeEvaluationApiModelKeyOrThrow(projected.analysisContext);
+  if (apiModelKey === "topsis") {
+    const execution = projected.analysisContext.rounds
+      .reduce((latest, round) => !latest || round.phase > latest.phase ? round : latest, null)?.selectedExecution;
+    if (execution) {
+      execution.interpretationEvidence = {
+        executionType: descriptor.type,
+        sensitivity: descriptor.type === "base"
+          ? await readTopsisSamples(issue, execution).catch(() => null)
+          : null,
+      };
+    }
+  }
   const modelAnalysis = await requestModelAnalysis({ apiModelKey, analysisContext: projected.analysisContext });
   const stageAnalyses = {
     ...(criteriaContext ? { criteriaWeighting: { apiModelKey: criteriaApiModelKey, analysis: clone(criteriaAnalysis) } } : {}),
@@ -136,6 +150,7 @@ export const getOrGenerateFinishedIssueExecutionAnalysis = async ({
   executionProjector = projectExecutionAnalysisContext,
   requestAnalysis = requestGenericIssueAnalysis,
   requestModelAnalysis = requestModelIssueAnalysis,
+  readTopsisSamples,
   now,
 }) => {
   const issue = await assertFinishedIssueAccess({ issueId, userId, getIssue });
@@ -144,7 +159,7 @@ export const getOrGenerateFinishedIssueExecutionAnalysis = async ({
     const existing = await analysisModel.findOne({ issue: issue._id, executionKey: descriptor.key }).lean();
     if (existing) return serializePersistedExecutionAnalysis(existing);
   }
-  return generateAndReplace({ issue, descriptor, analysisModel, historyBuilder, analysisContextBuilder, executionProjector, requestAnalysis, requestModelAnalysis, now });
+  return generateAndReplace({ issue, descriptor, analysisModel, historyBuilder, analysisContextBuilder, executionProjector, requestAnalysis, requestModelAnalysis, readTopsisSamples, now });
 };
 
 export const reloadFinishedIssueExecutionAnalyses = async ({ issueId, userId, executionKeys, ...dependencies }) => {

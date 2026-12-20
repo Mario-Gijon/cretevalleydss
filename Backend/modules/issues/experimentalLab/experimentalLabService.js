@@ -255,6 +255,49 @@ function verifyStoredEntry(entry, vector, base) {
   } catch { throw unavailable(); }
 }
 
+// Use only existing, verified grid results from this exact official attempt.
+export async function readTopsisInterpretationSamples(issue, execution, {
+  loadBase = loadOfficialLabBase, readStoredLab = readLab,
+} = {}) {
+  if (issue.enableExperimentalLab !== true || issue.apiModelKey !== "topsis") return null;
+  const base = await loadBase(issue);
+  if (base.token.executionAttemptId !== execution.attemptId || base.criterionIds.length < 2) return null;
+  const lab = await readStoredLab(base);
+  if (!lab) return null;
+
+  const entries = new Map(lab.entries.map((entry) => [entry.hash, entry]));
+  const criteria = base.criterionIds.map((criterionId) => {
+    const samples = [];
+    let eligible = 0;
+    for (let step = 0; step <= 10; step++) {
+      const weight = step / 10;
+      let vector;
+      try { vector = resolveLabVector(base, { criterionId, weight }); }
+      catch (error) {
+        if (error.code === "LAB_INPUT_INVALID") continue;
+        throw error;
+      }
+      eligible++;
+      let result = base.baseOutcome;
+      if (vector.hash !== base.vector.hash) {
+        result = entries.get(vector.hash);
+        if (!result) continue;
+        try { verifyStoredEntry(result, vector, base); } catch { continue; }
+      }
+      const top = result.ranking[0];
+      samples.push({
+        weight,
+        leaders: base.alternativeIds.filter((_, index) =>
+          result.ranks[index] === result.ranks[top] || result.scores[index] === result.scores[top]),
+        ranks: result.ranks,
+        scores: result.scores,
+      });
+    }
+    return { criterionId, eligible, samples };
+  });
+  return { alternativeIds: base.alternativeIds, criteria };
+}
+
 // Resolve only the requested criterion's grid, using the same server-side vector contract.
 export async function getCriterionSensitivity({ issueId, userId, body, dependencies = {} }) {
   if (!body || Object.keys(body).length !== 2 || !Object.hasOwn(body, "criterionId")) {

@@ -58,6 +58,7 @@ const markdownComponents = {
         color: "text.secondary",
         fontSize: "15px",
         lineHeight: 1.65,
+        overflowWrap: "anywhere",
       }}
     >
       {children}
@@ -158,6 +159,15 @@ const markdownComponents = {
   ),
 };
 
+// The authored TOPSIS report contains text, never live links or images. GFM
+// can autolink after parsing escapes, so enforce this at the rendering boundary.
+const reportMarkdownProps = {
+  skipHtml: true,
+  allowedElements: ["h1", "h2", "h3", "h4", "h5", "h6", "p", "strong", "em",
+    "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td"],
+  unwrapDisallowed: true,
+};
+
 const MODEL_ANALYSIS_STAGES = [
   {
     key: "criteriaWeighting",
@@ -174,6 +184,19 @@ const stageAnalysisFor = (execution, stage) =>
   (stage === "alternativeEvaluation"
     ? execution?.alternativeEvaluationAnalysis
     : null);
+
+// The standard Markdown document is split only at its fixed phase headings so
+// a real, separately executed Criteria weighting analysis can sit between them.
+const splitTopsisReport = (execution) => {
+  const analysis = stageAnalysisFor(execution, "alternativeEvaluation")?.analysis;
+  if (analysis?.facts?.interpretationFormat !== "topsis-report-v1" ||
+      typeof analysis.interpretation !== "string") return null;
+  const heading = "\n\n### Alternative evaluation\n\n";
+  const index = analysis.interpretation.indexOf(heading);
+  if (!analysis.interpretation.startsWith("### General\n\n") || index < 0) return null;
+  return { general: analysis.interpretation.slice("### General\n\n".length, index),
+    alternativeEvaluation: analysis.interpretation.slice(index + heading.length) };
+};
 
 const InterpretationPanel = ({ executions = [] }) => {
   const multiple = executions.length > 1;
@@ -203,78 +226,87 @@ const InterpretationPanel = ({ executions = [] }) => {
           alignItems: "start",
         }}
       >
-        {executions.map((execution) => (
-          <Box
-            key={execution.key}
-            sx={{
-              ...comparisonDetailPanelSx,
-              height: "auto",
-              overflowX: "hidden",
-            }}
-          >
-            {multiple ? (
-              <Box
-                component="h2"
-                sx={{
-                  m: 0,
-                  fontSize: "28px",
-                  fontWeight: 950,
-                  lineHeight: 1.15,
-                  color: "text.primary",
-                }}
-              >
-                {execution.displayLabel}
-              </Box>
-            ) : null}
-
-            <Box component="h3" sx={stageHeadingSx}>
-              General analysis
-            </Box>
-
-            {execution.genericAnalysis?.interpretation ? (
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={markdownComponents}
-              >
-                {execution.genericAnalysis.interpretation}
-              </ReactMarkdown>
-            ) : (
-              <Alert severity="info">
-                General analysis is not available for this execution. Reload
-                Analysis to generate it.
-              </Alert>
-            )}
-
-            {MODEL_ANALYSIS_STAGES.map((stage) => {
-              const entry = stageAnalysisFor(execution, stage.key);
-              const interpretation = entry?.analysis?.interpretation;
-
-              if (!interpretation) {
-                return null;
-              }
-
-              return (
+        {executions.map((execution) => {
+          const report = splitTopsisReport(execution);
+          const general = report?.general ?? execution.genericAnalysis?.interpretation;
+          return (
+            <Box
+              key={execution.key}
+              sx={[
+                { ...comparisonDetailPanelSx, height: "auto", overflowX: "hidden" },
+                (theme) => report ? theme.applyStyles("light", {
+                  background: (theme.vars ?? theme).palette.background.paper,
+                  borderColor: (theme.vars ?? theme).palette.divider,
+                }) : {},
+              ]}
+            >
+              {multiple ? (
                 <Box
-                  key={stage.key}
+                  component="h2"
                   sx={{
-                    mt: 3.2,
+                    m: 0,
+                    fontSize: "28px",
+                    fontWeight: 950,
+                    lineHeight: 1.15,
+                    color: "text.primary",
                   }}
                 >
-                  <Box component="h3" sx={stageHeadingSx}>
-                    {stage.title}
-                  </Box>
-
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={markdownComponents}
-                  >
-                    {interpretation}
-                  </ReactMarkdown>
+                  {execution.displayLabel}
                 </Box>
-              );
-            })}
-          </Box>
-        ))}
+              ) : null}
+
+              <Box component="h3" sx={stageHeadingSx}>
+                General analysis
+              </Box>
+
+              {general ? (
+                <ReactMarkdown
+                  {...(report ? reportMarkdownProps : {})}
+                  remarkPlugins={[remarkGfm]}
+                  components={markdownComponents}
+                >
+                  {general}
+                </ReactMarkdown>
+              ) : (
+                <Alert severity="info">
+                  General analysis is not available for this execution. Reload
+                  Analysis to generate it.
+                </Alert>
+              )}
+
+              {MODEL_ANALYSIS_STAGES.map((stage) => {
+                const entry = stageAnalysisFor(execution, stage.key);
+                const interpretation = (stage.key === "alternativeEvaluation" ? report?.alternativeEvaluation : null)
+                  ?? entry?.analysis?.interpretation;
+
+                if (!interpretation) {
+                  return null;
+                }
+
+                return (
+                  <Box
+                    key={stage.key}
+                    sx={{
+                      mt: 3.2,
+                    }}
+                  >
+                    <Box component="h3" sx={stageHeadingSx}>
+                      {stage.title}
+                    </Box>
+
+                    <ReactMarkdown
+                      {...(report && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
+                      remarkPlugins={[remarkGfm]}
+                      components={markdownComponents}
+                    >
+                      {interpretation}
+                    </ReactMarkdown>
+                  </Box>
+                );
+              })}
+            </Box>
+          );
+        })}
       </Box>
     </Box>
   );

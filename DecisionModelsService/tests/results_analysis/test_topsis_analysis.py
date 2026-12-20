@@ -298,3 +298,107 @@ def test_model_analysis_loader_discovers_standard_topsis_handler():
     handlers = load_model_analysis_handlers("topsis")
     assert handlers is not None
     assert callable(handlers["analyze_issue"])
+
+
+def test_interpretation_separates_credentials_weights_tradeoffs_and_projected_distances():
+    request = _contrasting_request()
+    issue = request["context"]["issue"]
+    issue["criteriaWeighting"] = {"mode": "creatorManual"}
+    _, context, analysis = _execute_and_analyze(request)
+    report = analysis["interpretation"]
+    assert report.startswith("### General\n\n")
+    assert report.index("#### Preferences used") < report.index("### Alternative evaluation")
+    assert "The creator set the criterion weights." in report
+    assert "2 expert submissions" in report
+    assert "highest value" in report and "lowest" in report
+    assert "same recorded scale" in report
+    assert "recorded two-dimensional view" in report
+    assert "not closeness to a TOPSIS reference" in report
+    assert "ana@" not in report and "luis@" not in report
+    assert "No verified weight samples" in report
+    assert report == analyze_issue(context)["interpretation"]
+
+
+def test_interpretation_one_criterion_one_expert_degenerate():
+    request = _basic_request()
+    criterion = request["context"]["criteria"][0]
+    key = criterion["id"]
+    request["context"]["criteria"] = [criterion]
+    request["modelParameters"]["weights"] = {key: 1}
+    request["evaluations"] = [request["evaluations"][0]]
+    request["evaluations"][0]["payload"] = {
+        a["id"]: {key: 5} for a in request["context"]["alternatives"]
+    }
+    _, _, analysis = _execute_and_analyze(request)
+    report = analysis["interpretation"]
+    assert "share the highest executed TOPSIS score" in report
+    assert "only expert" in report and "There is no between-expert comparison" in report
+    assert "no remaining weight to redistribute" in report
+    assert "highest value" not in report and "Criteria behind the reference gaps" not in report
+
+
+def test_interpretation_sensitivity_uses_exact_samples_and_excludes_other_execution():
+    data, context, analysis = _execute_and_analyze(_basic_request())
+    ranked = analysis["facts"]["result"]["items"]
+    first = ranked[0]["alternativeId"]
+    second = ranked[1]["alternativeId"]
+    by_id = {i["alternativeId"]: i for i in ranked}
+    ids = [item["id"] for item in context["rounds"][0]["execution"]["input"]["context"]["alternatives"]]
+    execution = context["rounds"][0]["execution"]
+    a, b = [ids.index(key) for key in (first, second)]
+    ranks = [by_id[key]["technicalRank"] for key in ids]
+    scores = [by_id[key]["score"] for key in ids]
+    new_ranks, new_scores = ranks[:], scores[:]
+    new_ranks[a], new_ranks[b] = new_ranks[b], new_ranks[a]
+    new_scores[a], new_scores[b] = new_scores[b], new_scores[a]
+    execution["interpretationEvidence"] = {"executionType": "base", "sensitivity": {
+        "alternativeIds": ids, "criteria": [{"criterionId": "crit-quality", "eligible": 11, "samples": [
+            {"weight": 0.1, "leaders": [second], "ranks": new_ranks, "scores": new_scores},
+            {"weight": 0.5, "leaders": [first], "ranks": ranks, "scores": scores},
+        ]}],
+    }}
+    report = analyze_issue(context)["interpretation"]
+    assert "2 of 11" in report and "10%" in report
+    assert f"**{by_id[second]['name']}** becomes the sole leader" in report
+    assert "untested weight combinations" in report
+    execution["interpretationEvidence"]["executionType"] = "scenario"
+    report = analyze_issue(context)["interpretation"]
+    assert "does not apply the official run’s sensitivity" in report
+    assert "2 of 11" not in report
+
+
+
+def test_interpretation_omits_incomparable_expert_values_and_never_promotes_a_tolerant_tie():
+    from models.topsis.analysis.interpretation import build_interpretation
+
+    _, context, analysis = _execute_and_analyze(_contrasting_request())
+    execution = context["rounds"][0]["execution"]
+    for criterion in execution["input"]["context"]["criteria"]:
+        criterion["expressionDomain"]["typeKey"] = "linguistic"
+    report = analyze_issue(context)["interpretation"]
+    assert "do not support highlighting a specific disagreement" in report
+    assert "gave the highest value" not in report
+    facts = analysis["facts"]
+    first, second = facts["result"]["items"][:2]
+    second["technicalRank"] = first["technicalRank"]
+    report = build_interpretation(facts)
+    assert "share first place under the execution’s ranking rule" in report
+    assert "Position against the reference profiles" not in report
+
+
+def test_interpretation_handles_older_rank_only_record_without_execution_input():
+    analysis = analyze_issue({"rounds": [{"phase": 0, "execution": {"result": {
+        "standardResult": {"rankedAlternatives": [{"alternativeId": "a", "name": "A", "rank": 1}]},
+    }}}]})
+    assert "does not contain finite TOPSIS scores" in analysis["interpretation"]
+    assert "Where experts differed" not in analysis["interpretation"]
+
+
+def test_interpretation_escapes_all_markdown_data_at_the_boundary():
+    from models.topsis.analysis.interpretation import _escape
+    # Raw HTML, explicit links, autolinks, formatting and headings are literal data.
+    label = "<img src=x> [click](https://bad.test)\n# **Heading** | one@two.test"
+    assert _escape(label) == (
+        r"\<img src\=x\> \[click\]\(https\:\/\/bad\.test\) "
+        r"\# \*\*Heading\*\* \| one\@two\.test"
+    )

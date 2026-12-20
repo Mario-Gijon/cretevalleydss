@@ -127,6 +127,19 @@ internal view key remains `models`.
   creates one. Keep tokens and hashes internal. Do not relax v2 scenario
   guards, touch other TOPSIS variants or treat Lab support as mandatory.
 
+
+## Deterministic Interpretation reports
+
+Interpretation is a self-contained plain-language report about the selected execution, not a model manual or a guide to reading its graphs. Use only the model's frozen input, validated outputs and attributable evidence. Keep General → Criteria weighting → Alternative evaluation; do not manufacture a separate weighting stage when no weighting model was executed. Reuse the frontend Markdown renderer (standard headings, paragraphs, emphasis and short lists/tables only when useful). Escape data at the Markdown text boundary, including autolinks, and never emit raw HTML, template tags or React-specific content.
+
+Keep evidence extraction, editorial selection and Markdown rendering separate. Select useful contrasts and bounded examples rather than enumerating all alternatives, criteria or experts. Keep a tie together, distinguish exact scores from ranking ties and label missing evidence. Editorial caps limit reading effort, not statistical significance. Do not equate rank, score difference, mathematical confidence or a recommendation outside the recorded inputs.
+
+Numeric TOPSIS compares the leading alternative with a real competitor using like-for-like criterion values and their benefit/cost direction; when possible, show a representative advantage of each side. Describe the effective weight shares and their provenance when recorded. Explain both ideal distances before interpreting relative closeness. Largest squared-distance components explain parts of a distance, not ranking causality. Expert extrema compare the same criterion, alternative, execution and numeric domain; centring in a stored two-dimensional expert view cannot establish influence, consensus or proximity to a TOPSIS ideal. Omit unsupported claims rather than borrowing semantics from TOPSIS for another model.
+
+The official TOPSIS report may include verified, already-stored one-criterion samples for the same attempt, using exact vectors with proportional redistribution of the remaining weights. Report missing/partial coverage and changes among sampled results; do not claim a precise crossover or stability between samples. No experiment or model execution is requested by opening Interpretation. A saved scenario retains its own rank, preferences and evidence; it does not inherit the official base's samples. Existing reports use the normal explicit **Reload analysis** action to regenerate Markdown from saved evidence without recomputing the decision.
+
+For each model, test deterministic text, exact/tolerance ties, absent/partial data, hostile labels, genuine stage presence, independent executions, readable desktop/mobile presentation and applicable evidence limits. Use heterogenous fixtures to verify that formatting does not impose scientific assumptions on other plugins.
+
 ## Acceptance checklist for the next model
 
 - [ ] **Scientific contract.** Record inputs, formula or reference examples,

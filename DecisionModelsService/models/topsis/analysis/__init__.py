@@ -4,6 +4,7 @@ from typing import Any
 
 from .core import build_core_facts
 from .interpretation import build_interpretation
+from .report_evidence import extract_report_evidence
 from .visualizations import build_visualization_sections, build_visualizations
 
 
@@ -12,8 +13,8 @@ def analyze_issue(context: dict[str, Any]) -> dict[str, Any]:
     facts = build_core_facts(context)
     visualizations = build_visualizations(facts)
     return {
-        "facts": facts,
-        "interpretation": build_interpretation(facts),
+        "facts": {**facts, "interpretationFormat": "topsis-report-v1"},
+        "interpretation": build_interpretation(facts, extract_report_evidence(context, facts)),
         "visualizations": visualizations,
         "sections": build_visualization_sections(facts),
     }

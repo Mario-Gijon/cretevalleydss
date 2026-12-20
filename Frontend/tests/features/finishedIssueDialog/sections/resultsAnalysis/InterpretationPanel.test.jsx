@@ -54,6 +54,33 @@ describe("InterpretationPanel", () => {
     expect(screen.getByText("Alternative interpretation")).toBeInTheDocument();
   });
 
+  it("uses the complete TOPSIS Markdown report, preserves genuine stages and renders user labels literally", () => {
+    const report = String.raw`### General
+
+A **\<img src\=x\> \[click\]\(https\:\/\/bad\.test\)** result.
+
+### Alternative evaluation
+
+Execution-specific evidence.`;
+    render(<InterpretationPanel executions={[{
+      key: "base", displayLabel: "Official result", genericAnalysis: { interpretation: "Old ranking copy" },
+      stageAnalyses: {
+        criteriaWeighting: { analysis: { interpretation: "Actual weighting phase" } },
+        alternativeEvaluation: { analysis: { interpretation: report, facts: { interpretationFormat: "topsis-report-v1" } } },
+      },
+    }, {
+      key: "scenario", displayLabel: "Other run", genericAnalysis: { interpretation: "Own general result" },
+    }]} />);
+    expect(screen.queryByText("Old ranking copy")).not.toBeInTheDocument();
+    expect(screen.getByText("<img src=x> [click](https://bad.test)")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    const headings = screen.getAllByRole("heading").map((el) => el.textContent);
+    expect(headings.slice(0, 4)).toEqual(["Official result", "General analysis", "Criteria weighting", "Alternative evaluation"]);
+    expect(screen.getByText("Execution-specific evidence.")).toBeInTheDocument();
+    expect(screen.getByText("Own general result")).toBeInTheDocument();
+  });
+
   it("keeps General analysis visible and omits the optional section when model analysis is absent", () => {
     render(<InterpretationPanel executions={[
       { key: "base", displayLabel: "Base", modelName: "Base model", genericAnalysis: { interpretation: "Base general" }, alternativeEvaluationAnalysis: null },
