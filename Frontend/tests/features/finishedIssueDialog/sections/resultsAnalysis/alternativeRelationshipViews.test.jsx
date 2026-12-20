@@ -1,5 +1,7 @@
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("react-chartjs-2", () => ({ Bar: ({ data }) => <div data-testid="distance-bars">{data.labels.join(", ")}</div> }));
 import AlternativeRelationshipsVisualization from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/AlternativeRelationshipsVisualization.jsx";
 import { buildRelationshipView, relationshipNeighbors } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/alternativeRelationshipViews.js";
 
@@ -31,67 +33,66 @@ describe("alternative relationships", () => {
     expect(buildRelationshipView(phaseOf(e), e).map).toBeNull();
   });
 
-  it("offers four views, a shared detail scale and accessible exact values", () => {
-    render(<AlternativeRelationshipsVisualization executions={[fixture(), fixture("scenario", [[0.6, 0.6, 0.3, 0.2, 0.1]])]} />);
-    for (const name of ["Distance Matrix", "Relationship Network", "Distance Bars", "Bubble Matrix"]) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    }
-    const matrices = screen.getAllByRole("table", { name: "Absolute and relative distances" });
-    expect(within(matrices[0]).getAllByRole("row")).toHaveLength(6);
-    expect(within(matrices[0]).getAllByLabelText(/Absolute distance Δ 0; relative distance 0/).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Detail scale (shared)" }));
-    expect(screen.getByText(/largest absolute gap across all available phases/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Bubble Matrix" }));
-    expect(screen.getAllByRole("table", { name: /Bubble area represents absolute distance/ })).toHaveLength(2);
-    expect(screen.getAllByText("0").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Distance Bars" }));
-    expect(screen.getAllByText(/Bars start at 0/)).toHaveLength(2);
+  it("offers only matrix and bars with detail first and shared scale", () => {
+    render(<AlternativeRelationshipsVisualization executions={[fixture(), fixture("scenario"), fixture("third")]} />);
+    const group = screen.getByLabelText("Alternative relationship representation");
+    expect(within(group).getAllByRole("button")).toHaveLength(2);
+    const scale = screen.getByLabelText("Distance scale");
+    const buttons = within(scale).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Detail Scale", "Full Scale"]);
+    expect(buttons[0]).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(buttons[1]);
+    expect(buttons[1]).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByRole("table", { name: "Distances between alternatives" })).toHaveLength(3);
+    fireEvent.click(within(group).getByRole("button", { name: "Distance Bars" }));
+    expect(screen.getAllByRole("combobox", { name: "Alternative" })).toHaveLength(3);
+    expect(screen.getByText("Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative.")).toBeInTheDocument();
+    expect(screen.getAllByTestId("distance-bars")).toHaveLength(3);
   });
 
-  it("shares an ID anchor, explains ties and keeps pair selection accessible", () => {
-    render(<AlternativeRelationshipsVisualization executions={[fixture(), fixture("scenario", [[0.6, 0.6, 0.3, 0.2, 0.1]])]} />);
-    fireEvent.click(screen.getByRole("button", { name: "Relationship Network" }));
+  it("shares the selected alternative and explains ties", () => {
+    render(<AlternativeRelationshipsVisualization executions={[fixture(), fixture("scenario")]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Distance Bars" }));
     expect(screen.getAllByText(/top score or rank is tied/)).toHaveLength(2);
-    const anchors = screen.getAllByRole("combobox", { name: "Anchor" });
-    expect(anchors[0].getAttribute("aria-labelledby")).not.toBe(anchors[1].getAttribute("aria-labelledby"));
+    const anchors = screen.getAllByRole("combobox", { name: "Alternative" });
     fireEvent.mouseDown(anchors[0]);
     fireEvent.click(screen.getByRole("option", { name: "Alternative 2" }));
     expect(anchors[0]).toHaveTextContent("Alternative 2");
     expect(anchors[1]).toHaveTextContent("Alternative 2");
-    expect(screen.getAllByRole("combobox", { name: "Compare with" })).toHaveLength(2);
-    expect(screen.getAllByRole("img", { name: "Circular relationship network" })).toHaveLength(2);
   });
 
-  it("keeps generic fallback in mixed comparisons and does not invent distances", () => {
+  it("keeps generic fallback in mixed comparisons", () => {
     render(<AlternativeRelationshipsVisualization executions={[fixture(), fixture("other", [[0.6, 0.2]], "topsis_2tuple")]} />);
     expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Relationship Network" }));
-    expect(screen.getByRole("img", { name: "Circular relationship network" })).toBeInTheDocument();
-    expect(screen.getByText(/Verified absolute TOPSIS distances are unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Distance Bars" }));
+    expect(screen.getByRole("combobox", { name: "Alternative" })).toBeInTheDocument();
   });
 
-  it("limits dense views, paginates large matrices and handles zero range", () => {
-    const { rerender } = render(<AlternativeRelationshipsVisualization executions={[fixture("large", [scores(30)])]} />);
-    expect(screen.queryByRole("button", { name: "Relationship Network" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Bubble Matrix" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Rows 1 of 3/)).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
-    expect(screen.getByText(/Rows 2 of 3/)).toBeInTheDocument();
-    rerender(<AlternativeRelationshipsVisualization executions={[fixture("equal", [[0.5, 0.5], [0.5, 0.5]])]} />);
-    expect(screen.getByText(/All scores in this execution are equal/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Detail scale (shared)" })).toBeDisabled();
+  it.each([2, 3, 5, 10, 20, 30])("keeps long names and paginates %i alternatives", (count) => {
+    const execution = fixture("long", [scores(count)]);
+    phaseOf(execution).alternatives[0].name = "A very long alternative name ".repeat(8);
+    render(<AlternativeRelationshipsVisualization executions={[execution]} />);
+    expect(screen.getAllByText(/A very long alternative name/).length).toBeGreaterThan(0);
+    if (count > 10) expect(screen.getByText(/Rows 1 of/)).toBeInTheDocument();
+  });
+
+  it("handles equal scores without zooming", () => {
+    render(<AlternativeRelationshipsVisualization executions={[fixture("equal", [[0.5, 0.5], [0.5, 0.5]])]} />);
+    expect(screen.getByText(/All scores in this result are equal/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Detail Scale" })).toBeDisabled();
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Phase" }));
     fireEvent.click(screen.getByRole("option", { name: "Initial" }));
     expect(screen.getByRole("combobox", { name: "Phase" })).toHaveTextContent("Initial");
   });
 
-  it.each([2, 3, 5, 10, 11, 20, 21, 30])("keeps views readable for %i alternatives", (count) => {
-    const execution = fixture("long", [scores(count)]);
-    phaseOf(execution).alternatives[0].name = "A very long alternative name ".repeat(8);
-    render(<AlternativeRelationshipsVisualization executions={[execution]} />);
-    expect(screen.getAllByText(/A very long alternative name/).length).toBeGreaterThan(0);
-    expect(Boolean(screen.queryByRole("button", { name: "Relationship Network" }))).toBe(count <= 10);
-    expect(Boolean(screen.queryByRole("button", { name: "Bubble Matrix" }))).toBe(count <= 20);
+  it.each(["light", "dark"])("keeps cell colors and readable ink in %s mode", (mode) => {
+    render(<ThemeProvider theme={createTheme({ palette: { mode } })}>
+      <AlternativeRelationshipsVisualization executions={[fixture()]} />
+    </ThemeProvider>);
+    const cell = screen.getByLabelText(/Alternative 0 \/ Alternative 0:/);
+    expect(cell).toHaveStyle({ color: "#000" });
+    expect(cell).toHaveAttribute("tabindex", "0");
+    expect(screen.getByText("Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results.")).toBeInTheDocument();
   });
 
   it("falls back when a relative pair is missing or inconsistent", () => {

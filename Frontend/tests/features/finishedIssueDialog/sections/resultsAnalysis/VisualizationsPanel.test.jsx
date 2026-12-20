@@ -352,8 +352,7 @@ describe("VisualizationsPanel", () => {
     expect(primaryRow.compareDocumentPosition(relationshipRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByTestId("alternative-relationships-section")).toHaveLength(1);
     expect(within(screen.getByTestId("alternative-relationships-section")).queryByTestId("alternative-relationship-scale")).not.toBeInTheDocument();
-    expect(screen.getByText(/relative to the observed score range/)).toBeInTheDocument();
-    expect(screen.getByText(/cannot be compared across executions/)).toBeInTheDocument();
+    expect(screen.getByText(/Lighter cells indicate closer results./)).toBeInTheDocument();
     expect(screen.queryByText("Relationship network")).not.toBeInTheDocument();
     expect(screen.getByText(/axes are not geographic coordinates/)).toBeInTheDocument();
     expect(screen.queryByText(/projection distances, not geographic distances/)).not.toBeInTheDocument();
@@ -408,7 +407,7 @@ describe("VisualizationsPanel", () => {
     expect(consensus.compareDocumentPosition(relationshipRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByTestId("alternative-relationships-section")).toHaveLength(1);
     expect(screen.getByRole("combobox", { name: "Phase" })).toBeInTheDocument();
-    expect(within(relationships).getAllByText(/relative to the observed score range/).length).toBeGreaterThan(0);
+    expect(within(relationships).getAllByText(/Lighter cells indicate closer results./).length).toBeGreaterThan(0);
   });
 
   it("does not render missing consensus or expert slots and still shows the relationship heatmap", () => {
@@ -521,7 +520,7 @@ describe("VisualizationsPanel", () => {
     /></ThemeProvider>);
 
     expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
-    expect(screen.getByText(/All relative separations are zero/)).toBeInTheDocument();
+    expect(screen.getByText(/All distances are zero/)).toBeInTheDocument();
   });
 
   it("does not show a misleading chart for globally degenerate scores or absent descriptors", () => {
@@ -542,7 +541,7 @@ describe("VisualizationsPanel", () => {
     /></ThemeProvider>);
 
     expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
-    expect(screen.getByText(/All relative separations are zero/)).toBeInTheDocument();
+    expect(screen.getByText(/All distances are zero/)).toBeInTheDocument();
 
     rerender(<ThemeProvider theme={createTheme()}><VisualizationsPanel
       executions={[{ key: "base", displayLabel: "Base", genericAnalysis: { visualizations: [] } }]}
@@ -587,7 +586,7 @@ describe("VisualizationsPanel", () => {
 
     const matrix = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
     expect(within(matrix).getAllByRole("row")).toHaveLength(12);
-    expect(within(matrix).getAllByText("0.083333")).toHaveLength(11);
+    expect(within(matrix).getAllByText("0.08333")).toHaveLength(11);
     expect(within(matrix).getByText(/Alternative 11 with a deliberately long/)).toBeInTheDocument();
   });
 
