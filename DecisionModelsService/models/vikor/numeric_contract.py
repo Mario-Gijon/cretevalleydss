@@ -1,0 +1,79 @@
+"""VIKOR 2004 for new executions. Undefined cases require a policy decision.
+
+Use decimal representations of the supplied finite numbers for exact comparisons
+at the acceptance threshold. The public output remains ordinary JSON numbers.
+"""
+from fractions import Fraction
+import math
+from numbers import Real
+
+
+class VikorUndefinedError(ValueError):
+    """The reference does not define a unique result for these inputs."""
+
+
+def _number(value, field):
+    if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
+        raise ValueError(f'{field} must be a finite number')
+    return Fraction(str(value))
+
+
+def _flow(values):
+    return [[float(i + 1), float(values[i])] for i in sorted(range(len(values)), key=values.__getitem__)]
+
+
+def _compromise(s, r, q):
+    order = sorted(range(len(q)), key=q.__getitem__)
+    first, second = order[:2]
+    threshold = Fraction(1, len(q) - 1)
+    advantage = q[second] - q[first] >= threshold
+    stability = s[first] == min(s) or r[first] == min(r)
+    if not advantage:
+        return [i for i in order if q[i] - q[first] < threshold]
+    if stability:
+        return [first]
+    if len(order) > 2 and q[second] == q[order[2]]:
+        raise VikorUndefinedError('VIKOR compromise is ambiguous at the second-place tie')
+    return [first, second]
+
+
+def numeric_vikor(matrix, weights, directions, v=0.5):
+    """Compute S, R, Q and the 2004 compromise set in input order.
+
+    This function never reads or changes saved executions. Ordinal flow rows
+    retain the input order for equal values. A tie affecting set membership is
+    rejected until a policy is agreed.
+    """
+    if not isinstance(matrix, (list, tuple)) or not isinstance(weights, (list, tuple)):
+        raise ValueError('VIKOR requires a matrix and weights')
+    if len(matrix) < 2:
+        raise VikorUndefinedError('VIKOR requires at least two alternatives')
+    if not weights or not isinstance(directions, (list, tuple)) or len(directions) != len(weights):
+        raise ValueError('VIKOR requires matching weights and directions')
+    if any(d not in ('max', 'min') for d in directions):
+        raise ValueError('VIKOR directions must be max or min')
+    if any(not isinstance(row, (list, tuple)) or len(row) != len(weights) for row in matrix):
+        raise ValueError('VIKOR matrix must be rectangular and match the weights')
+    x = [[_number(value, 'matrix value') for value in row] for row in matrix]
+    w = [_number(value, 'weight') for value in weights]
+    strategy = _number(v, 'v')
+    if any(value < 0 for value in w) or not any(w) or not 0 <= strategy <= 1:
+        raise ValueError('VIKOR requires nonnegative weights and v between 0 and 1')
+    columns = list(zip(*x))
+    bounds = [(min(col), max(col)) for col in columns]
+    if any(low == high for low, high in bounds):
+        raise VikorUndefinedError('VIKOR constant criteria require an agreed policy')
+    losses = [[weight * ((high - value) if direction == 'max' else (value - low)) / (high - low)
+               for value, weight, direction, (low, high) in zip(row, w, directions, bounds)] for row in x]
+    s = [sum(row) for row in losses]
+    r = [max(row) for row in losses]
+    ds, dr = max(s) - min(s), max(r) - min(r)
+    if not ds or not dr:
+        raise VikorUndefinedError('VIKOR zero S or R range requires an agreed policy')
+    q = [strategy * (si - min(s)) / ds + (1 - strategy) * (ri - min(r)) / dr for si, ri in zip(s, r)]
+    order = sorted(range(len(q)), key=q.__getitem__)
+    members = _compromise(s, r, q)
+    return {'flow_s': _flow(s), 'flow_r': _flow(r), 'flow_q': _flow(q),
+            'solution': [[float(i + 1), float(q[i])] for i in members],
+            'collective_ranking': order, 'collective_scores': [1.0 - float(value) for value in q],
+            'v': float(strategy), 'weights_used': [float(value) for value in w]}
