@@ -32,3 +32,12 @@ export const experimentalLabClient = Object.freeze({
   run: (issueId, base, input) => request(`${path(issueId)}/run`,
     jsonRequest("POST", { base: token(base), input: inputDto(input) })),
 });
+
+// The VIKOR preview is opened explicitly from Analysis. Its save route accepts
+// only the server-confirmed strategy, never a browser ranking.
+export const vikorStrategyClient = Object.freeze({
+  read: (issueId, signal) => request(`${path(issueId)}/vikor`, { method: "GET", signal }),
+  preview: (issueId, base, v, signal) => request(`${path(issueId)}/vikor/preview`,
+    { ...jsonRequest("POST", { base: token(base), input: { v } }), signal }),
+  save: (issueId, body) => request(`${path(issueId)}/vikor/scenario`, jsonRequest("POST", body)),
+});

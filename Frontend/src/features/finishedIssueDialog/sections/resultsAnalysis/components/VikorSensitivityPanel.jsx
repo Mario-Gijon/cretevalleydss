@@ -1,4 +1,7 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
+import { AuthContext } from "../../../../../context/auth/auth.context";
+import { FinishedIssueDialogContext } from "../../../context/finishedIssueDialog.context";
+import VikorScenarioPreview from "./VikorScenarioPreview.jsx";
 import { Alert, Box, Button, Slider, Stack, TextField, Typography, useTheme } from "@mui/material";
 import { Line } from "react-chartjs-2";
 import { Chart as ChartJS, LinearScale, LineController, LineElement, PointElement, Legend, Tooltip } from "chart.js";
@@ -10,9 +13,10 @@ import ResultsChartCard from "./ResultsChartCard.jsx";
 ChartJS.register(LinearScale, LineController, LineElement, PointElement, Legend, Tooltip);
 const format = (n) => Number(n.toPrecision(8)).toString();
 
-function VikorExplorer({ execution }) {
+function VikorExplorer({ execution, saveContext }) {
   const contract = useMemo(() => readVikorSensitivity(execution), [execution]);
   const [preview, setPreview] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [v, setV] = useState(contract?.v ?? .5);
   const [input, setInput] = useState(String(contract?.v ?? .5));
   const theme = useTheme();
@@ -51,19 +55,22 @@ function VikorExplorer({ execution }) {
         </Typography>) : <Typography variant="body2">No interior crossings or boundaries were found.</Typography>}
       </Box>
     </Box>
-    <Button variant="outlined" onClick={() => setPreview(!preview)} aria-expanded={preview} sx={{ alignSelf: "flex-start" }}>
+    <Button variant="outlined" onClick={() => setPreview(!preview)} disabled={saving} aria-expanded={preview} sx={{ alignSelf: "flex-start" }}>
       {preview ? "Close experimental preview" : "Open experimental VIKOR Lab"}
     </Button>
     {preview && <Stack spacing={1.5}>
-      <Alert severity="info">Experimental preview. The official execution remains unchanged. Saving a VIKOR scenario from this preview is unavailable.</Alert>
-      <TextField label="Strategy coefficient (v)" type="number" size="small" value={input}
-        inputProps={{ min: 0, max: 1, step: "any" }} sx={{ maxWidth: 260 }}
+      <Alert severity="info">Experimental preview. The official execution remains unchanged.</Alert>
+      <TextField color="experimentalLab" label="Strategy coefficient (v)" type="number" size="small" value={input}
+        inputProps={{ min: 0, max: 1, step: "any" }} disabled={saving} sx={{ maxWidth: 260 }}
         onChange={(event) => { const raw = event.target.value; setInput(raw); const n = Number(raw);
           if (raw !== "" && Number.isFinite(n) && n >= 0 && n <= 1) setV(n); }}
         onBlur={() => setInput(String(v))} />
-      <Slider aria-label="Adjust strategy coefficient" min={0} max={1} step={.01} value={v} onChange={(_, n) => setValue(n)} />
-      <Button onClick={() => setValue(contract.v)} sx={{ alignSelf: "flex-start" }}>Reset to official v</Button>
-      <Box aria-live="polite" sx={{ minWidth: 0 }}>
+      <Slider color="experimentalLab" aria-label="Adjust strategy coefficient" min={0} max={1} step={.01} value={v} disabled={saving} onChange={(_, n) => setValue(n)} />
+      <Button color="experimentalLab" onClick={() => setValue(contract.v)} disabled={saving} sx={{ alignSelf: "flex-start" }}>Reset to official v</Button>
+      {saveContext ? <VikorScenarioPreview issueId={saveContext.issueId} attemptId={contract.attemptId}
+        v={v} valid={input.trim() !== "" && Number(input) === v && v >= 0 && v <= 1}
+        refreshPayload={saveContext.refreshPayload} showSnackbarAlert={saveContext.showSnackbarAlert}
+        onSavingChange={setSaving} /> : <Box aria-live="polite" sx={{ minWidth: 0 }}>
         {result?.status === "no-discrimination" ? <Alert severity="info">No active term distinguishes the alternatives at this v.</Alert> : <>
           {result?.status === "shared-lead" && <Alert severity="info">The leading values are equal within display precision.</Alert>}
           {result?.flat && <Alert severity="info">The DSS flat-term extension applies. No normative compromise is certified.</Alert>}
@@ -77,13 +84,18 @@ function VikorExplorer({ execution }) {
             Reference conditions in this preview · C1 {result.compromise.c1 ? "passes" : "fails"}, C2 {result.compromise.c2 ? "passes" : "fails"}. Set: {result.compromise.ids.map(name).join(", ")}.
           </Typography> : <Typography variant="body2">A compromise set is not certified for this preview.</Typography>}
         </>}
-      </Box>
+      </Box>}
     </Stack>}
   </Stack>;
 }
 
 export default function VikorSensitivityPanel({ execution }) {
   const [open, setOpen] = useState(false);
+  const account = useContext(AuthContext)?.value;
+  const dialog = useContext(FinishedIssueDialogContext);
+  const issue = dialog?.dialog?.payload?.issue;
+  const saveContext = execution?.key === "base" && issue?.id && account?.id === issue.owner?.id
+    ? { issueId: issue.id, refreshPayload: dialog?.lab?.refreshPayload, showSnackbarAlert: dialog?.lab?.showSnackbarAlert } : null;
   const stage = execution?.stageAnalyses?.alternativeEvaluation ?? execution?.alternativeEvaluationAnalysis;
   const facts = stage?.analysis?.facts;
   if (execution?.modelApiKey !== "vikor" || stage?.apiModelKey !== "vikor" || !facts?.available
@@ -97,7 +109,7 @@ export default function VikorSensitivityPanel({ execution }) {
       <Button variant="outlined" aria-expanded={open} onClick={() => setOpen(!open)} sx={{ alignSelf: "flex-start" }}>
         {open ? "Close v sensitivity" : "Explore v sensitivity"}
       </Button>
-      {open && <VikorExplorer key={`${execution.key}:${facts.attemptId}:${facts.sourcePhase}:${facts.v}`} execution={execution} />}
+      {open && <VikorExplorer key={`${execution.key}:${facts.attemptId}:${facts.sourcePhase}:${facts.v}`} execution={execution} saveContext={saveContext} />}
     </Stack>
   </ResultsChartCard>;
 }

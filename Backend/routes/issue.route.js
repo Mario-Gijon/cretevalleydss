@@ -36,6 +36,8 @@ import {
 import { requireToken } from "../middlewares/requireToken.js";
 import { getExperimentalLab, runExperimentalLab, previewExperimentalLab, getCriterionSensitivity } from "../modules/issues/experimentalLab/experimentalLabService.js";
 import { sendSuccess } from "../utils/common/responses.js";
+import { readVikorStrategyLab, previewVikorStrategy } from "../modules/issues/experimentalLab/vikorStrategyService.js";
+import { createVikorLabIssueScenario } from "../modules/issues/scenarios/createLabIssueScenario.js";
 
 const router = Router();
 
@@ -68,6 +70,15 @@ router
 
 router.get("/finished/:id/global-analysis", asyncHandler(getFinishedIssueGlobalAnalysis));
 router.post("/finished/:id/results-analysis/reload", asyncHandler(reloadFinishedIssueResultsAnalysis));
+router.get("/finished/:id/experimental-lab/vikor", asyncHandler(async (req, res) =>
+  sendSuccess(res, "VIKOR Lab fetched", await readVikorStrategyLab({ issueId: req.params.id, userId: req.uid }))));
+router.post("/finished/:id/experimental-lab/vikor/preview", asyncHandler(async (req, res) =>
+  sendSuccess(res, "VIKOR preview calculated", await previewVikorStrategy({ issueId: req.params.id, userId: req.uid, body: req.body }))));
+router.post("/finished/:id/experimental-lab/vikor/scenario", asyncHandler(async (req, res) => {
+  const result = await createVikorLabIssueScenario({ issueId: req.params.id, userId: req.uid, body: req.body });
+  if (result.status === "pending") res.set("Retry-After", "2");
+  return sendSuccess(res, "VIKOR scenario", result, result.status === "pending" ? 202 : 201);
+}));
 router.get("/finished/:id/experimental-lab", asyncHandler(async (req, res) =>
   sendSuccess(res, "Experimental lab fetched", await getExperimentalLab({ issueId: req.params.id, userId: req.uid }))));
 router.post("/finished/:id/experimental-lab/preview", asyncHandler(async (req, res) =>

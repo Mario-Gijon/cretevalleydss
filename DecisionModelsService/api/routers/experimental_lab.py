@@ -113,3 +113,18 @@ async def materialize_topsis_scenario(request: Request):
     except (ValueError, TypeError, KeyError, OverflowError) as error:
         return failure(str(error))
     return {"success": True, "message": "Scenario evidence calculated", "data": data, "error": None}
+
+
+@router.post("/experimental-lab/vikor/scenario", response_model=ModelExecutionResponse)
+async def materialize_vikor_scenario(request: Request):
+    from models.vikor.experimental_lab import run_strategy
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_REQUEST_BYTES:
+            return failure("Lab request exceeds the size limit", "LAB_REQUEST_TOO_LARGE", 413)
+        body.extend(chunk)
+    try:
+        data = run_strategy(json.loads(body))
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return failure("Invalid or inconsistent VIKOR strategy evidence")
+    return {"success": True, "message": "VIKOR strategy evidence calculated", "data": data, "error": None}
