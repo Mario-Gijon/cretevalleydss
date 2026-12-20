@@ -81,7 +81,6 @@ userSchema.pre("save", async function hashPasswordOnSave() {
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
   } catch (error) {
-    console.error(error);
     throw new Error("Failed hashing password", { cause: error });
   }
 });
