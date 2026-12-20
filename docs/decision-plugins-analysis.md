@@ -142,6 +142,25 @@ The official TOPSIS report may include verified, already-stored one-criterion sa
 
 For each model, test deterministic text, exact/tolerance ties, absent/partial data, hostile labels, genuine stage presence, independent executions, readable desktop/mobile presentation and applicable evidence limits. Use heterogenous fixtures to verify that formatting does not impose scientific assumptions on other plugins.
 
+## Summary: Key Findings
+
+Summary's Final Result already states the ranking. Numeric TOPSIS adds exactly
+three one-sentence Key Findings drawn from the same structured evidence as
+Interpretation. The plugin selects distinct trade-offs, reference contrasts,
+ties, exact sampled changes or comparable expert differences when supported.
+With sparse evidence, use verified facts or limits on interpretation, never
+pad with issue counts, promote a unique winner in a tie, or infer stability
+outside the observed tests.
+
+The TOPSIS plugin stores plain-text `kind`, `title` and `text` cards in the
+selected execution's cached alternative-evaluation analysis
+(`facts.keyFindings`). Summary matches the model, execution and phase, renders
+the existing cards without parsing Markdown or requesting new calculations,
+and shows conservative reading limits for older snapshots. **Reload analysis**
+can explicitly refresh those snapshots from stored evidence. Other models
+retain their existing Summary behavior; sharing the card UI does not imply
+sharing model-specific findings.
+
 ## Acceptance checklist for the next model
 
 - [ ] **Scientific contract.** Record inputs, formula or reference examples,

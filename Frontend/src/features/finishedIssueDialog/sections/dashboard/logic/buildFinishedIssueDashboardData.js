@@ -1,5 +1,6 @@
 import { buildOverviewData } from "../../overview/logic/buildFinishedIssueOverviewData.js";
 import { normalizeFinishedIssueRanking } from "../../../shared/logic/normalizeFinishedIssueRanking.js";
+import { selectTopsisKeyFindings } from "./selectTopsisKeyFindings.js";
 
 const asArray = (value) => (Array.isArray(value) ? value : []);
 
@@ -85,7 +86,7 @@ export const buildDashboardData = ({ payload, selectedExecution }) => {
       unavailableReason: ranking.length ? null : "No final result is available.",
       ranking,
     },
-    findings: buildFindings(ranking),
+    findings: selectTopsisKeyFindings(canonicalPayload, execution, ranking) ?? buildFindings(ranking),
   };
 };
 

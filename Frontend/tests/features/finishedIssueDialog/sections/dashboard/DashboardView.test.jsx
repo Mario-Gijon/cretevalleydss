@@ -36,6 +36,19 @@ describe("DashboardView Summary", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("renders flat plugin cards as literal text without a duplicate headline", () => {
+    const labels = ["First <img src=x>", "Second **plain**", "Third [label](https://example.test)"];
+    renderView({
+      issueSummary: { alternativesCount: 2, criteriaCount: 1, expertsCount: 1, modelName: "TOPSIS" },
+      result: { available: true, ranking: [{ id: "a", name: "Alpha", position: 1, formattedScore: "0.8" }] },
+      findings: labels.map((text, index) => ({ kind: "fact-" + index, title: "Finding " + index, text })),
+    });
+    const panel = within(screen.getByRole("region", { name: "Key findings" }));
+    labels.forEach((text) => expect(panel.getByText(text, { exact: true })).toBeVisible());
+    expect(panel.queryByRole("img")).not.toBeInTheDocument();
+    expect(panel.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("renders every ranking entry and an accessible wrapped alternative name", () => {
     const ranking = Array.from({ length: 15 }, (_, index) => ({ id: `a${index}`, name: `A very long alternative name ${index}`, position: index + 1, formattedScore: "—" }));
     renderView({ issueSummary: { alternativesCount: 15, criteriaCount: 1, expertsCount: 1, modelName: "Model" }, result: { available: true, ranking }, findings: [] });

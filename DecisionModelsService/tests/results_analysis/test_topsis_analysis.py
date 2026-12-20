@@ -356,12 +356,16 @@ def test_interpretation_sensitivity_uses_exact_samples_and_excludes_other_execut
             {"weight": 0.5, "leaders": [first], "ranks": ranks, "scores": scores},
         ]}],
     }}
-    report = analyze_issue(context)["interpretation"]
+    sampled = analyze_issue(context)
+    report = sampled["interpretation"]
+    assert any("10%" in row["text"] and row["kind"] == "sensitivity" for row in _key_findings(sampled))
     assert "2 of 11" in report and "10%" in report
     assert f"**{by_id[second]['name']}** led" in report
     assert "not the exact weight where it switches" in report
     execution["interpretationEvidence"]["executionType"] = "scenario"
-    report = analyze_issue(context)["interpretation"]
+    scenario = analyze_issue(context)
+    report = scenario["interpretation"]
+    assert all(row["kind"] != "sensitivity" for row in _key_findings(scenario))
     assert "This scenario uses its own weights" in report
     assert "weight settings" not in report
     assert "2 of 11" not in report
@@ -428,3 +432,68 @@ def test_interpretation_escapes_all_markdown_data_at_the_boundary():
         r"\<img src\=x\> \[click\]\(https\:\/\/bad\.test\) "
         r"\# \*\*Heading\*\* \| one\@two\.test"
     )
+
+
+def _key_findings(analysis):
+    cards = analysis["facts"]["keyFindings"]
+    assert len(cards) == len({row["kind"] for row in cards}) == len({row["text"] for row in cards}) == 3
+    assert all(row["title"] and row["text"] for row in cards)
+    return cards
+
+
+def test_key_findings_real_tradeoffs_and_no_unobserved_sensitivity():
+    request = _contrasting_request()
+    request["context"]["issue"]["criteriaWeighting"] = {"mode": "creatorApiModel"}
+    _, context, analysis = _execute_and_analyze(request)
+    cards = _key_findings(analysis)
+    assert cards == _key_findings(analyze_issue(context))
+    assert "tradeoff" in {row["kind"] for row in cards}
+    assert "sensitivity" not in {row["kind"] for row in cards}
+    assert all("@" not in row["text"] for row in cards)
+    print("NO STORED SENSITIVITY:", [(row["title"], row["text"]) for row in cards])
+
+
+def test_key_findings_homogeneous_profiles_and_no_arbitrary_winner():
+    request = _basic_request()
+    criterion = request["context"]["criteria"][0]
+    key = criterion["id"]
+    request["context"]["criteria"] = [criterion]
+    request["modelParameters"]["weights"] = {key: 1}
+    request["evaluations"] = [request["evaluations"][0]]
+    request["evaluations"][0]["payload"] = {a["id"]: {key: 5} for a in request["context"]["alternatives"]}
+    _, _, analysis = _execute_and_analyze(request)
+    cards = _key_findings(analysis)
+    assert [row["kind"] for row in cards] == ["tie", "equal-profiles", "sensitivity-limit"]
+    print("HOMOGENEOUS:", [(row["title"], row["text"]) for row in cards])
+
+
+def test_key_findings_technical_tie_is_not_claimed_to_be_identical():
+    from models.topsis.analysis.key_findings import build_key_findings
+    _, _, analysis = _execute_and_analyze(_basic_request())
+    facts = analysis["facts"]
+    first, second = facts["result"]["items"][:2]
+    assert first["score"] != second["score"]
+    second["technicalRank"] = first["technicalRank"]
+    cards = build_key_findings(facts, {})
+    assert len(cards) == len({card["kind"] for card in cards}) == 3
+    assert cards[0]["text"] == f"{first['name']} and {second['name']} share first place under the ranking rule."
+    assert all("same score" not in card["text"] for card in cards)
+    print("TECHNICAL TIE:", [(row["title"], row["text"]) for row in cards])
+
+
+def test_key_findings_historical_single_rank_without_evidence():
+    analysis = analyze_issue({"rounds": [{"phase": 0, "execution": {"result": {
+        "standardResult": {"rankedAlternatives": [{"alternativeId": "a", "name": "A", "rank": 1}]},
+    }}}]})
+    cards = _key_findings(analysis)
+    assert [row["kind"] for row in cards] == ["comparison-limit", "sensitivity-limit", "reference-limit"]
+
+
+def test_key_findings_do_not_treat_objective_cells_as_expert_disagreement():
+    request = _contrasting_request()
+    _, context, _ = _execute_and_analyze(request)
+    for criterion in context["rounds"][0]["execution"]["input"]["context"]["criteria"]:
+        criterion["evaluationMode"] = "objective"
+    cards = _key_findings(analyze_issue(context))
+    assert all(row["kind"] != "expert-contrast" for row in cards)
+    assert any(row["kind"] == "tradeoff" for row in cards)

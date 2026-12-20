@@ -137,3 +137,39 @@ describe("buildDashboardData summary view model", () => {
     expect(unavailableLastScore.findings[1].text).toBe("Alternative B is the lowest-ranked of the 2 alternatives.");
   });
 });
+
+describe("numeric TOPSIS findings from the selected execution", () => {
+  const findings = (prefix) => ["tradeoff", "reference-balance", "sensitivity"].map((kind) => ({
+    kind, title: kind, text: prefix + " " + kind,
+  }));
+  const withAnalysis = (key, rows, { phase = 2, apiModelKey = "topsis" } = {}) => ({
+    executionKey: key,
+    stageAnalyses: { alternativeEvaluation: { apiModelKey, analysis: { facts: { sourcePhase: phase, keyFindings: rows } } } },
+  });
+  const forRun = (key, apiModelKey = "topsis") => ({
+    ...execution([{ alternativeId: "a", score: 0.8, rank: 1 }, { alternativeId: "b", score: 0.6, rank: 2 }]),
+    key, sourcePhase: 2, model: { technical: { apiModelKey } },
+  });
+
+  it("uses only the selected execution's stored findings", () => {
+    const source = { ...payload, resultsAnalysis: { executions: [withAnalysis("base", findings("Base")), withAnalysis("scenario", findings("Scenario"))] } };
+    expect(buildDashboardData({ payload: source, selectedExecution: forRun("base") }).findings).toEqual(findings("Base"));
+    expect(buildDashboardData({ payload: source, selectedExecution: forRun("scenario") }).findings).toEqual(findings("Scenario"));
+  });
+
+  it.each([
+    ["no snapshot", []],
+    ["different phase", [withAnalysis("base", findings("Old"), { phase: 1 })]],
+    ["duplicate text", [withAnalysis("base", findings("Broken").map((row) => ({ ...row, text: "Same text" })))]],
+  ])("returns three distinct, honest fallback cards for %s", (_, executions) => {
+    const data = buildDashboardData({ payload: { ...payload, resultsAnalysis: { executions } }, selectedExecution: forRun("base") });
+    expect(data.findings).toHaveLength(3);
+    expect(new Set(data.findings.map(({ text }) => text)).size).toBe(3);
+    expect(data.findings[1].title).toBe("Supporting detail unavailable");
+  });
+
+  it("does not apply the numeric plugin findings to another model", () => {
+    const source = { ...payload, resultsAnalysis: { executions: [withAnalysis("base", findings("Numeric"))] } };
+    expect(buildDashboardData({ payload: source, selectedExecution: forRun("base", "topsis_2tuple") }).findings[0].kind).toBe("winner");
+  });
+});

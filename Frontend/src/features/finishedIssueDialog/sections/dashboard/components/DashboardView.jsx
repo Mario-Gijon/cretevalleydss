@@ -56,7 +56,7 @@ const FindingCard = ({ finding }) => {
           </Box>
         ) : (
           <>
-            <Typography variant="body1" sx={findingHeadlineSx}>{finding.headline}</Typography>
+            {finding.headline && <Typography variant="body1" sx={findingHeadlineSx}>{finding.headline}</Typography>}
             <Typography variant="body2" sx={findingBodySx}>{finding.text}</Typography>
           </>
         )}
