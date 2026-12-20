@@ -173,8 +173,17 @@ def _output(
     if len(ranking_indexes) == 0:
         raise ValueError("VIKOR output collective_ranking is empty")
 
+    ranking_evidence = run_result.get("vikorRanking") or {}
+    ranks = ranking_evidence.get("ranks")
+    if ranking_evidence.get("version") != 1 or not isinstance(ranks, list) or len(ranks) != len(alternative_ids):
+        raise ValueError("VIKOR output is missing ranking evidence")
+    run_result = {**run_result, "vikorRanking": {
+        **ranking_evidence, "alternativeIds": list(alternative_ids),
+        "leaderIds": [alternative_ids[i] for i in ranking_evidence["leaderIndices"]],
+        "lastIds": [alternative_ids[i] for i in ranking_evidence["lastIndices"]],
+    }}
     ranked_alternatives = []
-    for rank_position, ranking_index in enumerate(ranking_indexes, start=1):
+    for ranking_index in ranking_indexes:
         alternative_index = int(ranking_index)
         if alternative_index < 0 or alternative_index >= len(alternative_names):
             raise ValueError("VIKOR collective_ranking contains out-of-range index")
@@ -185,7 +194,7 @@ def _output(
                 "alternativeId": alternative_ids[alternative_index],
                 "name": alternative_name,
                 "score": float(score),
-                "rank": rank_position,
+                "rank": ranks[alternative_index],
             }
         )
 

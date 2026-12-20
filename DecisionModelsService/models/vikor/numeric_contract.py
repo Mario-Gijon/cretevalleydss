@@ -32,7 +32,7 @@ def _compromise(s, r, q):
         return [i for i in order if q[i] - q[first] < threshold]
     if stability:
         return [first]
-    if len(order) > 2 and 1.0 - float(q[second]) == 1.0 - float(q[order[2]]):
+    if len(order) > 2 and q[second] == q[order[2]]:
         return None  # The 2004 rule would require an arbitrary second choice.
     return [first, second]
 
@@ -42,8 +42,8 @@ def numeric_vikor(matrix, weights, directions, v=0.5):
 
     This function never reads or changes saved executions. The DSS extension
     gives flat terms zero contribution without redistributing weights or v.
-    An empty solution marks an uncertified set. A shared lead cannot be
-    represented safely by the current Final Result and is rejected.
+    An empty solution marks an uncertified set. Versioned ranking evidence
+    distinguishes shared leaders from a non-discriminating result.
     """
     if not isinstance(matrix, (list, tuple)) or not isinstance(weights, (list, tuple)):
         raise ValueError('VIKOR requires a matrix and weights')
@@ -69,18 +69,25 @@ def numeric_vikor(matrix, weights, directions, v=0.5):
     s = [sum(row) for row in losses]
     r = [max(row) for row in losses]
     ds, dr = max(s) - min(s), max(r) - min(r)
-    if not ((strategy > 0 and ds) or (strategy < 1 and dr)):
-        raise VikorUndefinedError('VIKOR has no discriminating active term')
     flat_active = flat_criterion or (strategy > 0 and not ds) or (strategy < 1 and not dr)
     q = [(strategy * (si - min(s)) / ds if ds and strategy else Fraction(0))
          + ((1 - strategy) * (ri - min(r)) / dr if dr and strategy < 1 else Fraction(0))
          for si, ri in zip(s, r)]
     order = sorted(range(len(q)), key=q.__getitem__)
     scores = [1.0 - float(value) for value in q]
-    if scores[order[0]] == scores[order[1]]:
-        raise VikorUndefinedError('VIKOR shared lead cannot be represented by the current Final Result')
-    members = None if flat_active else _compromise(s, r, q)
+    # Group exact rational Q values before conversion to JSON. A nearby
+    # value can display identically while remaining mathematically distinct.
+    ranks = [0] * len(q)
+    for position, i in enumerate(order, 1):
+        ranks[i] = ranks[order[position - 2]] if position > 1 and q[i] == q[order[position - 2]] else position
+    leaders = [i for i in order if ranks[i] == 1]
+    last = [i for i in order if q[i] == q[order[-1]]]
+    status = 'no-discrimination' if len(leaders) == len(q) else 'shared-lead' if len(leaders) > 1 else 'ranked'
+    members = None if flat_active or status == 'no-discrimination' else _compromise(s, r, q)
     return {'flow_s': _flow(s), 'flow_r': _flow(r), 'flow_q': _flow(q),
             'solution': [[float(i + 1), float(q[i])] for i in (members or [])],
             'collective_ranking': order, 'collective_scores': scores,
-            'v': float(strategy), 'weights_used': [float(value) for value in w]}
+            'v': float(strategy), 'weights_used': [float(value) for value in w],
+            'vikorRanking': {'version': 1, 'status': status, 'ranks': ranks,
+                             'leaderIndices': [] if status == 'no-discrimination' else leaders,
+                             'lastIndices': [] if status == 'no-discrimination' else last}}

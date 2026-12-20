@@ -22,5 +22,10 @@ def run_vikor(
     collective_matrix = np.mean(matrices_np, axis=0)
     matrix = collective_matrix.tolist()
     result = numeric_vikor(matrix, weights, criterion_type, v)
-    return {'collective_matrix': matrix, 'matrix_used': matrix, **result,
-            'plots_graphic': get_plots_graphics_from_matrices(matrices_np, collective_matrix, method='MDS')}
+    # Coincident inputs have a zero-distance projection. MDS otherwise
+    # iterates on a zero stress denominator for this case.
+    if all(np.array_equal(expert, collective_matrix) for expert in matrices_np):
+        plots = {'expert_points': [[0.0, 0.0] for _ in matrices_np], 'collective_point': [0.0, 0.0]}
+    else:
+        plots = get_plots_graphics_from_matrices(matrices_np, collective_matrix, method='MDS')
+    return {'collective_matrix': matrix, 'matrix_used': matrix, **result, 'plots_graphic': plots}

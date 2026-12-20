@@ -1,4 +1,6 @@
 import { normalizeModelExecutionResult } from "./normalizeModelExecutionResult.js";
+import { createInternalError } from "../../../utils/common/errors.js";
+import { isValidVikorRankingEvidence } from "./validateVikorRankingEvidence.js";
 
 export const buildIssueModelExecutionResult = ({
   issue,
@@ -8,8 +10,12 @@ export const buildIssueModelExecutionResult = ({
   issueUpdates,
   nextCurrentStage,
 }) => {
+  const hasVikorRanking = issue.apiModelKey === "vikor" && result?.rawOutput?.vikorRanking != null;
+  if (hasVikorRanking && !isValidVikorRankingEvidence(result)) {
+    throw createInternalError("Invalid VIKOR ranking evidence", { field: "result.rawOutput.vikorRanking" });
+  }
   const normalizedResult = normalizeModelExecutionResult({
-    result, options: { allowTies: issue.inputContractVersion === 2 },
+    result, options: { allowTies: issue.inputContractVersion === 2 || hasVikorRanking },
   });
 
   return {

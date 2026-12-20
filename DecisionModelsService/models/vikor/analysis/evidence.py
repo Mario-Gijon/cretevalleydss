@@ -164,9 +164,17 @@ def extract_vikor_evidence(context):
             base['reason'] = 'execution_evidence_discrepancy'
             return base
     order = raw.get('collective_ranking')
+    ranking_evidence = raw.get('vikorRanking')
+    ranks = ranking_evidence.get('ranks') if isinstance(ranking_evidence, dict) and ranking_evidence.get('version') == 1 else None
+    expected_ranks = ranks if isinstance(ranks, list) and len(ranks) == n else None
+    if ranking_evidence is not None and (expected_ranks is None or any(
+            isinstance(rank, bool) or not isinstance(rank, int) or rank < 1 for rank in expected_ranks)):
+        base['reason'] = 'ranking_discrepancy'
+        return base
     if (not isinstance(order, list) or len(order) != n or any(isinstance(i, bool) or not isinstance(i, int) for i in order)
             or set(order) != set(range(n)) or any(q[a] > q[b] and not close(q[a], q[b]) for a, b in zip(order, order[1:]))
-            or any(by_id[alternatives[i]['id']].get('rank') != rank for rank, i in enumerate(order, 1))):
+            or any(by_id[alternatives[i]['id']].get('rank') != (expected_ranks[i] if expected_ranks else rank)
+                   for rank, i in enumerate(order, 1))):
         base['reason'] = 'ranking_discrepancy'
         return base
     check = ({'status': 'unavailable', 'reason': 'dss_flat_terms_extension'} if flat_active
