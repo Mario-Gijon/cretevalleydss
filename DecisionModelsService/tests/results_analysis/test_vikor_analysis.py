@@ -1,0 +1,126 @@
+"""Read-only VIKOR analysis uses each execution's own saved evidence."""
+from copy import deepcopy
+
+import pytest
+
+from models.vikor.analysis import analyze_issue
+from models.vikor.analysis.evidence import check_compromise, extract_vikor_evidence
+from services.results_analysis.model_analysis import load_model_analysis_handlers
+
+
+def context():
+    alternatives = [{'id': f'a{i}', 'name': f'Alternative {i}'} for i in range(1, 4)]
+    criteria = [{'id': 'risk', 'name': 'Risk', 'type': 'cost'},
+                {'id': 'height', 'name': 'Height', 'type': 'benefit'}]
+    raw = {'collective_matrix': [[1, 3000], [2, 3750], [5, 4500]],
+           'matrix_used': [[1, 3000], [2, 3750], [5, 4500]], 'weights_used': [.5, .5], 'v': .5,
+           'flow_s': [[2, .375], [1, .5], [3, .5]], 'flow_r': [[2, .25], [1, .5], [3, .5]],
+           'flow_q': [[2, 0], [1, 1], [3, 1]], 'solution': [[2, 0], [1, 1], [3, 1]],
+           'collective_ranking': [1, 0, 2], 'collective_scores': [0, 1, 0]}
+    standard = {'rankedAlternatives': [{'alternativeId': alternatives[i]['id'], 'name': alternatives[i]['name'],
+                                        'rank': rank, 'score': raw['collective_scores'][i]}
+                                       for rank, i in enumerate(raw['collective_ranking'], 1)]}
+    return {'rounds': [{'phase': 2, 'execution': {'input': {'context': {'alternatives': alternatives, 'criteria': criteria},
+                                                           'modelParameters': {'weights': {'height': .5, 'risk': .5}, 'v': .5}},
+                                                 'result': {'rawOutput': raw, 'standardResult': standard}}}]}
+
+
+def test_published_snapshot_keeps_official_scores_but_suppresses_wrong_solution(monkeypatch):
+    import pyDecision.algorithm
+    monkeypatch.setattr(pyDecision.algorithm, 'vikor_method', lambda *a, **k: pytest.fail('must not rerun VIKOR'))
+    result = analyze_issue(context())
+    facts = result['facts']
+    assert facts['sourcePhase'] == 2 and facts['available']
+    assert [(a['id'], a['s'], a['r'], a['q'], a['score']) for a in facts['items']] == [
+        ('a2', .375, .25, 0, 1), ('a1', .5, .5, 1, 0), ('a3', .5, .5, 1, 0)]
+    assert facts['compromise'] == {'status': 'unavailable', 'reason': 'provider_compromise_discrepancy'}
+    assert len(facts['keyFindings']) == len({x['kind'] for x in facts['keyFindings']}) == 3
+    assert 'different set' in result['interpretation']
+    assert [v['key'] for v in result['visualizations']] == ['vikor-s-r', 'vikor-q']
+    assert load_model_analysis_handlers('vikor')['analyze_issue']
+
+
+def test_verified_set_and_identity_mapping_are_separate_from_ranking():
+    ctx = context()
+    raw = ctx['rounds'][0]['execution']['result']['rawOutput']
+    raw['solution'] = [[2, 0]]
+    raw['flow_s'].reverse()
+    facts = extract_vikor_evidence(ctx)
+    assert facts['compromise'] == {'status': 'verified', 'c1': True, 'c2': True,
+                                  'threshold': .5, 'alternativeIds': ['a2']}
+    assert [x['id'] for x in facts['items']] == ['a2', 'a1', 'a3']
+
+
+@pytest.mark.parametrize('change', ['missing', 'nan', 'wrong-q', 'wrong-score', 'wrong-weight', 'wrong-id', 'wrong-rank', 'constant'])
+def test_incomplete_or_conflicting_evidence_does_not_enable_analysis(change):
+    ctx = context()
+    execution = ctx['rounds'][0]['execution']
+    raw = execution['result']['rawOutput']
+    if change == 'missing': raw.pop('flow_r')
+    if change == 'nan': raw['flow_q'][0][1] = float('nan')
+    if change == 'wrong-q': raw['flow_q'][0][1] = .2
+    if change == 'wrong-score': execution['result']['standardResult']['rankedAlternatives'][0]['score'] = .2
+    if change == 'wrong-weight': raw['weights_used'][0] = .2
+    if change == 'wrong-id': execution['input']['context']['alternatives'][1]['id'] = 'a1'
+    if change == 'wrong-rank': raw['collective_ranking'] = [0, 1, 2]
+    if change == 'constant':
+        for row in raw['collective_matrix']: row[0] = 1
+    result = analyze_issue(ctx)
+    assert not result['facts']['available'] and not result['sections']
+    assert len(result['facts']['keyFindings']) == 3
+
+
+def test_each_execution_uses_its_own_final_phase_and_v():
+    ctx = context()
+    old = deepcopy(ctx['rounds'][0]); old['phase'] = 1
+    old['execution']['result']['rawOutput']['v'] = 0
+    old['execution']['input']['modelParameters']['v'] = 0
+    ctx['rounds'].append(old)
+    assert extract_vikor_evidence(ctx)['v'] == .5
+    assert extract_vikor_evidence({'rounds': [old]})['v'] == 0
+    assert not extract_vikor_evidence({})['available']
+
+
+def test_compromise_checks_all_conditions_and_suppresses_ties():
+    s, r = [0, 1, 2], [2, 1, 0]
+    assert check_compromise(s, r, [0, .5, 1], [[1, 0]])['indices'] == [0]
+    assert check_compromise(s, r, [.5, 0, 1], [[2, 0], [1, .5]])['indices'] == [1, 0]
+    assert check_compromise(s, r, [0, .49, 1], [[1, 0], [2, .49]])['indices'] == [0, 1]
+    assert check_compromise(s, r, [.49, 0, 1], [[2, 0], [1, .49]])['indices'] == [1, 0]
+    assert check_compromise(s, r, [0, 0, 1], [[1, 0]])['status'] == 'unavailable'
+
+
+def test_model_analysis_endpoint_projects_real_execution_context():
+    import asyncio
+    from api.routers.results_analysis import analyze_model_issue
+    ctx = context()
+    entry = ctx['rounds'][0]
+    entry['selectedExecution'] = entry.pop('execution')
+    entry['selectedExecution']['attemptId'] = 'attempt-vikor'
+    ctx.update(issue={}, decisionSpace={}, participants={}, semanticDirectory={})
+    response = asyncio.run(analyze_model_issue({'apiModelKey': 'vikor', 'analysisContext': ctx}))
+    assert response['success'] and response['data']['facts']['available']
+    assert response['data']['facts']['attemptId'] == 'attempt-vikor'
+
+
+def test_new_native_result_is_read_without_reexecution(monkeypatch):
+    from models.vikor import run
+    monkeypatch.setattr(run, 'get_plots_graphics_from_matrices', lambda *args, **kwargs: {})
+    ctx = context()
+    execution = ctx['rounds'][0]['execution']
+    raw = run.run_vikor({'expert': [[1, 3000], [2, 3750], [5, 4500]]}, [.5, .5], ['min', 'max'])
+    execution['result']['rawOutput'] = raw
+    facts = analyze_issue(ctx)['facts']
+    assert facts['available']
+    assert facts['compromise']['status'] == 'verified'
+    assert facts['compromise']['alternativeIds'] == ['a2']
+    assert facts['keyFindings'][1]['text'].startswith('The verified compromise set contains Alternative 2.')
+
+
+def test_markdown_labels_are_escaped():
+    ctx = context()
+    ctx['rounds'][0]['execution']['input']['context']['alternatives'][1]['name'] = '<script>[x](https://evil.test)</script>'
+    ctx['rounds'][0]['execution']['result']['standardResult']['rankedAlternatives'][0]['name'] = '<script>[x](https://evil.test)</script>'
+    result = analyze_issue(ctx)
+    assert '<script>' not in result['interpretation']
+    assert r'\<script\>' in result['interpretation']

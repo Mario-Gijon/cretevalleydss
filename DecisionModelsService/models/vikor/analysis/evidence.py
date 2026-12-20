@@ -1,0 +1,168 @@
+"""Read and validate VIKOR execution evidence without executing the model."""
+from __future__ import annotations
+
+import math
+
+TOL = 1e-10
+
+
+def finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def close(a, b):
+    return math.isclose(a, b, rel_tol=TOL, abs_tol=TOL)
+
+
+def ids_and_names(entries):
+    if not isinstance(entries, list) or not entries:
+        return None
+    if any(not isinstance(e, dict) or not isinstance(e.get('id'), str) or not e['id'].strip()
+           or not isinstance(e.get('name'), str) or not e['name'].strip() for e in entries):
+        return None
+    return entries if len({e['id'] for e in entries}) == len(entries) else None
+
+
+def vector(rows, n):
+    """pyDecision flow rows contain one-based input indices and values."""
+    if not isinstance(rows, list) or len(rows) != n:
+        return None
+    result = {}
+    for row in rows:
+        if (not isinstance(row, list) or len(row) != 2 or not finite(row[0]) or int(row[0]) != row[0]
+                or not 1 <= row[0] <= n or not finite(row[1])):
+            return None
+        result[int(row[0]) - 1] = float(row[1])
+    return [result[i] for i in range(n)] if len(result) == n else None
+
+
+def check_compromise(s, r, q, solution):
+    """Compare the stored provider set to the 2004 conditions. Suppress ambiguity."""
+    n = len(q)
+    if n < 2 or not isinstance(solution, list):
+        return {'status': 'unavailable', 'reason': 'solution_unavailable'}
+    order = sorted(range(n), key=q.__getitem__)
+    first, second = order[:2]
+    threshold = 1 / (n - 1)
+    gap = q[second] - q[first]
+    if close(gap, 0) or (gap != threshold and close(gap, threshold)):
+        return {'status': 'unavailable', 'reason': 'tie_or_boundary_policy'}
+    c1 = gap >= threshold
+    c2 = close(s[first], min(s)) or close(r[first], min(r))
+    if c1 and not c2 and n > 2 and close(q[second], q[order[2]]):
+        return {'status': 'unavailable', 'reason': 'tie_or_boundary_policy'}
+    expected = ({first} if c1 and c2 else {first, second} if c1 else
+                {i for i in order if q[i] - q[first] < threshold})
+    supplied = vector_subset(solution, n)
+    if supplied is None or any(not close(q[i], value) for i, value in supplied.items()):
+        return {'status': 'unavailable', 'reason': 'invalid_provider_solution'}
+    if set(supplied) != expected:
+        return {'status': 'unavailable', 'reason': 'provider_compromise_discrepancy'}
+    return {'status': 'verified', 'c1': c1, 'c2': c2, 'threshold': threshold,
+            'indices': [i for i in order if i in expected]}
+
+
+def vector_subset(rows, n):
+    if not rows or len(rows) > n:
+        return None
+    result = {}
+    for row in rows:
+        if (not isinstance(row, list) or len(row) != 2 or not finite(row[0]) or int(row[0]) != row[0]
+                or not 1 <= row[0] <= n or not finite(row[1]) or int(row[0]) - 1 in result):
+            return None
+        result[int(row[0]) - 1] = float(row[1])
+    return result
+
+
+def extract_vikor_evidence(context):
+    rounds = [r for r in context.get('rounds', []) if isinstance(r, dict) and isinstance(r.get('phase'), int)]
+    if not rounds:
+        return {'sourcePhase': None, 'available': False, 'reason': 'execution_unavailable', 'items': []}
+    entry = max(rounds, key=lambda r: r['phase'])
+    phase = entry['phase']
+    execution = entry.get('execution') or {}
+    result = execution.get('result') or {}
+    raw = result.get('rawOutput') or {}
+    standard = result.get('standardResult') or {}
+    input_data = execution.get('input') or {}
+    input_context = input_data.get('context') or {}
+    alternatives = ids_and_names(input_context.get('alternatives'))
+    criteria = ids_and_names(input_context.get('criteria'))
+    base = {'sourcePhase': phase, 'available': False, 'reason': 'required_execution_evidence_unavailable',
+            'items': [], 'criteria': [], 'v': None, 'attemptId': execution.get('attemptId'),
+            'normalization': 'linear_observed_range', 'providerVersion': None, 'compromise': {'status': 'unavailable', 'reason': 'evidence_unavailable'}}
+    if not alternatives or not criteria:
+        return base
+    n, m = len(alternatives), len(criteria)
+    ranked = standard.get('rankedAlternatives')
+    if not isinstance(ranked, list) or len(ranked) != n or any(not isinstance(x, dict) or not isinstance(x.get('alternativeId'), str) for x in ranked):
+        return base
+    by_id = {x.get('alternativeId'): x for x in ranked}
+    if set(by_id) != {a['id'] for a in alternatives} or any(
+            by_id[a['id']].get('name') != a['name'] for a in alternatives):
+        return base
+    directions = [{'benefit': 'max', 'max': 'max', 'cost': 'min', 'min': 'min'}.get(str(c.get('type')).lower()) for c in criteria]
+    params = input_data.get('modelParameters') or {}
+    weights = params.get('weights')
+    v = raw.get('v')
+    if (None in directions or not isinstance(weights, dict) or any(not finite(weights.get(c['id'])) for c in criteria)
+            or not finite(v) or not 0 <= v <= 1
+            or ('v' in params and (not finite(params['v']) or not close(params['v'], v)))):
+        return base
+    weights = [float(weights[c['id']]) for c in criteria]
+    if any(w < 0 for w in weights) or not close(sum(weights), 1):
+        return base
+    matrix = raw.get('collective_matrix')
+    used = raw.get('matrix_used')
+    used_weights = raw.get('weights_used')
+    if (not isinstance(matrix, list) or len(matrix) != n or any(not isinstance(row, list) or len(row) != m
+            or not all(finite(x) for x in row) for row in matrix)):
+        return base
+    # clean_matrix retains varying columns, or all columns if every column is constant.
+    retained = [j for j in range(m) if any(row[j] != matrix[0][j] for row in matrix[1:])] or list(range(m))
+    if (used != [[row[j] for j in retained] for row in matrix] or not isinstance(used_weights, list)
+            or len(used_weights) != len(retained) or any(not finite(w) or not close(w, weights[j]) for w, j in zip(used_weights, retained))):
+        return base
+    base.update(v=v, criteria=[{'id': c['id'], 'name': c['name'], 'direction': d, 'weight': w}
+                                for c, d, w in zip(criteria, directions, weights)])
+    s, r, q = (vector(raw.get(field), n) for field in ('flow_s', 'flow_r', 'flow_q'))
+    if s is None or r is None or q is None:
+        base['reason'] = 'non_finite_or_missing_flows'
+        return base
+    raw_scores = raw.get('collective_scores')
+    if (not isinstance(raw_scores, list) or len(raw_scores) != n
+            or any(not finite(score) or not close(score, 1 - qi) for score, qi in zip(raw_scores, q))):
+        base['reason'] = 'execution_evidence_discrepancy'
+        return base
+    ds, dr = max(s) - min(s), max(r) - min(r)
+    if ds == 0 or dr == 0:
+        base['reason'] = 'undefined_normalization_range'
+        return base
+    # Validate stored flows against the stored matrix and their Q/score identity.
+    # This is an integrity check of frozen evidence and never calls the model.
+    cols = [[row[j] for row in used] for j in range(len(retained))]
+    if any(max(col) == min(col) for col in cols):
+        base['reason'] = 'constant_criterion_policy'
+        return base
+    for i, row in enumerate(used):
+        losses = [w * ((max(col) - x) if directions[j] == 'max' else (x - min(col))) / (max(col) - min(col))
+                  for x, w, col, j in zip(row, used_weights, cols, retained)]
+        score = by_id[alternatives[i]['id']].get('score')
+        expected_q = v * (s[i] - min(s)) / ds + (1 - v) * (r[i] - min(r)) / dr
+        if (not close(s[i], sum(losses)) or not close(r[i], max(losses)) or not close(q[i], expected_q)
+                or not finite(score) or not close(score, 1 - q[i]) or not -TOL <= q[i] <= 1 + TOL):
+            base['reason'] = 'execution_evidence_discrepancy'
+            return base
+    order = raw.get('collective_ranking')
+    if (not isinstance(order, list) or len(order) != n or any(isinstance(i, bool) or not isinstance(i, int) for i in order)
+            or set(order) != set(range(n)) or any(q[a] > q[b] and not close(q[a], q[b]) for a, b in zip(order, order[1:]))
+            or any(by_id[alternatives[i]['id']].get('rank') != rank for rank, i in enumerate(order, 1))):
+        base['reason'] = 'ranking_discrepancy'
+        return base
+    check = check_compromise(s, r, q, raw.get('solution'))
+    if check['status'] == 'verified':
+        check['alternativeIds'] = [alternatives[i]['id'] for i in check.pop('indices')]
+    base.update(available=True, reason=None, compromise=check,
+                items=[{'id': alternatives[i]['id'], 'name': alternatives[i]['name'], 'rank': rank,
+                        's': s[i], 'r': r[i], 'q': q[i], 'score': 1 - q[i]} for rank, i in enumerate(order, 1)])
+    return base
