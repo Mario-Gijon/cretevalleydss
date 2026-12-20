@@ -136,12 +136,9 @@ export default function AlternativeRelationshipsVisualization({ executions = [] 
   if (!visible.length) return null;
   return <Box sx={resultsChartCardSx} data-testid="alternative-relationships-section">
     <Stack spacing={1.5}>
-      <Typography variant="h6" component="h2">Alternative Relationships</Typography>
-      <Typography variant="body2">{representation === "matrix"
-          ? "Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results."
-          : "Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative."}</Typography>
-      {maps.length > 0 && <>
-        {representation === "matrix" && <ClickAwayListener onClickAway={() => setInfoOpen(false)}><Box sx={{ alignSelf: "flex-start", display: "inline-flex" }}
+      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
+        <Typography variant="h6" component="h2">Alternative Relationships</Typography>
+        {maps.length > 0 && representation === "matrix" && <ClickAwayListener onClickAway={() => setInfoOpen(false)}><Box sx={{ alignSelf: "flex-start", display: "inline-flex" }}
           onKeyDown={(event) => { if (event.key === "Escape" && infoOpen) { event.stopPropagation(); setInfoOpen(false); } }}>
           <Tooltip open={infoOpen} onOpen={() => setInfoOpen(true)} onClose={() => setInfoOpen(false)} title={<Box>
           <Box sx={{ width: 140, height: 8, borderRadius: 1, background: `linear-gradient(to right, ${blue(0, effectiveDetail)}, ${blue(1, effectiveDetail)})` }} />
@@ -149,6 +146,11 @@ export default function AlternativeRelationshipsVisualization({ executions = [] 
         </Box>} describeChild enterTouchDelay={0} leaveTouchDelay={4000}>
           <IconButton size="small" aria-label="Distance color scale" onClick={() => setInfoOpen(true)}><InfoOutlinedIcon fontSize="small" /></IconButton>
         </Tooltip></Box></ClickAwayListener>}
+      </Stack>
+      <Typography variant="body2">{representation === "matrix"
+          ? "Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results."
+          : "Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative."}</Typography>
+      {maps.length > 0 && <>
         <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ md: "center" }} gap={1} flexWrap="wrap">
         <ToggleButtonGroup exclusive size="small" color="secondary" value={representation} aria-label="Alternative relationship representation"
           onChange={(_, value) => value && setRepresentation(value)} sx={{ flexWrap: "wrap" }}>
@@ -160,7 +162,7 @@ export default function AlternativeRelationshipsVisualization({ executions = [] 
         </ToggleButtonGroup>
         </Stack>
       </>}
-      {visible.map(({ execution, phases }) => <Box key={execution.key} sx={{ minWidth: 0 }}>
+      {visible.map(({ execution, phases }, index) => <Box key={execution.key} sx={{ minWidth: 0, pt: index === 0 && maps.length > 0 ? 1 : 0 }}>
         {visible.length > 1 && <Typography variant="subtitle1" fontWeight={700}>{execution.displayLabel || execution.name || "Execution"}</Typography>}
         <ExecutionRelationships phases={phases} phase={selectedPhases[execution.key]} setPhase={(phase) => {
           setSelectedPhases((previous) => ({ ...previous, [execution.key]: phase })); setAnchor(null);
