@@ -9,6 +9,7 @@ import { useFinishedIssueResultsSelection } from "./useFinishedIssueResultsSelec
 import { useFinishedIssueRuns } from "./useFinishedIssueRuns.js";
 import { useFinishedIssueResultsReload } from "./useFinishedIssueResultsReload.js";
 import { buildResultsAnalysisSelectableOptions } from "../sections/resultsAnalysis/logic/buildResultsAnalysisWorkspaceData.js";
+import { getVikorLabExecution } from "../sections/resultsAnalysis/logic/vikorLabExecution.js";
 
 export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDialog }) => {
   const { showSnackbarAlert } = useSnackbarAlertContext();
@@ -20,10 +21,12 @@ export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDia
     showSnackbarAlert,
   });
   const lab = useExperimentalLabAvailability({ issueId: data.issueId, issue: data.payload?.issue, open: openFinishedIssueDialog });
+  const vikorExecution = useMemo(() => getVikorLabExecution(data.payload), [data.payload]);
+  const showLab = lab.show || Boolean(vikorExecution);
   const navigation = useFinishedIssueNavigation({
     payload: data.payload,
     open: openFinishedIssueDialog,
-    showLab: lab.show,
+    showLab,
   });
   const evaluationsSelection = useFinishedIssueEvaluationsSelection({ payload: data.payload, selectedPhase: navigation.selectedPhase });
   const resultsExecutionOptions = useMemo(
@@ -53,7 +56,8 @@ export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDia
     },
     resultsAnalysisNavigation: {
       activeView: navigation.activeResultsAnalysisView,
-      showLab: lab.show,
+      showLab,
+      vikorExecution,
       labStatus: lab.status,
       retryLab: lab.retry,
       setActiveView: navigation.setActiveResultsAnalysisView,

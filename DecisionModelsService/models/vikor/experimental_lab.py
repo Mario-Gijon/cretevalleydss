@@ -1,5 +1,6 @@
 """VIKOR strategy experiments on a verified official numeric snapshot."""
 from typing import Annotated, Literal
+from fractions import Fraction
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
@@ -35,6 +36,11 @@ class Request(Contract):
     v: Annotated[FiniteFloat, Field(ge=0, le=1)]
 
 
+class WeightRequest(Contract):
+    evidence: Evidence
+    criterionId: Identifier
+
+
 def _same(actual, expected):
     # JSON numbers may be represented as integers or floats. Booleans are
     # never accepted as numeric evidence.
@@ -58,12 +64,14 @@ def _ranking_ids(result, ids):
             "lastIds": [ids[i] for i in ranking["lastIndices"]]}}
 
 
-def run_strategy(payload):
+def _validate_version(payload):
     if (not isinstance(payload, dict) or not isinstance(payload.get("evidence"), dict)
             or type(payload["evidence"].get("version")) is not int):
         raise ValueError("Invalid VIKOR evidence version")
-    request = Request.model_validate(payload)
-    base = request.evidence.base
+
+
+def _verified_snapshot(evidence):
+    base = evidence.base
     ids, criteria, weights = base.alternativeIds, base.criterionIds, base.weights
     n, m = len(ids), len(criteria)
     if (len(set(ids)) != n or len(set(criteria)) != m or n * m > 16384
@@ -76,16 +84,52 @@ def run_strategy(payload):
     import numpy as np
     from schemas.model_requests import GenericModelExecutionRequest
     from .executor import _input
-    source = _input(GenericModelExecutionRequest.model_validate(request.evidence.source))
+    source = _input(GenericModelExecutionRequest.model_validate(evidence.source))
     matrix = np.mean([np.array(row, dtype=float) for row in source["matrices"].values()], axis=0).tolist()
     if (source["alternative_ids"] != ids or source["criterion_ids"] != criteria
             or source["criterion_directions"] != base.directions or source["weights"] != weights
-            or source["v"] != request.evidence.official.get("v") or not _same(matrix, base.matrix)):
+            or source["v"] != evidence.official.get("v") or not _same(matrix, base.matrix)):
         raise ValueError("VIKOR source execution conflicts with the official snapshot")
     original = _ranking_ids(numeric_vikor(base.matrix, weights, base.directions,
-                                          request.evidence.official.get("v")), ids)
-    if not _same(request.evidence.official, original):
+                                          evidence.official.get("v")), ids)
+    if not _same(evidence.official, original):
         raise ValueError("Official VIKOR evidence conflicts with the native calculation")
+    return base
+
+
+def run_strategy(payload):
+    _validate_version(payload)
+    request = Request.model_validate(payload)
+    base = _verified_snapshot(request.evidence)
+    ids, weights = base.alternativeIds, base.weights
     result = _ranking_ids(numeric_vikor(base.matrix, weights, base.directions, request.v), ids)
     return {"version": 1, "hash": request.hash, "rawOutput": {
         "collective_matrix": base.matrix, "matrix_used": base.matrix, **result}}
+
+
+def run_weight_sensitivity(payload):
+    _validate_version(payload)
+    request = WeightRequest.model_validate(payload)
+    base = _verified_snapshot(request.evidence)
+    if request.criterionId not in base.criterionIds or len(base.criterionIds) < 2:
+        raise ValueError("A redistributable criterion is required")
+    index = base.criterionIds.index(request.criterionId)
+    weights = [Fraction(str(w)) for w in base.weights]
+    if abs(sum(weights) - 1) > Fraction(1, 10**12):
+        raise ValueError("The official weights cannot be proportionally redistributed")
+    remaining = sum(w for i, w in enumerate(weights) if i != index)
+    if not remaining:
+        raise ValueError("The remaining criteria have no weight to redistribute")
+    v = request.evidence.official["v"]
+    values = sorted(set([i / 10 for i in range(11)] + [base.weights[index]]))
+    samples = []
+    for value in values:
+        # Preserve the exact recorded vector at the official point.
+        vector = weights if value == base.weights[index] else [
+            Fraction(str(value)) if i == index else w * (1 - Fraction(str(value))) / remaining
+            for i, w in enumerate(weights)]
+        result = numeric_vikor(base.matrix, vector, base.directions, v)
+        q = dict(result["flow_q"])
+        samples.append({"weight": value, "scores": [q[i + 1] for i in range(len(base.alternativeIds))],
+                        "ranks": result["vikorRanking"]["ranks"]})
+    return {"version": 1, "criterionId": request.criterionId, "v": v, "samples": samples}

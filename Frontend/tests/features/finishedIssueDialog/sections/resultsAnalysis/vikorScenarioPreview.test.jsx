@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "../../../../../src/context/auth/auth.context";
 import { FinishedIssueDialogContext } from "../../../../../src/features/finishedIssueDialog/context/finishedIssueDialog.context";
-import VikorSensitivityPanel from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/VikorSensitivityPanel.jsx";
+import VikorLabSection from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/VikorLabSection.jsx";
 import VikorScenarioPreview from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/VikorScenarioPreview.jsx";
 
 const api = vi.hoisted(() => ({ read: vi.fn(), preview: vi.fn(), save: vi.fn() }));
@@ -115,13 +115,12 @@ describe("VIKOR Lab opt-in", () => {
   const page = (account) => <AuthContext.Provider value={{ value: { id: account } }}>
     <FinishedIssueDialogContext.Provider value={{ dialog: { payload: { issue: { id: "issue", owner: { id: "owner" } } } },
       lab: { refreshPayload: vi.fn(), showSnackbarAlert: vi.fn() } }}>
-      <VikorSensitivityPanel execution={execution} />
+      <VikorLabSection execution={execution} />
     </FinishedIssueDialogContext.Provider>
   </AuthContext.Provider>;
   it("requests a server preview only after the owner opens the Lab", async () => {
     render(page("owner"));
     expect(api.read).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Explore v sensitivity" }));
     expect(api.read).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Open experimental VIKOR Lab" }));
     await screen.findByRole("table", { name: "Confirmed VIKOR ranking" });
@@ -129,7 +128,6 @@ describe("VIKOR Lab opt-in", () => {
   });
   it("keeps the existing read-only preview for non-owners", () => {
     render(page("participant"));
-    fireEvent.click(screen.getByRole("button", { name: "Explore v sensitivity" }));
     fireEvent.click(screen.getByRole("button", { name: "Open experimental VIKOR Lab" }));
     expect(screen.queryByRole("button", { name: "Save scenario" })).not.toBeInTheDocument();
     expect(api.read).not.toHaveBeenCalled();

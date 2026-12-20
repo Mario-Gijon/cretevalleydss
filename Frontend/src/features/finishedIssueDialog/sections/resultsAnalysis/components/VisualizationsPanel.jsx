@@ -714,8 +714,12 @@ const MODEL_ANALYSIS_STAGES = [
 
 const StageVisualizations = ({ executions, stage }) => {
   const sections = buildModelAnalysisSections(executions, stage.key);
-  if (!sections.length) return null;
-  return <Box><Typography variant="h5" component="h2" sx={{ mb: 0.4, fontWeight: 900 }}>{stage.title}</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 1.2 }}>{stage.description}</Typography><Stack spacing={1.4}>{sections.map((section) => <SemanticSection key={section.id} section={section} />)}</Stack></Box>;
+  const vikor = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "vikor");
+  if (!sections.length && !vikor?.length) return null;
+  return <Box><Typography variant="h5" component="h2" sx={{ mb: 0.4, fontWeight: 900 }}>{stage.title}</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 1.2 }}>{stage.description}</Typography><Stack spacing={1.4}>
+    {sections.map((section) => <SemanticSection key={section.id} section={section} />)}
+    {vikor && vikor.map((execution) => <VikorSensitivityPanel key={execution.key} execution={execution} />)}
+  </Stack></Box>;
 };
 
 const VisualizationsPanel = ({ visualizations = {}, executions = [], labData, relationshipDetailScale = null }) => {
@@ -793,7 +797,6 @@ const VisualizationsPanel = ({ visualizations = {}, executions = [], labData, re
         </Box>
       </Box>
       {MODEL_ANALYSIS_STAGES.map((stage) => <StageVisualizations key={stage.key} executions={executions} stage={stage} />)}
-      {executions.map((execution) => <VikorSensitivityPanel key={execution.key} execution={execution} />)}
       {executions.find((execution) => execution.key === "base" && execution.sensitivity)?.sensitivity && <CriterionSensitivity
         key={executions.find((execution) => execution.key === "base").sensitivity.issueId}
         context={executions.find((execution) => execution.key === "base").sensitivity} labData={labData} />}

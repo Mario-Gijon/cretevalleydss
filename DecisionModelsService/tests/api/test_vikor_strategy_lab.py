@@ -1,5 +1,6 @@
 import asyncio
 from copy import deepcopy
+from fractions import Fraction
 
 from httpx import ASGITransport, AsyncClient
 
@@ -88,3 +89,73 @@ def test_rejects_tampered_source_weights_v_ranking_and_extra_client_results():
     for payload in cases:
         response = post(payload)
         assert response.status_code == 422 and not response.json()["success"]
+
+
+def post_weights(payload):
+    async def run():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.post("/experimental-lab/vikor/weight-sensitivity", json=payload)
+    return asyncio.run(run())
+
+
+def test_weight_samples_recompute_native_flows_and_preserve_proportional_ties(monkeypatch):
+    from models.vikor import experimental_lab
+    native = experimental_lab.numeric_vikor
+    calls = []
+
+    def observe(matrix, weights, directions, v):
+        result = native(matrix, weights, directions, v)
+        calls.append((list(weights), result))
+        return result
+
+    monkeypatch.setattr(experimental_lab, "numeric_vikor", observe)
+    evidence = snapshot()["evidence"]
+    original = deepcopy(evidence)
+    response = post_weights({"evidence": evidence, "criterionId": "c1"})
+    assert response.status_code == 200 and evidence == original
+    data = response.json()["data"]
+    assert data["v"] == .5 and data["criterionId"] == "c1"
+    samples = {s["weight"]: s for s in data["samples"]}
+    assert len(samples) == 12
+    for weight, expected in {
+        0: [0, Fraction(3, 5), 1],
+        .35: [Fraction(1, 2), Fraction(11, 60), Fraction(57, 62)],
+        .5: [1, 0, Fraction(9, 14)],
+        1: [1, Fraction(1, 5), 0],
+    }.items():
+        assert samples[weight]["scores"] == [float(q) for q in expected]
+    weights, result = next((w, r) for w, r in calls if w[1] == Fraction(1, 2))
+    assert weights == [Fraction(1, 4), Fraction(1, 2), Fraction(1, 4)]
+    assert dict(result["flow_s"]) == {1: .5, 2: .4, 3: .5}
+    assert dict(result["flow_r"]) == {1: .5, 2: .15, 3: .25}
+
+
+def test_weight_samples_use_exact_fractions_for_ties_and_reject_ambiguous_or_forged_input(monkeypatch):
+    from models.vikor import experimental_lab
+    native = experimental_lab.numeric_vikor
+    vectors = []
+
+    def observe(matrix, weights, directions, v):
+        vectors.append(list(weights))
+        return native(matrix, weights, directions, v)
+
+    monkeypatch.setattr(experimental_lab, "numeric_vikor", observe)
+    evidence = snapshot([[10, 0, 10], [10, 0, 10], [0, 10, 0]], [.25, .25, .5], ["max", "min", "max"])["evidence"]
+    result = post_weights({"evidence": evidence, "criterionId": "c0"})
+    assert result.status_code == 200
+    assert any(all(isinstance(w, Fraction) for w in vector) for vector in vectors)
+    assert all(sum(vector) == 1 for vector in vectors[1:])
+    assert [Fraction(1, 5), Fraction(4, 15), Fraction(8, 15)] in vectors
+    assert all(s["ranks"][0] == s["ranks"][1] for s in result.json()["data"]["samples"])
+    for changes in ({"criterionId": "missing"}, {"criterionId": "c0", "scores": [1, 0, 0]},
+                    {"criterionId": "c0", "weights": [1, 0, 0]}):
+        assert post_weights({"evidence": evidence, **changes}).status_code == 422
+    tampered = deepcopy(evidence)
+    tampered["official"]["flow_q"][0][1] = .123
+    assert post_weights({"evidence": tampered, "criterionId": "c0"}).status_code == 422
+    single = snapshot([[10], [0]], [1], ["max"])["evidence"]
+    assert post_weights({"evidence": single, "criterionId": "c0"}).status_code == 422
+    zero = snapshot([[10, 0], [0, 10]], [1, 0], ["max", "min"])["evidence"]
+    assert post_weights({"evidence": zero, "criterionId": "c0"}).status_code == 422
+    unnormalized = snapshot([[10, 0], [0, 10]], [.5, .4995], ["max", "min"])["evidence"]
+    assert post_weights({"evidence": unnormalized, "criterionId": "c0"}).status_code == 422

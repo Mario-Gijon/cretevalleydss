@@ -1,15 +1,18 @@
 import json
+from threading import BoundedSemaphore
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from models.topsis.experimental_lab import run_weight_lab
 from schemas.common import ModelExecutionResponse
 
 router = APIRouter(tags=["Experimental Lab"])
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
+VIKOR_WEIGHT_SLOTS = BoundedSemaphore(2)
 
 
 class LabContract(BaseModel):
@@ -128,3 +131,23 @@ async def materialize_vikor_scenario(request: Request):
     except (ValueError, TypeError, KeyError, OverflowError):
         return failure("Invalid or inconsistent VIKOR strategy evidence")
     return {"success": True, "message": "VIKOR strategy evidence calculated", "data": data, "error": None}
+
+
+@router.post("/experimental-lab/vikor/weight-sensitivity", response_model=ModelExecutionResponse)
+async def vikor_weight_sensitivity(request: Request):
+    from models.vikor.experimental_lab import run_weight_sensitivity
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_REQUEST_BYTES:
+            return failure("Lab request exceeds the size limit", "LAB_REQUEST_TOO_LARGE", 413)
+        body.extend(chunk)
+    if not VIKOR_WEIGHT_SLOTS.acquire(blocking=False):
+        return failure("VIKOR weight sensitivity is busy", "LAB_BUSY", 429)
+    try:
+        try:
+            data = await run_in_threadpool(run_weight_sensitivity, json.loads(body))
+        except (ValueError, TypeError, KeyError, OverflowError):
+            return failure("Invalid or inconsistent VIKOR weight sensitivity evidence")
+    finally:
+        VIKOR_WEIGHT_SLOTS.release()
+    return {"success": True, "message": "VIKOR weight samples calculated", "data": data, "error": None}

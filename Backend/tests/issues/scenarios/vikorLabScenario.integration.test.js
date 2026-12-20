@@ -7,7 +7,7 @@ import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { Participation } from "../../../models/Participations.js";
-import { readVikorStrategyLab, previewVikorStrategy } from "../../../modules/issues/experimentalLab/vikorStrategyService.js";
+import { readVikorStrategyLab, previewVikorStrategy, readVikorWeightSensitivity } from "../../../modules/issues/experimentalLab/vikorStrategyService.js";
 import { createVikorLabIssueScenario } from "../../../modules/issues/scenarios/createLabIssueScenario.js";
 import { buildScenarioCompatibilityMetadata } from "../../../modules/issues/scenarios/validateScenarioModelCompatibility.js";
 import { serializeScenarios } from "../../../modules/issues/finished/finishedPayload/serializers/serializeScenarios.js";
@@ -59,6 +59,50 @@ const save = (f, overrides = {}) => createVikorLabIssueScenario({ ...f.auth, bod
   httpClient: f.httpClient, generateAnalysis: f.generateAnalysis, ...overrides });
 
 describe("VIKOR strategy scenario", () => {
+  it("reads only the exact official snapshot for participants without saving or changing history", async () => {
+    const f = await setup(), expert = await createConfirmedUser(), stranger = await createConfirmedUser();
+    await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });
+    const before = await IssueStageResult.findById(f.stageId).lean();
+    const attempt = await IssueExecutionAttempt.findById(f.attemptId).lean();
+    const query = { criterionId: "c1", executionAttemptId: String(f.attemptId), snapshotHash: f.read.base.snapshotHash };
+    const client = { post: vi.fn(async (_url, { evidence, criterionId }) => {
+      const official = evidence.official;
+      const q = new Map(official.flow_q.map(([i, value]) => [i - 1, value]));
+      return { data: { success: true, data: { version: 1, criterionId, v: official.v,
+        samples: [...new Set([...Array.from({ length: 11 }, (_, i) => i / 10), .35])].sort((a, b) => a - b)
+          .map((weight) => ({ weight, scores: [0, 1, 2].map((i) => q.get(i)), ranks: official.vikorRanking.ranks })) } } };
+    }) };
+    const read = (userId, changes = {}) => readVikorWeightSensitivity({ issueId: f.auth.issueId, userId,
+      query: { ...query, ...changes } }, { httpClient: client });
+    const result = await read(expert._id);
+    expect(result.base).toEqual(f.read.base);
+    expect(result.alternativeIds).toEqual(["a0", "a1", "a2"]);
+    expect(client.post.mock.calls[0][0]).toMatch(/\/vikor\/weight-sensitivity$/);
+    expect(Object.keys(client.post.mock.calls[0][1]).sort()).toEqual(["criterionId", "evidence"]);
+    await expect(read(stranger._id)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(read(expert._id, { scores: [1, 0, 0] })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(read(expert._id, { criterionId: "unknown" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(read(expert._id, { executionAttemptId: "0".repeat(24) })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(read(expert._id, { snapshotHash: "0".repeat(64) })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(readVikorStrategyLab({ ...f.auth, userId: expert._id })).rejects.toMatchObject({ statusCode: 403 });
+    expect(client.post).toHaveBeenCalledOnce();
+    expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(before);
+    expect(await IssueExecutionAttempt.findById(f.attemptId).lean()).toEqual(attempt);
+    expect(await IssueScenario.countDocuments()).toBe(0);
+    await IssueExecutionAttempt.updateOne({ _id: f.attemptId }, { $set: { "application.status": "pending" } });
+    await expect(read(expert._id)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("rejects malformed or inconsistent native sensitivity evidence", async () => {
+    const f = await setup();
+    const query = { criterionId: "c1", executionAttemptId: String(f.attemptId) };
+    const httpClient = { post: vi.fn().mockResolvedValue({ data: { success: true, data: {
+      version: 1, criterionId: "c1", v: .5, samples: [{ weight: .35, scores: [1, 0, 0], ranks: [1, 2, 3] }],
+    } } }) };
+    await expect(readVikorWeightSensitivity({ ...f.auth, query }, { httpClient }))
+      .rejects.toMatchObject({ statusCode: 503, code: "LAB_EVIDENCE_INVALID" });
+    expect(await IssueScenario.countDocuments()).toBe(0);
+  });
   it.each([1, 2])("saves numeric v%i without altering the official execution and exposes comparison data", async (version) => {
     const f = await setup(version);
     const stage = await IssueStageResult.findById(f.stageId).lean();

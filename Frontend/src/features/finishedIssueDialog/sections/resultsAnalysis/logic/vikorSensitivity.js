@@ -56,22 +56,6 @@ export function evaluateVikorAt(contract, v) {
       compromise = { c1, c2, ids: members.map((x) => x.id) };
     }
   }
-  return { status: groups[0].length > 1 ? "shared-lead" : "ready", rows, groups, flat, compromise };
-}
-
-// Q is affine in v. Solve pairwise intersections and advantage boundaries.
-// These are analytical roots in floating-point precision, not a sampled grid.
-export function vikorCrossings(contract) {
-  if (!contract?.lines) return [];
-  const { lines } = contract, threshold = 1 / (lines.length - 1), roots = [];
-  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
-    const a = lines[i], b = lines[j];
-    const intercept = a.r - b.r, slope = (a.s - a.r) - (b.s - b.r);
-    if (slope === 0) continue;
-    for (const [kind, target] of [["order", 0], ["advantage", threshold], ["advantage", -threshold]]) {
-      const v = (target - intercept) / slope;
-      if (v > 0 && v < 1 && Number.isFinite(v)) roots.push({ v, kind, ids: [a.id, b.id] });
-    }
-  }
-  return roots.sort((a, b) => a.v - b.v || a.kind.localeCompare(b.kind));
+  return { status: groups[0].length === rows.length ? "no-discrimination"
+    : groups[0].length > 1 ? "shared-lead" : "ready", rows, groups, flat, compromise };
 }

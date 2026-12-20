@@ -36,7 +36,7 @@ import {
 import { requireToken } from "../middlewares/requireToken.js";
 import { getExperimentalLab, runExperimentalLab, previewExperimentalLab, getCriterionSensitivity } from "../modules/issues/experimentalLab/experimentalLabService.js";
 import { sendSuccess } from "../utils/common/responses.js";
-import { readVikorStrategyLab, previewVikorStrategy } from "../modules/issues/experimentalLab/vikorStrategyService.js";
+import { readVikorStrategyLab, previewVikorStrategy, readVikorWeightSensitivity } from "../modules/issues/experimentalLab/vikorStrategyService.js";
 import { createVikorLabIssueScenario } from "../modules/issues/scenarios/createLabIssueScenario.js";
 
 const router = Router();
@@ -72,6 +72,10 @@ router.get("/finished/:id/global-analysis", asyncHandler(getFinishedIssueGlobalA
 router.post("/finished/:id/results-analysis/reload", asyncHandler(reloadFinishedIssueResultsAnalysis));
 router.get("/finished/:id/experimental-lab/vikor", asyncHandler(async (req, res) =>
   sendSuccess(res, "VIKOR Lab fetched", await readVikorStrategyLab({ issueId: req.params.id, userId: req.uid }))));
+router.get("/finished/:id/experimental-lab/vikor/weight-sensitivity", asyncHandler(async (req, res) =>
+  sendSuccess(res, "VIKOR weight sensitivity fetched", await readVikorWeightSensitivity({
+    issueId: req.params.id, userId: req.uid, query: req.query,
+  }))));
 router.post("/finished/:id/experimental-lab/vikor/preview", asyncHandler(async (req, res) =>
   sendSuccess(res, "VIKOR preview calculated", await previewVikorStrategy({ issueId: req.params.id, userId: req.uid, body: req.body }))));
 router.post("/finished/:id/experimental-lab/vikor/scenario", asyncHandler(async (req, res) => {
