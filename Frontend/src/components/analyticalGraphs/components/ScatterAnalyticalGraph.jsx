@@ -1,3 +1,5 @@
+import { useTheme, alpha } from "@mui/material/styles";
+import { topsisReferenceRegions } from "../logic/topsisReferenceRegions.js";
 import { Scatter } from "react-chartjs-2";
 import { Chart as ChartJS, Legend, LinearScale, PointElement, ScatterController, Tooltip } from "chart.js";
 
@@ -21,6 +23,7 @@ const makeIntegerTicks = (min, max) => (scale) => {
 };
 
 const ScatterAnalyticalGraph = ({ visualization }) => {
+  const theme = useTheme();
   const series = visualization?.data?.series;
   if (!Array.isArray(series) || !series.length) return <GraphUnavailable />;
   const isPreferenceDistribution = isIndividualPreferenceDistribution(visualization);
@@ -143,7 +146,16 @@ const ScatterAnalyticalGraph = ({ visualization }) => {
       }
     : baseOptions;
 
-  return <Scatter data-testid="scatter-analytical-graph" data={{ datasets: normalized }} options={chartOptions} />;
+  const reference = visualization.key === "topsis-numeric-ideal-distances";
+  if (reference) {
+    chartOptions.plugins = { ...chartOptions.plugins, topsisReferenceRegions: {
+      more: alpha(theme.palette.success.main, 0.09),
+      less: alpha(theme.palette.warning.main, 0.09),
+      line: theme.palette.text.secondary,
+    } };
+  }
+  return <Scatter data-testid="scatter-analytical-graph" data={{ datasets: normalized }} options={chartOptions}
+    plugins={reference ? [topsisReferenceRegions] : undefined} />;
 };
 
 export default ScatterAnalyticalGraph;

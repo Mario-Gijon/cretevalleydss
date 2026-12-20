@@ -55,7 +55,7 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
   ),
   "topsis-numeric-ideal-distances": guide(
     "Position relative to TOPSIS reference solutions",
-    "Each point is an alternative's validated position relative to two reference profiles. Smaller D+ means closer to the most desirable profile; larger D− means farther from the least desirable one. Hover for precise values; coincident names share one point's tooltip, and nearby alternatives are listed without moving their coordinates.",
+    "Alternatives closer to the upper-left corner are generally more desirable, as they are closer to the best possible solution and farther from the worst.",
   ),
   "topsis-numeric-closeness": guide(
     "Relative closeness (C)",
