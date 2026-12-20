@@ -1,0 +1,70 @@
+{
+  "context": {
+    "alternatives": [
+      {
+        "id": "a1",
+        "name": "North design"
+      },
+      {
+        "id": "a2",
+        "name": "East design"
+      },
+      {
+        "id": "a3",
+        "name": "Central design"
+      },
+      {
+        "id": "a4",
+        "name": "South design"
+      },
+      {
+        "id": "a5",
+        "name": "West design"
+      }
+    ],
+    "criteria": [
+      {
+        "id": "capacity",
+        "name": "Capacity",
+        "type": "benefit",
+        "expressionDomain": {
+          "typeKey": "numericContinuous",
+          "definition": {
+            "min": 0,
+            "max": 10
+          }
+        }
+      }
+    ]
+  },
+  "modelParameters": {
+    "weights": {
+      "capacity": 1
+    },
+    "v": 0.5
+  },
+  "evaluations": [
+    {
+      "expert": {
+        "id": "synthetic"
+      },
+      "payload": {
+        "a1": {
+          "capacity": 10
+        },
+        "a2": {
+          "capacity": 10
+        },
+        "a3": {
+          "capacity": 5
+        },
+        "a4": {
+          "capacity": 0
+        },
+        "a5": {
+          "capacity": 0
+        }
+      }
+    }
+  ]
+}

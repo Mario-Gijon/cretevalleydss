@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { describe, expect, it, vi } from "vitest";
 import VikorSensitivityPanel from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/VikorSensitivityPanel.jsx";
 import { evaluateVikorAt, readVikorSensitivity, vikorCrossings } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/vikorSensitivity.js";
@@ -53,7 +55,8 @@ describe("VIKOR coefficient sensitivity", () => {
   });
 
   it("opens only by choice and previews without saving or calling a service", () => {
-    render(<VikorSensitivityPanel execution={execution()} />);
+    render(<VikorSensitivityPanel execution={{ ...execution(), fullLabel: "Base · VIKOR" }} />);
+    expect(screen.getByText("Base · VIKOR")).toBeInTheDocument();
     expect(screen.queryByTestId("vikor-chart")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Explore v sensitivity" }));
     const chart = screen.getByTestId("vikor-chart");
@@ -74,5 +77,24 @@ describe("VIKOR coefficient sensitivity", () => {
     expect(screen.queryByText("VIKOR sensitivity")).not.toBeInTheDocument();
     rerender(<VikorSensitivityPanel execution={{ ...execution(), sourcePhase: 1 }} />);
     expect(screen.queryByText("VIKOR sensitivity")).not.toBeInTheDocument();
+  });
+
+  it.each(["light", "dark"])("supports keyboard preview in the %s theme", async (mode) => {
+    const user = userEvent.setup();
+    render(<ThemeProvider theme={createTheme({ palette: { mode } })}>
+      <VikorSensitivityPanel execution={execution()} />
+    </ThemeProvider>);
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Explore v sensitivity" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    const open = screen.getByRole("button", { name: "Open experimental VIKOR Lab" });
+    open.focus();
+    await user.keyboard("{Enter}");
+    const input = screen.getByRole("spinbutton", { name: "Strategy coefficient (v)" });
+    await user.click(input);
+    await user.clear(input);
+    await user.type(input, "0.5");
+    await user.tab();
+    expect(screen.getByText(/leading values are equal/)).toBeInTheDocument();
   });
 });

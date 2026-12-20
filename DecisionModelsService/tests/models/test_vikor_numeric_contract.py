@@ -72,9 +72,6 @@ def test_seeded_matrices_and_permutations_against_independent_reference():
 
 @pytest.mark.parametrize('matrix,weights,directions,v,reason', [
     ([[1]], [1], ['max'], .5, 'two alternatives'),
-    ([[1, 1], [0, 2], [2, 0]], [.5, .5], ['max', 'max'], 1, 'no discriminating'),
-    ([[1, 0, 0], [0, 1, 1], [0, 0, 1]], [1/3] * 3, ['max'] * 3, 0, 'no discriminating'),
-    ([[10, 0], [0, 10], [0, 0]], [.5, .5], ['max', 'max'], .5, 'shared lead'),
 ])
 def test_undefined_or_unrepresentable_cases_require_policy(matrix, weights, directions, v, reason):
     with pytest.raises(VikorUndefinedError, match=reason):
@@ -150,8 +147,16 @@ def test_adapter_preserves_raw_contract_and_expert_average(monkeypatch):
     result = run.run_vikor({'one': [[1, 3], [2, 4], [5, 6]], 'two': [[1, 3], [2, 4], [5, 6]]},
                            [.5, .5], ['min', 'max'])
     assert set(result) == {'collective_matrix', 'matrix_used', 'collective_scores', 'collective_ranking',
-                           'flow_s', 'flow_r', 'flow_q', 'solution', 'v', 'weights_used', 'plots_graphic'}
+                           'flow_s', 'flow_r', 'flow_q', 'solution', 'v', 'weights_used', 'plots_graphic', 'vikorRanking'}
     assert result['collective_matrix'] == result['matrix_used'] == [[1, 3], [2, 4], [5, 6]]
+
+
+def test_coincident_expert_projection_uses_zero_distances(monkeypatch):
+    from models.vikor import run
+    monkeypatch.setattr(run, 'get_plots_graphics_from_matrices',
+                        lambda *args, **kwargs: pytest.fail('zero-distance MDS is unnecessary'))
+    result = run.run_vikor({'one': [[0], [1]], 'two': [[0], [1]]}, [1], ['max'])
+    assert result['plots_graphic'] == {'expert_points': [[0.0, 0.0], [0.0, 0.0]], 'collective_point': [0.0, 0.0]}
 
 
 def test_two_alternatives_one_criterion_and_tied_leaders():
@@ -159,3 +164,44 @@ def test_two_alternatives_one_criterion_and_tied_leaders():
     assert result['collective_scores'] == [0, 1]
     assert result['solution'] == [[2, 0]]
     assert _compromise([0, 0, 1], [1, 0, 0], [F(0), F(0), F(1)]) == [0, 1]
+
+
+@pytest.mark.parametrize('matrix,weights,v,ranks,status,leaders,last', [
+    ([[1, 1], [0, 2], [2, 0]], [.5, .5], 1, [1, 1, 1], 'no-discrimination', [], []),
+    ([[1, 0, 0], [0, 1, 1], [0, 0, 1]], [1/3] * 3, 0, [1, 1, 1], 'no-discrimination', [], []),
+    ([[1, 1], [1, 1]], [.5, .5], .5, [1, 1], 'no-discrimination', [], []),
+    ([[10, 0], [0, 10], [0, 0]], [.5, .5], .5, [1, 1, 3], 'shared-lead', [0, 1], [2]),
+    ([[10], [5], [0], [0]], [1], .5, [1, 2, 3, 3], 'ranked', [0], [2, 3]),
+    ([[10], [10], [5], [0], [0]], [1], .5, [1, 1, 3, 4, 4], 'shared-lead', [0, 1], [3, 4]),
+])
+def test_versioned_tie_groups_and_permutations(matrix, weights, v, ranks, status, leaders, last):
+    directions = ['max'] * len(weights)
+    actual = numeric_vikor(matrix, weights, directions, v)
+    evidence = actual['vikorRanking']
+    assert evidence == {'version': 1, 'status': status, 'ranks': ranks,
+                        'leaderIndices': leaders, 'lastIndices': last}
+    if status == 'no-discrimination' or any(len(set(col)) == 1 for col in zip(*matrix)):
+        assert actual['solution'] == []
+    permutation = list(reversed(range(len(matrix))))
+    other = numeric_vikor([matrix[i] for i in permutation], weights, directions, v)['vikorRanking']
+    assert [other['ranks'][permutation.index(i)] for i in range(len(matrix))] == ranks
+    assert {permutation[i] for i in other['leaderIndices']} == set(leaders)
+    assert {permutation[i] for i in other['lastIndices']} == set(last)
+
+
+def test_near_ties_use_exact_q_before_display_rounding():
+    result = numeric_vikor([[1], [0.9999999999999], [0]], [1], ['max'])
+    assert result['vikorRanking']['ranks'] == [1, 2, 3]
+    assert result['vikorRanking']['leaderIndices'] == [0]
+    collapsed = numeric_vikor([[1, 1], [1, 0], [0, 0]], [1, 1e-18], ['max', 'max'])
+    assert collapsed['collective_scores'][0] == collapsed['collective_scores'][1]
+    assert collapsed['vikorRanking']['ranks'] == [1, 2, 3]
+
+
+def test_equal_q_can_result_from_opposing_nonflat_terms():
+    result = numeric_vikor([[0, 1, 1], [1, 0, 0]], [.4, .3, .3], ['max'] * 3, .5)
+    assert by_id(result['flow_s']) == [.4, .6]
+    assert by_id(result['flow_r']) == [.4, .3]
+    assert by_id(result['flow_q']) == [.5, .5]
+    assert result['vikorRanking']['status'] == 'no-discrimination'
+    assert result['solution'] == []

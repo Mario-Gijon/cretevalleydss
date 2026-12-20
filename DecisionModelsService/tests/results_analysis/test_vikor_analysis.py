@@ -110,6 +110,8 @@ def test_new_native_result_is_read_without_reexecution(monkeypatch):
     execution = ctx['rounds'][0]['execution']
     raw = run.run_vikor({'expert': [[1, 3000], [2, 3750], [5, 4500]]}, [.5, .5], ['min', 'max'])
     execution['result']['rawOutput'] = raw
+    for row in execution['result']['standardResult']['rankedAlternatives']:
+        row['rank'] = raw['vikorRanking']['ranks'][int(row['alternativeId'][1:]) - 1]
     facts = analyze_issue(ctx)['facts']
     assert facts['available']
     assert facts['compromise']['status'] == 'verified'
@@ -134,7 +136,7 @@ def test_dss_extension_is_labeled_without_certifying_a_paper_compromise(monkeypa
     raw = run.run_vikor({'expert': [[1, 1], [1, 2], [1, 3]]}, [.5, .5], ['min', 'max'])
     execution['result']['rawOutput'] = raw
     execution['result']['standardResult']['rankedAlternatives'] = [
-        {'alternativeId': f'a{i+1}', 'name': f'Alternative {i+1}', 'rank': rank, 'score': raw['collective_scores'][i]}
+        {'alternativeId': f'a{i+1}', 'name': f'Alternative {i+1}', 'rank': raw['vikorRanking']['ranks'][i], 'score': raw['collective_scores'][i]}
         for rank, i in enumerate(raw['collective_ranking'], 1)]
     facts = analyze_issue(ctx)['facts']
     assert facts['available'] and facts['method'] == 'dss_flat_terms_extension'
@@ -142,3 +144,28 @@ def test_dss_extension_is_labeled_without_certifying_a_paper_compromise(monkeypa
     assert facts['keyFindings'][1]['title'] == 'DSS flat-term extension'
     raw['solution'] = [[3, 0]]
     assert not extract_vikor_evidence(ctx)['available']
+
+
+def test_synthetic_demo_findings_are_exact_and_distinct():
+    from models.vikor.executor import _output
+    from models.vikor.numeric_contract import numeric_vikor
+    matrix = [[10, 10, 10], [4, 2, 4], [0, 0, 0]]
+    ids, names = ['a1', 'a2', 'a3'], ['North design', 'Central design', 'South design']
+    criteria = [{'id': 'c1', 'name': 'Capacity', 'type': 'benefit'},
+                {'id': 'c2', 'name': 'Cost', 'type': 'cost'},
+                {'id': 'c3', 'name': 'Reliability', 'type': 'benefit'}]
+    weights = [.325, .35, .325]
+    raw = numeric_vikor(matrix, weights, ['max', 'min', 'max'])
+    raw.update(collective_matrix=matrix, matrix_used=matrix, plots_graphic={})
+    result = _output(run_result=raw, alternative_ids=ids, alternative_names=names,
+                     criterion_ids=[c['id'] for c in criteria])
+    ctx = {'rounds': [{'phase': 2, 'execution': {
+        'input': {'context': {'alternatives': [{'id': i, 'name': n} for i, n in zip(ids, names)],
+                              'criteria': criteria},
+                  'modelParameters': {'v': .5, 'weights': dict(zip(['c1', 'c2', 'c3'], weights))}},
+        'result': {'rawOutput': result['rawOutput'], 'standardResult': result}}}]}
+    assert [card['text'] for card in analyze_issue(ctx)['facts']['keyFindings']] == [
+        'North design has the lowest S, while Central design has the lowest R.',
+        'The verified compromise set contains North design, Central design. The advantage condition fails and the stability condition passes.',
+        'At v = 0.5, Q weights normalized S at 50.0% and normalized R at 50.0%.',
+    ]
