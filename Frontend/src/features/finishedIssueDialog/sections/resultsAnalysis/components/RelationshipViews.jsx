@@ -4,6 +4,7 @@ import { finishedIssueScrollbarSx } from "../resultsAnalysis.styles.js";
 const tableSx = {
   width: "100%", borderCollapse: "separate", borderSpacing: 0.5, tableLayout: "fixed",
   "& th": { textAlign: "left", overflowWrap: "anywhere", fontWeight: 700, p: 0.75 },
+  "& thead th:not(:first-child)": { textAlign: "center" },
   "& td": { textAlign: "center", p: 0.5, verticalAlign: "middle" },
 };
 const shown = (n) => n > 0 && n < 0.000005 ? "<0.00001" : String(Number(n.toFixed(5)));

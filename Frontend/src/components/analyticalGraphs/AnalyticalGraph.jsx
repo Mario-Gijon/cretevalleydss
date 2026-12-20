@@ -45,7 +45,7 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
   return <Box data-testid={`analytical-graph-${visualization.type}`}>
     <Typography component="h3" variant={titleVariant} sx={titleVariant === "subtitle1" ? { fontWeight: 800 } : undefined}>{title}</Typography>
     <VisualizationReadingGuide>{readingGuide.text}</VisualizationReadingGuide>
-    {visualization.type === "heatmap" && chartMinWidth ? <Typography variant="caption" color="text.secondary">
+    {visualization.type === "heatmap" && chartMinWidth && visualization.key !== "topsis-collective-performance-profile" ? <Typography variant="caption" color="text.secondary">
       Scroll the table to see all columns when needed.
     </Typography> : null}
     {accessible && !table && visualization.type !== "image" ? <Box className="chart-data-focus" tabIndex={0} role="group"

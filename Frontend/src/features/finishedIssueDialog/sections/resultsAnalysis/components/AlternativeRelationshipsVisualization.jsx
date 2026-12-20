@@ -42,7 +42,8 @@ function Matrix({ map, scale, detail }) {
     {pager("Rows", rowPage, setRowPage)}{pager("Columns", colPage, setColPage)}
     <Box tabIndex={0} role="region" aria-label="Distance matrix, scroll for more" sx={{ overflow: "auto", maxWidth: "100%" }}>
       <Box component="table" aria-label="Distances between alternatives" sx={{ borderCollapse: "separate", borderSpacing: 0.5, width: "100%", tableLayout: "fixed", minWidth: 120 + cols.length * 100,
-        "& th": { overflowWrap: "anywhere", textAlign: "center", p: 0.5 }, "& td": { textAlign: "center", p: 0.25 } }}>
+        "& th": { overflowWrap: "anywhere", textAlign: "left", p: 0.5 },
+        "& thead th:not(:first-child)": { textAlign: "center" }, "& td": { textAlign: "center", p: 0.25 } }}>
 
         <thead><tr><th scope="col">Alternative</th>{cols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.key}><th scope="row">{r.label}</th>{cols.map((c) => {

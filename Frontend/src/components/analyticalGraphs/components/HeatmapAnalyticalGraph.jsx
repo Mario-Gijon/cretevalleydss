@@ -87,6 +87,7 @@ const HeatmapAnalyticalGraph = ({ visualization, accessible = false }) => {
       sx={{ width: "100%", minWidth: Math.max(300, 150 + data.columns.length * 105), tableLayout: "fixed",
         borderCollapse: "separate", borderSpacing: 0.5,
         "& th": { textAlign: "left", overflowWrap: "anywhere", p: 0.75 },
+        ...((topsisProfile || alternativeRelationships) && { "& thead th:not(:first-child)": { textAlign: "center" } }),
         "& td": { textAlign: "center", p: 0.25, verticalAlign: "middle" } }}>
       <thead><tr><th scope="col" style={{ width: "min(30%, 220px)" }}>Alternative</th>
         {data.columns.map((column) => <th key={column.key} scope="col">
