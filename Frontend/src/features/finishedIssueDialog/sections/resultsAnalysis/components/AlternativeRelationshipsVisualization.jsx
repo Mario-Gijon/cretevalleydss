@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import { visuallyHidden } from "@mui/utils";
 import { Box, Button, ClickAwayListener, IconButton, Tooltip, FormControl, InputLabel, MenuItem, Select, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { buildRelationshipViews, relationshipLeaders, relationshipNeighbors } from "../logic/alternativeRelationshipViews.js";
 import { hasAlternativeRelationshipsVisualization } from "../logic/hasAlternativeRelationshipsVisualization.js";
@@ -65,11 +66,9 @@ function Bars({ map, anchor, setAnchor, scale }) {
   const leaders = relationshipLeaders(map);
   const selected = byKey.has(anchor) ? anchor : leaders[0].key;
   const neighbors = relationshipNeighbors(map, selected);
-  const [neighbor, setNeighbor] = useState(null);
-  const picked = neighbors.find((p) => p.other === neighbor);
   const values = neighbors.map((p) => p.absolute);
   const visualization = {
-    orientation: "horizontal", formatValue: shown, xAxis: { label: "Distance" }, yAxis: { label: "Alternative" },
+    orientation: "horizontal", hideLegend: true, formatValue: shown, xAxis: { label: "Distance" }, yAxis: { label: "Alternative" },
     valueAxis: { min: 0, max: scale },
     data: { categories: neighbors.map((p) => byKey.get(p.other).label), series: [{ label: "Distance", values }] },
   };
@@ -79,12 +78,9 @@ function Bars({ map, anchor, setAnchor, scale }) {
       <Select labelId={`${id}-anchor`} label="Alternative" value={selected} onChange={(e) => setAnchor(e.target.value)}>
         {map.alternatives.map((a) => <MenuItem key={a.key} value={a.key}>{a.label}</MenuItem>)}
       </Select></FormControl>
-    <FormControl size="small" fullWidth><InputLabel id={`${id}-neighbor`}>Explore a pair</InputLabel>
-      <Select labelId={`${id}-neighbor`} label="Explore a pair" value={picked?.other || ""} onChange={(e) => setNeighbor(e.target.value)}>
-        <MenuItem value="" disabled>Select a neighbor</MenuItem>
-        {neighbors.map((p) => <MenuItem key={p.other} value={p.other}>{byKey.get(p.other).label}</MenuItem>)}
-      </Select></FormControl>
-    <Typography role="status" variant="body2">{picked ? `${byKey.get(picked.other).label} · ${shown(picked.absolute)}` : ""}</Typography>
+    <Box component="ul" aria-label="Distances from the selected alternative" sx={visuallyHidden}>
+      {neighbors.map((pair) => <li key={pair.other}>{byKey.get(pair.other).label}: {shown(pair.absolute)}</li>)}
+    </Box>
     <Box sx={{ height: Math.max(220, neighbors.length * 36 + 70), width: "100%", minWidth: 0 }}>
       <BarAnalyticalGraph visualization={visualization} />
     </Box>

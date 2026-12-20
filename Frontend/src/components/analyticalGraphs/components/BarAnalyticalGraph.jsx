@@ -34,7 +34,7 @@ const BarAnalyticalGraph = ({ visualization }) => {
       axis.grid = { ...axis.grid, color: theme.palette.divider };
     }
   }
-  if (visualization.alternativeColors) chartOptions.plugins.legend.display = false;
+  if (visualization.alternativeColors || visualization.hideLegend) chartOptions.plugins.legend.display = false;
   const categoryColors = visualization.alternativeColors ? categories.map((_, i) =>
     alternativeColor(data.categoryIds?.length === categories.length ? data.categoryIds[i] : null, visualization.alternativeColors)) : null;
   return <Bar
