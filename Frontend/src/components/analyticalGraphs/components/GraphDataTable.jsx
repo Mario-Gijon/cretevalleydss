@@ -11,12 +11,18 @@ const tableSx = { borderCollapse: "collapse", width: "100%", "& th, & td": {
 } };
 
 // Canvas charts and hover tooltips also have a keyboard-readable data view.
-export default function GraphDataTable({ visualization }) {
+export default function GraphDataTable({ visualization, accessible = false }) {
   const data = visualization?.data;
   if (!data) return null;
   let headings = [];
   let rows = [];
-  if (Array.isArray(data.rows) && Array.isArray(data.columns) && Array.isArray(data.values)) {
+  if (accessible && Array.isArray(data.items)) {
+    headings = ["Item", "Value"];
+    rows = data.items.map((item) => [label(item.label || item.key), valueText(item.value)]);
+  } else if (accessible && Array.isArray(data.axes) && Array.isArray(data.series)) {
+    headings = ["Axis", ...data.series.map((series) => label(series.label || series.key))];
+    rows = data.axes.map((axis, i) => [label(axis), ...data.series.map((series) => valueText(series.values?.[i]))]);
+  } else if (Array.isArray(data.rows) && Array.isArray(data.columns) && Array.isArray(data.values)) {
     headings = ["Row", "Column", "Value", "Details"];
     rows = data.rows.flatMap((row, i) => data.columns.map((column, j) => [
       label(row), label(column), valueText(data.values[i]?.[j]), detailsText(data.details?.[i]?.[j]),
@@ -34,14 +40,20 @@ export default function GraphDataTable({ visualization }) {
     ]));
   }
   if (!rows.length) return null;
+  const table = <Box sx={{ overflowX: "auto", maxWidth: "100%" }}>
+    <Box component="table" sx={tableSx} aria-label={visualization.title || "Chart data"}>
+      <thead><tr>{headings.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
+      <tbody>{rows.map((row, i) => <tr key={i}>{row.map((cell, j) => j === 0
+        ? <th key={j} scope="row">{cell}</th> : <td key={j}>{cell}</td>)}</tr>)}</tbody>
+    </Box>
+  </Box>;
+  if (accessible) return <Box className="chart-data-table" sx={{
+    position: "absolute", width: "1px", height: "1px", p: 0, m: -1, overflow: "hidden",
+    clipPath: "inset(50%)", whiteSpace: "nowrap",
+    ".chart-data-focus:focus-within &": { position: "static", width: "100%", height: "auto", m: 0, overflow: "visible", clipPath: "none", whiteSpace: "normal" },
+  }}>{table}</Box>;
   return <Box component="details" sx={{ mt: 0.75, "& summary": { cursor: "pointer", color: "secondary.light" } }}>
     <summary>View chart data</summary>
-    <Box sx={{ overflowX: "auto", maxWidth: "100%" }}>
-      <Box component="table" sx={tableSx} aria-label={visualization.title || "Chart data"}>
-        <thead><tr>{headings.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
-        <tbody>{rows.map((row, i) => <tr key={i}>{row.map((cell, j) => j === 0
-          ? <th key={j} scope="row">{cell}</th> : <td key={j}>{cell}</td>)}</tr>)}</tbody>
-      </Box>
-    </Box>
+    {table}
   </Box>;
 }

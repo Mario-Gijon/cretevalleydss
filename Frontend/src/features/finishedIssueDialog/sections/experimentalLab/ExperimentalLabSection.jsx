@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, FormControl, InputLabel, MenuItem, Select, Slider, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useAuthContext } from "../../../../context/auth/auth.context";
-import { AnalyticalGraph } from "../../../../components/analyticalGraphs";
+import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
+import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
+import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import FinalResultRanking from "../dashboard/components/FinalResultRanking.jsx";
 import { experimentalLabClient } from "../../../../services/experimentalLab.service.js";
 import { createIssueScenario } from "../../../../services/issue.service.js";
 import { useFinishedIssueDialogContext } from "../../context/finishedIssueDialog.context";
@@ -135,77 +139,86 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onVi
     }
   };
   const canSave = account?.id === issue.owner?.id;
-  const chart = result && status === "ready" ? {
-    key: "topsis-numeric-closeness", type: "bar", orientation: "horizontal",
-    title: "Relative closeness (C)", valueAxis: { min: 0, max: 1 },
-    xAxis: { label: "Relative closeness (C)" }, yAxis: { label: "Alternative" },
-    data: { categories: contract.alternatives, series: [{ key: "closeness", label: "Relative closeness", values: result.scores }] },
-  } : null;
-  return <Stack spacing={2} sx={{ minWidth: 0, maxWidth: 1000, mx: "auto" }}>
+  const ranking = result && status === "ready" ? result.ranking.map((i) => ({
+    id: contract.alternativeIds[i], name: contract.alternatives[i], position: result.ranks[i], score: result.scores[i],
+  })) : null;
+  const entered = mode === "single" ? vector : values.map(parseLabWeight);
+  const sum = entered?.every((value) => value !== null) ? entered.reduce((a, b) => a + b, 0) : null;
+  return <Stack spacing={2} sx={{ minWidth: 0, width: "100%" }}>
     <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} gap={1}>
       <Box><Typography variant="h5" component="h2">Experimental Lab</Typography>
         <Typography color="text.secondary">Explore exact TOPSIS results without changing the official execution.</Typography></Box>
-      <Button onClick={onViewBase}>View official base in Analysis</Button>
+      <Button color="secondary" startIcon={<VisibilityOutlinedIcon />} onClick={onViewBase}>View official base in Analysis</Button>
     </Stack>
     {data.status === "partial" && <Alert severity="info">Some sampled results are unavailable. You can still run an exact experiment.</Alert>}
-    <ToggleButtonGroup exclusive size="small" value={mode} aria-label="Weight editing mode"
-      onChange={(_, next) => { if (next && !saving) reset(index, next); }}>
-      <ToggleButton value="single">One criterion</ToggleButton><ToggleButton value="vector">Full vector</ToggleButton>
-    </ToggleButtonGroup>
-    {mode === "single" ? <Stack spacing={1.5}>
-      <FormControl size="small" fullWidth disabled={saving}><InputLabel id="lab-criterion">Criterion</InputLabel>
-        <Select labelId="lab-criterion" label="Criterion" value={index} onChange={(event) => reset(Number(event.target.value))}>
-          {contract.criteria.map((label, i) => <MenuItem key={contract.criterionIds[i]} value={i}>{label}</MenuItem>)}
-        </Select></FormControl>
-      <TextField label="Weight (0–1)" type="number" value={single} disabled={saving}
-        inputProps={{ step: "any", min: 0, max: 1 }} onChange={(e) => { dirty(); setSingle(e.target.value); }} />
-      <Slider aria-label="Criterion weight" min={0} max={1} step={0.01} value={weight ?? 0} disabled={saving}
-        onChange={(_, value) => { dirty(); setSingle(String(value)); }} />
-      <Typography variant="body2" color="text.secondary">Other weights are redistributed proportionally to their base values.</Typography>
-    </Stack> : <Stack spacing={1}>{contract.criteria.map((label, i) => <TextField key={contract.criterionIds[i]}
-      label={label} type="number" value={values[i] ?? ""} disabled={saving} inputProps={{ step: "any", min: 0, max: 1 }}
-      onChange={(e) => { dirty(); setValues((old) => old.map((v, j) => i === j ? e.target.value : v)); }} />)}</Stack>}
-    {!vector && <Alert severity="warning">Enter valid weights between 0 and 1. A full vector must sum to 1.</Alert>}
-    <Box>
-      <Typography variant="subtitle2">Current configuration</Typography>
-      <Box component="table" aria-label="Current weight configuration" sx={tableSx}>
-        <thead><tr><th>Criterion</th><th>Weight</th></tr></thead>
-        <tbody>{contract.criteria.map((label, i) => <tr key={contract.criterionIds[i]}>
-          <th scope="row">{label}</th><td>{String((status === "ready" ? result?.weights : vector)?.[i] ?? "—")}</td>
-        </tr>)}</tbody>
-      </Box>
-    </Box>
-    <Stack direction="row" gap={1} flexWrap="wrap">
-      <Button variant="contained" onClick={run} disabled={!vector || status === "loading" || saving}>Run</Button>
-      <Button variant="outlined" onClick={() => reset()} disabled={saving}>Reset to base</Button>
-    </Stack>
-    <Box aria-live="polite">
-      {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress size={18} /><Typography>Calculating…</Typography></Stack>}
-      {status === "edited" && <Typography color="text.secondary">Run to calculate these weights.</Typography>}
-      {["pending", "error", "stale"].includes(status) && <Alert severity={status === "pending" ? "info" : "error"}
-        action={status === "stale" ? <Button onClick={onReload}>Reload</Button> : undefined}>{message}</Alert>}
-      {chart && <Stack spacing={1}>
-        {!result.discriminates && <Alert severity="info">These weights do not distinguish the alternatives.</Alert>}
-        <AnalyticalGraph visualization={chart} chartHeight={{ xs: 280, sm: 340 }} />
-        <Box component="table" aria-label="Exact ranking" sx={tableSx}>
-          <thead><tr><th>Rank</th><th>Alternative</th><th>Closeness</th></tr></thead>
-          <tbody>{result.ranking.map((i) => <tr key={contract.alternativeIds[i]}><td>{result.ranks[i]}</td>
-            <th scope="row">{contract.alternatives[i]}</th><td>{String(result.scores[i])}</td></tr>)}</tbody>
-        </Box>
-        <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>Result hash {result.hash}</Typography>
+    <Stack component="section" aria-label="Input" spacing={1.5} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
+      <Typography variant="h6" component="h3">Input</Typography>
+      <ToggleButtonGroup exclusive size="small" color="secondary" value={mode} aria-label="Weight editing mode"
+        onChange={(_, next) => { if (next && !saving) reset(index, next); }}>
+        <ToggleButton value="single">One criterion</ToggleButton><ToggleButton value="vector">Full vector</ToggleButton>
+      </ToggleButtonGroup>
+      {mode === "single" ? <Stack spacing={1}>
+        <FormControl color="secondary" size="small" fullWidth disabled={saving}><InputLabel id="lab-criterion">Criterion</InputLabel>
+          <Select labelId="lab-criterion" label="Criterion" value={index} onChange={(event) => reset(Number(event.target.value))}>
+            {contract.criteria.map((label, i) => <MenuItem key={contract.criterionIds[i]} value={i}>{label}</MenuItem>)}
+          </Select></FormControl>
+        <TextField color="secondary" label="Weight (0–1)" type="number" value={single} disabled={saving}
+          inputProps={{ step: "any", min: 0, max: 1 }} onChange={(e) => { dirty(); setSingle(e.target.value); }} />
+        <Slider color="secondary" aria-label="Criterion weight" min={0} max={1} step={0.01} value={weight ?? 0} disabled={saving}
+          onChange={(_, value) => { dirty(); setSingle(String(value)); }} />
+        <Typography variant="body2" color="text.secondary">Other weights are redistributed proportionally to their base values.</Typography>
+      </Stack> : <Stack spacing={1}>
+        <Typography variant="body2" color="text.secondary">Edit each weight directly. The full vector must sum to 1.</Typography>
+        {contract.criteria.map((label, i) => <Box key={contract.criterionIds[i]} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "minmax(120px, 1fr) minmax(100px, 2fr)" }, alignItems: "center", gap: 1 }}>
+          <TextField color="secondary" label={label} type="number" value={values[i] ?? ""} disabled={saving}
+            inputProps={{ step: "any", min: 0, max: 1 }} onChange={(e) => { dirty(); setValues((old) => old.map((v, j) => i === j ? e.target.value : v)); }} />
+          <Slider color="secondary" aria-label={`${label} weight`} min={0} max={1} step={0.01}
+            value={parseLabWeight(values[i]) ?? 0} disabled={saving} onChange={(_, value) => {
+              dirty(); setValues((old) => old.map((v, j) => i === j ? String(value) : v));
+            }} />
+        </Box>)}
       </Stack>}
-    </Box>
+      {!vector && <Alert severity="warning">Enter valid weights between 0 and 1. A full vector must sum to 1.</Alert>}
+      <Box>
+        <Typography variant="subtitle2">Current configuration</Typography>
+        <Box component="table" aria-label="Current weight configuration" sx={tableSx}>
+          <thead><tr><th scope="col">Criterion</th><th scope="col">Weight</th></tr></thead>
+          <tbody>{contract.criteria.map((label, i) => <tr key={contract.criterionIds[i]}>
+            <th scope="row">{label}</th><td>{String(entered?.[i] ?? "—")}</td>
+          </tr>)}</tbody>
+          <tfoot><tr><th scope="row">Sum</th><td>{sum === null ? "—" : String(sum)}</td></tr></tfoot>
+        </Box>
+      </Box>
+      <Stack direction="row" gap={1} flexWrap="wrap">
+        <Button color="secondary" variant="contained" startIcon={<PlayArrowRoundedIcon />} onClick={run} disabled={!vector || status === "loading" || saving}>Run</Button>
+        <Button color="secondary" variant="outlined" startIcon={<RestartAltRoundedIcon />} onClick={() => reset()} disabled={saving}>Reset to base</Button>
+      </Stack>
+    </Stack>
+    <Stack component="section" aria-label="Experimental result" spacing={1} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
+      <Typography variant="h6" component="h3">Experimental result (Relative closeness C)</Typography>
+      <Box aria-live="polite">
+        {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress size={18} /><Typography>Calculating…</Typography></Stack>}
+        {status === "edited" && <Typography color="text.secondary">Run to calculate these weights.</Typography>}
+        {["pending", "error", "stale"].includes(status) && <Alert severity={status === "pending" ? "info" : "error"}
+          action={status === "stale" ? <Button color="secondary" onClick={onReload}>Reload</Button> : undefined}>{message}</Alert>}
+      </Box>
+      {ranking && <Box>
+        {!result.discriminates && <Alert severity="info">These weights do not distinguish the alternatives.</Alert>}
+        <Typography variant="caption" color="text.secondary">Bars use the fixed C scale from 0 to 1.</Typography>
+        <FinalResultRanking ranking={ranking} scale="unit" label="Experimental result ranking" />
+      </Box>}
+    </Stack>
     {canSave && <Stack spacing={1.25} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Save as a scenario</Typography>
-      <TextField label="Scenario name" value={name} disabled={saving} inputProps={{ maxLength: 120 }}
+      <TextField color="secondary" label="Scenario name" value={name} disabled={saving} inputProps={{ maxLength: 120 }}
         onChange={(e) => { setName(e.target.value); request.current = null; setSaveMessage(""); setSaveRestart(false); }} />
-      <TextField label="Description" value={description} disabled={saving} multiline inputProps={{ maxLength: 320 }}
+      <TextField color="secondary" label="Description" value={description} disabled={saving} multiline inputProps={{ maxLength: 320 }}
         onChange={(e) => { setDescription(e.target.value); request.current = null; setSaveMessage(""); setSaveRestart(false); }} />
-      <Button variant="outlined" onClick={save} disabled={saving || saveRestart || status !== "ready" || !result || !name.trim() || saveMessage === "Scenario saved."}>
+      <Button color="secondary" variant="outlined" startIcon={<SaveOutlinedIcon />} onClick={save} disabled={saving || saveRestart || status !== "ready" || !result || !name.trim() || saveMessage === "Scenario saved."}>
         {saving ? "Saving…" : "Save scenario"}
       </Button>
       {saveMessage && <Typography role="status">{saveMessage}</Typography>}
-      {saveRestart && <Button onClick={() => { request.current = null; setSaveRestart(false); setSaveMessage(""); }}>Start a new save request</Button>}
+      {saveRestart && <Button color="secondary" onClick={() => { request.current = null; setSaveRestart(false); setSaveMessage(""); }}>Start a new save request</Button>}
     </Stack>}
   </Stack>;
 }

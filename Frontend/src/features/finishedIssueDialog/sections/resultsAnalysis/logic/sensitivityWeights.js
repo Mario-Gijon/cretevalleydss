@@ -27,6 +27,7 @@ export function readSensitivityContract(data, context) {
     records?.find((record) => record.id === id)?.name || `${kind} ${index + 1}`);
   return {
     token: data.base, count, base, criterionIds: data.criterionIds, alternativeIds: data.alternativeIds,
+    colorIds: [...new Set([...(context?.alternatives || []).map((entry) => entry.id), ...data.alternativeIds])],
     criteria: names(data.criterionIds, context.criteria, "Criterion"),
     alternatives: names(data.alternativeIds, context.alternatives, "Alternative"),
     sampled: data.showLab === true && ["ready", "partial"].includes(data.status)

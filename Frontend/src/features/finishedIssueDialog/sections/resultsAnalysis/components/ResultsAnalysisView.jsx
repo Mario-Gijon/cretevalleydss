@@ -7,7 +7,7 @@ import ResultsAnalysisNavigation from "./ResultsAnalysisNavigation";
 import ExecutionSelectionToolbar from "./ExecutionSelectionToolbar";
 import ExperimentalLabSection from "../../experimentalLab/ExperimentalLabSection.jsx";
 
-const ResultsAnalysisView = ({ data, selection, navigation, reload }) => {
+const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) => {
   const activeView = isResultsAnalysisView(navigation.activeView)
     && (navigation.activeView !== RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB || navigation.showLab)
     ? navigation.activeView
@@ -26,7 +26,7 @@ const ResultsAnalysisView = ({ data, selection, navigation, reload }) => {
       {data.selected.filter((execution) => execution.doesNotDiscriminate).map((execution) => (
         <Alert key={execution.key} severity="info">{execution.displayLabel} does not distinguish the alternatives. All alternatives share the same rank.</Alert>
       ))}
-      {activeView === RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS ? <VisualizationsPanel visualizations={data.visualizations} executions={data.selected} /> : null}
+      {activeView === RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS ? <VisualizationsPanel visualizations={data.visualizations} executions={data.selected} labData={labData} /> : null}
       {activeView === RESULTS_ANALYSIS_VIEWS.INTERPRETATION ? <InterpretationPanel executions={data.selected} /> : null}
       </>}
       </Box>

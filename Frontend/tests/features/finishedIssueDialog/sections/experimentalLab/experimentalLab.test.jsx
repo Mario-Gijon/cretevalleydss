@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({ run: vi.fn(), read: vi.fn(), save: vi.fn() }))
 vi.mock("../../../../../src/services/experimentalLab.service.js", () => ({ experimentalLabClient: { read: mocks.read, run: mocks.run } }));
 vi.mock("../../../../../src/services/issue.service.js", () => ({ createIssueScenario: mocks.save }));
 vi.mock("../../../../../src/context/auth/auth.context", () => ({ useAuthContext: () => ({ value: { id: "owner" } }) }));
-vi.mock("../../../../../src/components/analyticalGraphs", () => ({ AnalyticalGraph: () => <div>Closeness chart</div> }));
 import { LabEditor } from "../../../../../src/features/finishedIssueDialog/sections/experimentalLab/ExperimentalLabSection.jsx";
 import { parseLabWeights } from "../../../../../src/features/finishedIssueDialog/sections/experimentalLab/labWeights.js";
 import { useExperimentalLabAvailability } from "../../../../../src/features/finishedIssueDialog/hooks/useExperimentalLabAvailability.js";
@@ -23,7 +22,7 @@ const issue = { id: "1".repeat(24), owner: { id: "owner" }, enableExperimentalLa
 const renderEditor = () => render(<LabEditor issue={issue} data={data} refreshPayload={vi.fn()} showSnackbarAlert={vi.fn()} onViewBase={vi.fn()} onReload={vi.fn()} />);
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 
-beforeEach(() => { vi.clearAllMocks(); });
+beforeEach(() => { mocks.run.mockReset(); mocks.read.mockReset(); mocks.save.mockReset(); });
 
 describe("Experimental Lab in Analysis", () => {
   it("only exposes the sibling tab when allowed and resets navigation when removed", () => {
@@ -73,11 +72,11 @@ describe("Experimental Lab in Analysis", () => {
     expect(mocks.run).toHaveBeenCalledWith(issue.id, base, { criterionId: "x", weight: .63123456789 });
     fireEvent.change(weight, { target: { value: "0.67" } });
     await act(async () => first.resolve({ success: true, data: { status: "ready", entry } }));
-    expect(screen.queryByText("Closeness chart")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Experimental result ranking" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     await screen.findByText(/Calculation is pending/);
     fireEvent.click(screen.getByRole("button", { name: "Reset to base" }));
-    expect(screen.getByText("Closeness chart")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Experimental result ranking" })).toBeInTheDocument();
     expect(weight.value).toBe("0.6");
   });
 
@@ -93,7 +92,7 @@ describe("Experimental Lab in Analysis", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
     fireEvent.change(screen.getByRole("spinbutton", { name: "Quality" }), { target: { value: ".3" } });
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByText("Closeness chart");
+    await screen.findByRole("table", { name: "Experimental result ranking" });
     fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "Generation focus" } });
     fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
     await screen.findByText(/Save is pending/);
@@ -106,13 +105,47 @@ describe("Experimental Lab in Analysis", () => {
     expect(JSON.stringify(a)).not.toContain("scores");
   });
 
+  it("keeps full-vector sliders and exact fields synchronized without renormalizing", () => {
+    renderEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Full vector" }));
+    const cost = screen.getByRole("spinbutton", { name: "Cost" });
+    const quality = screen.getByRole("spinbutton", { name: "Quality" });
+    fireEvent.change(screen.getByRole("slider", { name: "Cost weight" }), { target: { value: "0.7" } });
+    expect(cost.value).toBe("0.7");
+    expect(quality.value).toBe("0.4");
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+    expect(screen.getByRole("table", { name: "Current weight configuration" })).toHaveTextContent("1.1");
+    fireEvent.change(quality, { target: { value: "0.3123456789" } });
+    expect(cost.value).toBe("0.7");
+    fireEvent.change(quality, { target: { value: "0.3" } });
+    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Reset to base" }));
+    expect(cost.value).toBe("0.6");
+    expect(quality.value).toBe("0.4");
+    expect(screen.queryByText(/Result hash/)).not.toBeInTheDocument();
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it("shows explicit tied positions and fixed C bars in a single result", () => {
+    const tied = { ...entry, scores: [.4, .4], ranks: [1, 1], ranking: [1, 0], discriminates: false };
+    render(<LabEditor issue={issue} data={{ ...data, entries: [tied] }} />);
+    const table = screen.getByRole("table", { name: "Experimental result ranking" });
+    expect(table).toHaveTextContent("0.4");
+    expect(table.querySelectorAll('[role="row"]')).toHaveLength(3);
+    const rows = table.querySelectorAll('[role="row"]');
+    expect(rows[1].querySelector('[role="cell"]')).toHaveTextContent("1");
+    expect(rows[2].querySelector('[role="cell"]')).toHaveTextContent("1");
+    expect(screen.getByLabelText("C scale from 0 to 1")).toBeInTheDocument();
+    expect(screen.getByText(/Bars use the fixed C scale/)).toBeInTheDocument();
+  });
+
   it("shows a calculation error without saving an old result", async () => {
     mocks.run.mockResolvedValue({ success: false, status: 409, message: "Base changed" });
     renderEditor();
     fireEvent.change(screen.getByRole("spinbutton", { name: /Weight/ }), { target: { value: ".8" } });
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     await screen.findByText("Base changed");
-    expect(screen.queryByText("Closeness chart")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Experimental result ranking" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
   });
 

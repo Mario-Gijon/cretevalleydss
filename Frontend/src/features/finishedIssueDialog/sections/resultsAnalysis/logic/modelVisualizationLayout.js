@@ -45,11 +45,10 @@ export const getVisualizationLayout = (visualization) => {
     if (visualization.orientation === "horizontal") {
       return {
         span: 1,
-        chartHeight: dynamicChartHeight(
-          categoryCount,
-          HORIZONTAL_BAR_CATEGORY_HEIGHT,
-          HORIZONTAL_BAR_CHROME_HEIGHT
-        ),
+        chartHeight: typeof visualization.key === "string" && visualization.key.startsWith("topsis-")
+          ? { xs: Math.max(DYNAMIC_CHART_MIN_HEIGHT, categoryCount * HORIZONTAL_BAR_CATEGORY_HEIGHT + HORIZONTAL_BAR_CHROME_HEIGHT),
+            sm: Math.max(DYNAMIC_CHART_MIN_HEIGHT, categoryCount * HORIZONTAL_BAR_CATEGORY_HEIGHT + HORIZONTAL_BAR_CHROME_HEIGHT) }
+          : dynamicChartHeight(categoryCount, HORIZONTAL_BAR_CATEGORY_HEIGHT, HORIZONTAL_BAR_CHROME_HEIGHT),
       };
     }
     return { span: 1, chartHeight: chartHeight(), chartMinWidth: categoricalChartWidth(categoryCount, 72, 6) };

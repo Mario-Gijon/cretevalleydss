@@ -118,6 +118,12 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
     available: !unavailableReason,
     unavailableReason,
     sourcePhase: execution?.sourcePhase ?? null,
+    phaseResults: execution?.phaseResults ?? [],
+    alternativeColorIds: asArray(payload?.alternatives).map((alternative) => alternative.id),
+    modelApiKey: execution?.model?.technical?.apiModelKey
+      ?? (execution?.model?.id && execution.model.id === payload?.models?.base?.id
+        ? payload.models.base.technical?.apiModelKey : null)
+      ?? execution?.modelSpecificOutput?.apiModelKey ?? null,
     phaseLabel: formatFinishedIssuePhaseLabel({ phase: execution?.sourcePhase, orderedPhases: execution?.phaseResults?.map((result) => result.phase) }),
     // Keep the controlled stored result and its persisted Generic Analysis
     // together. The visualization builder may use Generic Analysis only when

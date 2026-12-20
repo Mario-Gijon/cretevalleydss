@@ -25,7 +25,7 @@ import { buildGenericRankingMovement } from "../logic/buildGenericRankingMovemen
 import { RANKING_ALTERNATIVE_COLORS } from "../logic/rankingAlternativeColors.js";
 import { buildVisualizationLayout } from "../logic/modelVisualizationLayout.js";
 import { compareVisualizationScales, groupCorrespondingVisualizations } from "../logic/compareVisualizationScales.js";
-import { buildModelAnalysisSections, scopedEntities, sectionsForExecution, visualizationsForScope } from "../logic/modelAnalysisSections.js";
+import { buildModelAnalysisSections, scopedEntities, visualizationsForScope } from "../logic/modelAnalysisSections.js";
 import { getVisualizationReadingGuide } from "../logic/visualizationReadingGuides.js";
 import { buildGeneralVisualizationsLayout } from "../logic/buildGeneralVisualizationsLayout.js";
 import { buildProjectedExpertDistances } from "../logic/buildProjectedExpertDistances.js";
@@ -626,12 +626,8 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
 
 const VisualizationPane = ({ descriptor, execution, index, compactTitle }) => {
   const { chartHeight, chartMinWidth } = buildVisualizationLayout([descriptor])[0];
-  const alternatives = sectionsForExecution(execution, "alternativeEvaluation").flatMap((section) => section.visualizations);
-  const anchor = alternatives.find((item) => item.key === "topsis-numeric-closeness")
-    || alternatives.find((item) => item.key === "topsis-numeric-ideal-distances");
   return <Box key={typeof descriptor?.key === "string" && descriptor.key ? descriptor.key : `${execution.key}-visualization-${index}`} data-testid="alternative-evaluation-visualization-pane" sx={{ minWidth: 0, width: "100%" }}>
-    <AnalyticalGraph visualization={descriptor} chartHeight={chartHeight} chartMinWidth={chartMinWidth} titleVariant={compactTitle ? "subtitle1" : "h6"} />
-    {execution.sensitivity && anchor && descriptor?.key === anchor.key && <CriterionSensitivity key={execution.sensitivity.issueId} context={execution.sensitivity} />}
+    <AnalyticalGraph dataView="accessible" visualization={descriptor} chartHeight={chartHeight} chartMinWidth={chartMinWidth} titleVariant={compactTitle ? "subtitle1" : "h6"} />
   </Box>;
 };
 
@@ -641,11 +637,12 @@ const SectionPanes = ({ visualizations, execution, stacked = false, leadFullWidt
   for (let index = 0; index < layouts.length; index += 1) {
     const current = layouts[index];
     const next = layouts[index + 1];
-    if (leadFullWidth && index === 0) rows.push([current]);
-    else if (leadFullWidth && !forceFullWidth && !stacked && next) {
+    if (current.visualization?.key === "topsis-collective-performance-profile") rows.push([current]);
+    else if (leadFullWidth && index === 0) rows.push([current]);
+    else if (leadFullWidth && !forceFullWidth && !stacked && next && next.visualization?.key !== "topsis-collective-performance-profile") {
       rows.push([current, next]);
       index += 1;
-    } else if (!forceFullWidth && !stacked && current.span === 1 && next?.span === 1) {
+    } else if (!forceFullWidth && !stacked && current.span === 1 && next?.span === 1 && next.visualization?.key !== "topsis-collective-performance-profile") {
       rows.push([current, next]);
       index += 1;
     } else rows.push([current]);
@@ -730,7 +727,7 @@ const StageVisualizations = ({ executions, stage }) => {
   return <Box><Typography variant="h5" component="h2" sx={{ mb: 0.4, fontWeight: 900 }}>{stage.title}</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 1.2 }}>{stage.description}</Typography><Stack spacing={1.4}>{sections.map((section) => <SemanticSection key={section.id} section={section} />)}</Stack></Box>;
 };
 
-const VisualizationsPanel = ({ visualizations = {}, executions = [] }) => {
+const VisualizationsPanel = ({ visualizations = {}, executions = [], labData }) => {
   const hasRankingEvolution = executionWithVisualization(
     executions,
     "rankingEvolution",
@@ -805,6 +802,9 @@ const VisualizationsPanel = ({ visualizations = {}, executions = [] }) => {
         </Box>
       </Box>
       {MODEL_ANALYSIS_STAGES.map((stage) => <StageVisualizations key={stage.key} executions={executions} stage={stage} />)}
+      {executions.find((execution) => execution.key === "base" && execution.sensitivity)?.sensitivity && <CriterionSensitivity
+        key={executions.find((execution) => execution.key === "base").sensitivity.issueId}
+        context={executions.find((execution) => execution.key === "base").sensitivity} labData={labData} />}
     </Stack>
   );
 };

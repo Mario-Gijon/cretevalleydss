@@ -19,6 +19,10 @@ vi.mock("../../../../../src/components/analyticalGraphs", () => ({
   HeatmapAnalyticalGraph: ({ visualization }) => <div data-testid="alternative-relationships-heatmap" data-phase={visualization?.phase} data-values={JSON.stringify(visualization?.data?.values)} data-labels={JSON.stringify(visualization?.data?.rows?.map((row) => row.label))}>{visualization?.data?.rows?.map((row) => row.label).join("|")}</div>,
 }));
 
+vi.mock("../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/CriterionSensitivity.jsx", () => ({
+  default: () => <section aria-label="Weight Sensitivity">Weight Sensitivity</section>,
+}));
+
 import VisualizationsPanel from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/VisualizationsPanel.jsx";
 import { buildGeneralVisualizationsLayout } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/buildGeneralVisualizationsLayout.js";
 
@@ -165,21 +169,13 @@ describe("VisualizationsPanel", () => {
     expect(screen.getByText("Alternative evaluation visualizations")).toBeInTheDocument();
   });
 
-  it("renders each model-specific visualization as an isolated dashboard card", () => {
-    render(<ThemeProvider theme={createTheme()}><VisualizationsPanel
-      executions={[
-        { key: "base", displayLabel: "Base", modelName: "Base model", alternativeEvaluationAnalysis: { analysis: { visualizations: [{ key: "base-chart", type: "bar" }] } } },
-        { key: "scenario", displayLabel: "Scenario A", modelName: "Scenario model", alternativeEvaluationAnalysis: { analysis: { visualizations: [{ key: "scenario-chart-1", type: "line" }, { key: "scenario-chart-2", type: "radar" }] } } },
-      ]}
-      visualizations={{ mode: "single", consensus: { enabled: false } }}
-    /></ThemeProvider>);
-
-    expect(screen.getAllByTestId("model-analysis-semantic-section")).toHaveLength(1);
-    expect(screen.getAllByTestId("semantic-section-scenario")).toHaveLength(2);
-    expect(screen.getAllByTestId("semantic-section-scenario-divider")).toHaveLength(1);
-    expect(screen.getByText("Base")).toBeInTheDocument();
-    expect(screen.getByText("Scenario A")).toBeInTheDocument();
+  it("groups model visualizations by corresponding descriptor across executions", () => {
+    render(<VisualizationsPanel executions={[
+      { key: "base", displayLabel: "Base", alternativeEvaluationAnalysis: { analysis: { visualizations: [{ key: "base-chart", type: "bar" }] } } },
+      { key: "scenario", displayLabel: "Scenario A", alternativeEvaluationAnalysis: { analysis: { visualizations: [{ key: "scenario-chart-1", type: "line" }, { key: "scenario-chart-2", type: "radar" }] } } },
+    ]} visualizations={{ mode: "comparison", consensus: { enabled: false } }} />);
     expect(screen.getAllByTestId("analytical-graph").map((graph) => graph.dataset.key)).toEqual(["base-chart", "scenario-chart-1", "scenario-chart-2"]);
+    expect(screen.getAllByTestId("visualization-unavailable-state")).toHaveLength(3);
   });
 
   it("uses a stronger semantic heading for multi-graph sections and no redundant heading for a singleton", () => {
@@ -262,36 +258,23 @@ describe("VisualizationsPanel", () => {
     expect(screen.getAllByTestId("semantic-section-pane-row")).toHaveLength(3);
   });
 
-  it("uses one full-width visualization row per execution column for two generic executions", () => {
+  it("compares corresponding generic visualizations for two executions", () => {
     const sections = [{ id: "generic-comparison", title: "Generic comparison", order: 0, visualizations: [{ key: "first", type: "pie" }, { key: "second", type: "pie" }] }];
-    render(<ThemeProvider theme={createTheme()}><VisualizationsPanel
-      executions={[
-        { key: "left", displayLabel: "Left", alternativeEvaluationAnalysis: { analysis: { sections } } },
-        { key: "right", displayLabel: "Right", alternativeEvaluationAnalysis: { analysis: { sections } } },
-      ]}
-      visualizations={{ mode: "comparison", expertCollectiveComparison: { presentation: "unavailable", footerMessage: "Unavailable" }, consensus: { enabled: false } }}
-    /></ThemeProvider>);
-
-    expect(screen.getAllByTestId("semantic-section-scenario")).toHaveLength(2);
-    expect(screen.getAllByTestId("semantic-section-scenario-divider")).toHaveLength(1);
-    expect(screen.getAllByTestId("semantic-section-pane-row")).toHaveLength(4);
-    expect(screen.queryByTestId("semantic-section-pane-divider")).not.toBeInTheDocument();
-    screen.getAllByTestId("alternative-evaluation-visualization-pane").forEach((pane) => {
-      expect(pane).toHaveStyle({ width: "100%", minWidth: "0" });
-    });
+    render(<VisualizationsPanel executions={[
+      { key: "left", displayLabel: "Left", alternativeEvaluationAnalysis: { analysis: { sections } } },
+      { key: "right", displayLabel: "Right", alternativeEvaluationAnalysis: { analysis: { sections } } },
+    ]} visualizations={{ mode: "comparison", consensus: { enabled: false } }} />);
+    expect(screen.getAllByTestId("alternative-evaluation-visualization-pane")).toHaveLength(4);
+    expect(screen.getAllByText("Left")).toHaveLength(2);
+    expect(screen.getAllByText("Right")).toHaveLength(2);
   });
 
-  it("keeps three outer execution columns while stacking generic visualizations within each one", () => {
-    const sectionFor = (key) => ({ key, displayLabel: key, alternativeEvaluationAnalysis: { analysis: { sections: [{ id: "not-model-specific", title: "Shared concept", order: 0, visualizations: [{ key: "one", type: "pie" }, { key: "two", type: "pie" }] }] } } });
-    render(<ThemeProvider theme={createTheme()}><VisualizationsPanel
-      executions={[sectionFor("First"), sectionFor("Second"), sectionFor("Third")]}
-      visualizations={{ mode: "comparison", expertCollectiveComparison: { presentation: "unavailable", footerMessage: "Unavailable" }, consensus: { enabled: false } }}
-    /></ThemeProvider>);
-
-    expect(screen.getAllByTestId("semantic-section-scenario")).toHaveLength(3);
-    expect(screen.getAllByTestId("semantic-section-scenario-divider")).toHaveLength(2);
-    expect(screen.getAllByTestId("semantic-section-pane-row")).toHaveLength(6);
-    expect(screen.queryByTestId("semantic-section-pane-divider")).not.toBeInTheDocument();
+  it("keeps all three executions in each comparison", () => {
+    const sectionFor = (key) => ({ key, displayLabel: key, alternativeEvaluationAnalysis: { analysis: { sections: [{ id: "shared", title: "Shared concept", visualizations: [{ key: "one", type: "pie" }, { key: "two", type: "pie" }] }] } } });
+    render(<VisualizationsPanel executions={[sectionFor("First"), sectionFor("Second"), sectionFor("Third")]}
+      visualizations={{ mode: "comparison", consensus: { enabled: false } }} />);
+    expect(screen.getAllByTestId("alternative-evaluation-visualization-pane")).toHaveLength(6);
+    for (const name of ["First", "Second", "Third"]) expect(screen.getAllByText(name)).toHaveLength(2);
   });
 
   it("shows unavailable execution model visualizations without fabricating graphs", () => {
@@ -306,6 +289,20 @@ describe("VisualizationsPanel", () => {
     expect(screen.getAllByTestId("analytical-graph")).toHaveLength(1);
     expect(screen.getAllByTestId("visualization-unavailable-state")).toHaveLength(1);
     expect(screen.queryByText("Expected behaviour")).not.toBeInTheDocument();
+  });
+
+  it("places Weight Sensitivity once after all alternative evaluation graphs in comparisons", () => {
+    const section = { id: "result", title: "Result", visualizations: [{ key: "topsis-numeric-closeness", type: "bar" }, { key: "last-chart", type: "scatter" }] };
+    const base = { key: "base", displayLabel: "Base", sensitivity: { issueId: "issue" }, alternativeEvaluationAnalysis: { analysis: { sections: [section] } } };
+    const scenario = { key: "scenario", displayLabel: "Scenario", alternativeEvaluationAnalysis: { analysis: { sections: [section] } } };
+    const { rerender } = render(<VisualizationsPanel executions={[base, scenario]} visualizations={{ mode: "comparison", consensus: { enabled: false } }} />);
+    const sensitivity = screen.getByRole("region", { name: "Weight Sensitivity" });
+    expect(screen.getAllByRole("region", { name: "Weight Sensitivity" })).toHaveLength(1);
+    for (const graph of screen.getAllByTestId("analytical-graph")) {
+      expect(graph.compareDocumentPosition(sensitivity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    rerender(<VisualizationsPanel executions={[scenario]} visualizations={{ mode: "single", consensus: { enabled: false } }} />);
+    expect(screen.queryByRole("region", { name: "Weight Sensitivity" })).not.toBeInTheDocument();
   });
 
   it("omits model-specific visualizations when no selected execution provides descriptors", () => {
@@ -343,8 +340,9 @@ describe("VisualizationsPanel", () => {
     expect(screen.getByRole("button", { name: "DISTANCES" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("projected-distance-bars")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reset zoom" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("alternative-relationships-heatmap")).toHaveAttribute("data-phase", "1");
-    expect(screen.getByTestId("alternative-relationships-heatmap")).toHaveAttribute("data-values", "[[null,0.23],[0.23,null]]");
+    const matrix = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
+    expect(within(matrix).getByText("0.23")).toBeInTheDocument();
+    expect(screen.getByText("Round 1")).toBeInTheDocument();
     expect(screen.getByTestId("alternative-relationships-section")).toBeInTheDocument();
     const primaryRow = screen.getByTestId("general-visualization-primary-row");
     expect(primaryRow).toHaveAttribute("data-consensus-layout", "disabled");
@@ -354,8 +352,8 @@ describe("VisualizationsPanel", () => {
     expect(primaryRow.compareDocumentPosition(relationshipRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByTestId("alternative-relationships-section")).toHaveLength(1);
     expect(within(screen.getByTestId("alternative-relationships-section")).queryByTestId("alternative-relationship-scale")).not.toBeInTheDocument();
-    expect(within(screen.getByTestId("alternative-relationships-section")).getByTestId("visualization-reading-guide")).toHaveTextContent(/relative to the observed score range/);
-    expect(screen.getByText(/not a percentage of superiority/)).toBeInTheDocument();
+    expect(screen.getByText(/relative to the observed score range/)).toBeInTheDocument();
+    expect(screen.getByText(/cannot be compared across executions/)).toBeInTheDocument();
     expect(screen.queryByText("Relationship network")).not.toBeInTheDocument();
     expect(screen.getByText(/axes are not geographic coordinates/)).toBeInTheDocument();
     expect(screen.queryByText(/projection distances, not geographic distances/)).not.toBeInTheDocument();
@@ -410,7 +408,7 @@ describe("VisualizationsPanel", () => {
     expect(consensus.compareDocumentPosition(relationshipRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByTestId("alternative-relationships-section")).toHaveLength(1);
     expect(screen.getByRole("combobox", { name: "Phase" })).toBeInTheDocument();
-    expect(within(relationships).getByTestId("visualization-reading-guide")).toHaveTextContent(/relative to the observed score range/);
+    expect(within(relationships).getAllByText(/relative to the observed score range/).length).toBeGreaterThan(0);
   });
 
   it("does not render missing consensus or expert slots and still shows the relationship heatmap", () => {
@@ -466,17 +464,13 @@ describe("VisualizationsPanel", () => {
       }}
     /></ThemeProvider>);
 
-    const heatmaps = screen.getAllByTestId("alternative-relationships-heatmap");
-    expect(heatmaps).toHaveLength(2);
-    expect(heatmaps[0]).toHaveAttribute("data-phase", "1");
-    expect(heatmaps[0]).toHaveAttribute("data-values", "[[null,0.7],[0.7,null]]");
-    expect(heatmaps[1]).toHaveAttribute("data-values", "[[null,0.4],[0.4,null]]");
-    expect(screen.getByText("Base execution")).toBeInTheDocument();
-    expect(screen.getByText("Scenario A")).toBeInTheDocument();
-
+    const matrices = screen.getAllByRole("table", { name: "Triangular alternative relationships matrix" });
+    expect(matrices).toHaveLength(2);
+    expect(within(matrices[0]).getByText("0.7")).toBeInTheDocument();
+    expect(within(matrices[1]).getByText("0.4")).toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Phase" }));
     fireEvent.click(screen.getByRole("option", { name: "Initial" }));
-    expect(screen.getAllByTestId("alternative-relationships-heatmap")[0]).toHaveAttribute("data-values", "[[null,0.2],[0.2,null]]");
+    expect(within(screen.getAllByRole("table", { name: "Triangular alternative relationships matrix" })[0]).getByText("0.2")).toBeInTheDocument();
   });
 
   it("renders partial relationship data with missing pairs distinct from zero", () => {
@@ -500,13 +494,10 @@ describe("VisualizationsPanel", () => {
       visualizations={{ mode: "single", consensus: { enabled: false } }}
     /></ThemeProvider>);
 
-    expect(screen.getByTestId("alternative-relationships-heatmap")).toHaveAttribute(
-      "data-values",
-      "[[null,0,null],[0,null,null],[null,null,null]]",
-    );
-    expect(screen.getByTestId("alternative-relationships-missing-pairs")).toHaveTextContent(
-      "not treated as zero",
-    );
+    const matrix = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
+    expect(within(matrix).getByText("0")).toBeInTheDocument();
+    expect(within(matrix).getAllByText("—")).toHaveLength(2);
+    expect(screen.getByText(/Unavailable pairs are shown with a dash/)).toBeInTheDocument();
   });
 
   it("shows equal score values without assigning them a comparative color advantage", () => {
@@ -529,13 +520,8 @@ describe("VisualizationsPanel", () => {
       visualizations={{ mode: "single", consensus: { enabled: false } }}
     /></ThemeProvider>);
 
-    expect(screen.getByTestId("alternative-relationships-heatmap")).toHaveAttribute(
-      "data-values",
-      "[[null,0],[0,null]]",
-    );
-    expect(screen.getByTestId("alternative-relationships-equal-phase")).toHaveTextContent(
-      "scores in this phase are equal",
-    );
+    expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
+    expect(screen.getByText(/All relative separations are zero/)).toBeInTheDocument();
   });
 
   it("does not show a misleading chart for globally degenerate scores or absent descriptors", () => {
@@ -555,8 +541,8 @@ describe("VisualizationsPanel", () => {
       visualizations={{ mode: "single", consensus: { enabled: false } }}
     /></ThemeProvider>);
 
-    expect(screen.getByTestId("alternative-relationships-degenerate")).toBeInTheDocument();
-    expect(screen.queryByTestId("alternative-relationships-heatmap")).not.toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
+    expect(screen.getByText(/All relative separations are zero/)).toBeInTheDocument();
 
     rerender(<ThemeProvider theme={createTheme()}><VisualizationsPanel
       executions={[{ key: "base", displayLabel: "Base", genericAnalysis: { visualizations: [] } }]}
@@ -599,10 +585,10 @@ describe("VisualizationsPanel", () => {
       visualizations={{ mode: "single", consensus: { enabled: false } }}
     /></ThemeProvider>);
 
-    const heatmap = screen.getByTestId("alternative-relationships-heatmap");
-    expect(JSON.parse(heatmap.getAttribute("data-labels"))).toHaveLength(12);
-    expect(heatmap).toHaveAttribute("data-values", expect.stringContaining("0.08333333333333333"));
-    expect(screen.getByTestId("alternative-relationships-heatmap-viewport")).toBeInTheDocument();
+    const matrix = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
+    expect(within(matrix).getAllByRole("row")).toHaveLength(12);
+    expect(within(matrix).getAllByText("0.083333")).toHaveLength(11);
+    expect(within(matrix).getByText(/Alternative 11 with a deliberately long/)).toBeInTheDocument();
   });
 
   it("shows only the available map without a selector when distances are unavailable", () => {

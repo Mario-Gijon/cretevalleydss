@@ -97,6 +97,13 @@ describe("getVisualizationLayout", () => {
     }).chartHeight).toEqual({ xs: 800, sm: 800 });
   });
 
+  it("gives TOPSIS horizontal bars room for every alternative", () => {
+    expect(getVisualizationLayout({
+      key: "topsis-numeric-closeness", type: "bar", orientation: "horizontal",
+      data: { categories: Array.from({ length: 100 }, (_, index) => index) },
+    }).chartHeight).toEqual({ xs: 3304, sm: 3304 });
+  });
+
   it("keeps line charts compact with their existing dense-point minimum width", () => {
     expect(getVisualizationLayout({ type: "line", data: { x: Array.from({ length: 10 }, (_, index) => index) } })).toEqual({ span: 1, chartHeight: { xs: 300, sm: 320 }, chartMinWidth: 680 });
   });

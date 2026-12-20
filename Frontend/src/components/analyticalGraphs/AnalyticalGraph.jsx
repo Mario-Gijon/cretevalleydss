@@ -19,7 +19,7 @@ const graphViewportSx = {
 };
 const graphContentSx = (chartMinWidth) => ({ height: "100%", minWidth: chartMinWidth || 0, width: "100%" });
 
-const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVariant = "h6" }) => {
+const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVariant = "h6", dataView = "disclosure" }) => {
   if (!visualization || typeof visualization !== "object") {
     return <Alert severity="info">This visualization is unavailable.</Alert>;
   }
@@ -34,18 +34,28 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
     ? visualization.title.trim()
     : readingGuide.title;
 
+  const accessible = dataView === "accessible";
+  const table = accessible && visualization.type === "heatmap";
+  const graph = <Box sx={table ? { ...finishedIssueScrollbarSx, width: "100%", overflowX: "auto" } : graphFrameSx(chartHeight)}>
+    <Box data-testid="analytical-graph-viewport" sx={table ? { minWidth: 0 } : visualization.type === "heatmap" ? { ...graphViewportSx, overflowY: "auto" } : graphViewportSx}>
+      <Box sx={table ? { width: "100%" } : graphContentSx(chartMinWidth)}><Renderer visualization={visualization} accessible={table} /></Box>
+    </Box>
+  </Box>;
+
   return <Box data-testid={`analytical-graph-${visualization.type}`}>
     <Typography component="h3" variant={titleVariant} sx={titleVariant === "subtitle1" ? { fontWeight: 800 } : undefined}>{title}</Typography>
     <VisualizationReadingGuide>{readingGuide.text}</VisualizationReadingGuide>
     {visualization.type === "heatmap" && chartMinWidth ? <Typography variant="caption" color="text.secondary">
       Scroll the table to see all columns when needed.
     </Typography> : null}
-    <Box sx={graphFrameSx(chartHeight)}>
-      <Box data-testid="analytical-graph-viewport" sx={visualization.type === "heatmap" ? { ...graphViewportSx, overflowY: "auto" } : graphViewportSx}>
-        <Box sx={graphContentSx(chartMinWidth)}><Renderer visualization={visualization} /></Box>
-      </Box>
-    </Box>
-    <GraphDataTable visualization={visualization} />
+    {accessible && !table && visualization.type !== "image" ? <Box className="chart-data-focus" tabIndex={0} role="group"
+      aria-label={`${title} chart and data`} onPointerDown={(event) => {
+        if (event.pointerType === "touch") event.currentTarget.focus({ preventScroll: true });
+      }}>
+      {graph}
+      <Typography variant="caption" color="text.secondary">Focus or tap the chart to show its data table.</Typography>
+      <GraphDataTable visualization={visualization} accessible />
+    </Box> : <>{graph}{!accessible && <GraphDataTable visualization={visualization} />}</>}
   </Box>;
 };
 
