@@ -32,17 +32,18 @@ def _compromise(s, r, q):
         return [i for i in order if q[i] - q[first] < threshold]
     if stability:
         return [first]
-    if len(order) > 2 and q[second] == q[order[2]]:
-        raise VikorUndefinedError('VIKOR compromise is ambiguous at the second-place tie')
+    if len(order) > 2 and 1.0 - float(q[second]) == 1.0 - float(q[order[2]]):
+        return None  # The 2004 rule would require an arbitrary second choice.
     return [first, second]
 
 
 def numeric_vikor(matrix, weights, directions, v=0.5):
     """Compute S, R, Q and the 2004 compromise set in input order.
 
-    This function never reads or changes saved executions. Ordinal flow rows
-    retain the input order for equal values. A tie affecting set membership is
-    rejected until a policy is agreed.
+    This function never reads or changes saved executions. The DSS extension
+    gives flat terms zero contribution without redistributing weights or v.
+    An empty solution marks an uncertified set. A shared lead cannot be
+    represented safely by the current Final Result and is rejected.
     """
     if not isinstance(matrix, (list, tuple)) or not isinstance(weights, (list, tuple)):
         raise ValueError('VIKOR requires a matrix and weights')
@@ -61,19 +62,25 @@ def numeric_vikor(matrix, weights, directions, v=0.5):
         raise ValueError('VIKOR requires nonnegative weights and v between 0 and 1')
     columns = list(zip(*x))
     bounds = [(min(col), max(col)) for col in columns]
-    if any(low == high for low, high in bounds):
-        raise VikorUndefinedError('VIKOR constant criteria require an agreed policy')
-    losses = [[weight * ((high - value) if direction == 'max' else (value - low)) / (high - low)
+    flat_criterion = any(low == high and weight > 0 for (low, high), weight in zip(bounds, w))
+    losses = [[(weight * ((high - value) if direction == 'max' else (value - low)) / (high - low)
+                if high != low else Fraction(0))
                for value, weight, direction, (low, high) in zip(row, w, directions, bounds)] for row in x]
     s = [sum(row) for row in losses]
     r = [max(row) for row in losses]
     ds, dr = max(s) - min(s), max(r) - min(r)
-    if not ds or not dr:
-        raise VikorUndefinedError('VIKOR zero S or R range requires an agreed policy')
-    q = [strategy * (si - min(s)) / ds + (1 - strategy) * (ri - min(r)) / dr for si, ri in zip(s, r)]
+    if not ((strategy > 0 and ds) or (strategy < 1 and dr)):
+        raise VikorUndefinedError('VIKOR has no discriminating active term')
+    flat_active = flat_criterion or (strategy > 0 and not ds) or (strategy < 1 and not dr)
+    q = [(strategy * (si - min(s)) / ds if ds and strategy else Fraction(0))
+         + ((1 - strategy) * (ri - min(r)) / dr if dr and strategy < 1 else Fraction(0))
+         for si, ri in zip(s, r)]
     order = sorted(range(len(q)), key=q.__getitem__)
-    members = _compromise(s, r, q)
+    scores = [1.0 - float(value) for value in q]
+    if scores[order[0]] == scores[order[1]]:
+        raise VikorUndefinedError('VIKOR shared lead cannot be represented by the current Final Result')
+    members = None if flat_active else _compromise(s, r, q)
     return {'flow_s': _flow(s), 'flow_r': _flow(r), 'flow_q': _flow(q),
-            'solution': [[float(i + 1), float(q[i])] for i in members],
-            'collective_ranking': order, 'collective_scores': [1.0 - float(value) for value in q],
+            'solution': [[float(i + 1), float(q[i])] for i in (members or [])],
+            'collective_ranking': order, 'collective_scores': scores,
             'v': float(strategy), 'weights_used': [float(value) for value in w]}

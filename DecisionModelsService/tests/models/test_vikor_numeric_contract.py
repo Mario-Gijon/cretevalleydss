@@ -7,7 +7,7 @@ import pytest
 from pyDecision.algorithm import vikor_method
 
 from models.vikor.numeric_contract import VikorUndefinedError, _compromise, numeric_vikor
-from test_vikor_reference import reference
+from test_vikor_reference import compromise, reference
 
 
 def by_id(flow):
@@ -30,8 +30,7 @@ def test_conditions_and_exact_threshold():
     assert _compromise(s, r, [F(0), F(49, 100), F(1)]) == [0, 1]
     assert _compromise(s, r, [F(49, 100), F(0), F(1)]) == [1, 0]
     assert _compromise(s, r, [F(0), F(51, 100), F(1)]) == [0]
-    with pytest.raises(VikorUndefinedError, match='second-place'):
-        _compromise([1, 0, 2, 3], [1, 2, 0, 3], [F(0), F(2, 5), F(2, 5), F(1)])
+    assert _compromise([1, 0, 2, 3], [1, 2, 0, 3], [F(0), F(2, 5), F(2, 5), F(1)]) is None
 
 
 @pytest.mark.parametrize('v', [0, .25, .5, .75, 1])
@@ -71,15 +70,68 @@ def test_seeded_matrices_and_permutations_against_independent_reference():
     assert checked >= 80
 
 
-@pytest.mark.parametrize('matrix,weights,directions,reason', [
-    ([[1]], [1], ['max'], 'two alternatives'),
-    ([[1, 1], [1, 2]], [.5, .5], ['max', 'max'], 'constant criteria'),
-    ([[1, 1], [0, 2], [2, 0]], [.5, .5], ['max', 'max'], 'zero S or R'),
-    ([[1, 0, 0], [0, 1, 1], [0, 0, 1]], [1/3] * 3, ['max'] * 3, 'zero S or R'),
+@pytest.mark.parametrize('matrix,weights,directions,v,reason', [
+    ([[1]], [1], ['max'], .5, 'two alternatives'),
+    ([[1, 1], [0, 2], [2, 0]], [.5, .5], ['max', 'max'], 1, 'no discriminating'),
+    ([[1, 0, 0], [0, 1, 1], [0, 0, 1]], [1/3] * 3, ['max'] * 3, 0, 'no discriminating'),
+    ([[10, 0], [0, 10], [0, 0]], [.5, .5], ['max', 'max'], .5, 'shared lead'),
 ])
-def test_undefined_cases_require_policy(matrix, weights, directions, reason):
+def test_undefined_or_unrepresentable_cases_require_policy(matrix, weights, directions, v, reason):
     with pytest.raises(VikorUndefinedError, match=reason):
-        numeric_vikor(matrix, weights, directions)
+        numeric_vikor(matrix, weights, directions, v)
+
+
+def extension_reference(matrix, weights, directions, v):
+    # Independent DSS policy, applied to the rational inputs.
+    x = [[F(str(z)) for z in row] for row in matrix]
+    w = [F(str(z)) for z in weights]
+    v = F(str(v))
+    losses = []
+    for row in x:
+        terms = []
+        for j, value in enumerate(row):
+            column = [a[j] for a in x]
+            lo, hi = min(column), max(column)
+            if lo == hi:
+                terms.append(F(0))
+            else:
+                fraction = (hi - value) / (hi - lo) if directions[j] == 'max' else (value - lo) / (hi - lo)
+                terms.append(w[j] * fraction)
+        losses.append(terms)
+    s, r = [sum(a) for a in losses], [max(a) for a in losses]
+    def normalized(values, i):
+        return (values[i] - min(values)) / (max(values) - min(values)) if max(values) != min(values) else F(0)
+    q = [v * normalized(s, i) + (1 - v) * normalized(r, i) for i in range(len(x))]
+    return s, r, q
+
+
+@pytest.mark.parametrize('matrix,weights,directions,values', [
+    ([[1, 1], [0, 2], [2, 0]], [.5, .5], ['max', 'max'], [0, .25, .5]),
+    ([[1, 0, 0], [0, 1, 1], [0, 0, 1]], [1/3] * 3, ['max'] * 3, [.5, .75, 1]),
+    ([[1, 0], [1, 1]], [.5, .5], ['max', 'max'], [0, .5, 1]),
+])
+def test_dss_flat_terms_keep_weights_and_v_without_normative_set(matrix, weights, directions, values):
+    for v in values:
+        expected = extension_reference(matrix, weights, directions, v)
+        actual = numeric_vikor(matrix, weights, directions, v)
+        for key, values_expected in zip(('flow_s', 'flow_r', 'flow_q'), expected):
+            assert by_id(actual[key]) == pytest.approx([float(x) for x in values_expected])
+        assert actual['weights_used'] == weights and actual['v'] == v
+        s, r, q = expected
+        constant = any(len({row[j] for row in matrix}) == 1 and weights[j] > 0 for j in range(len(weights)))
+        flat_active = constant or (v > 0 and max(s) == min(s)) or (v < 1 and max(r) == min(r))
+        if flat_active:
+            assert actual['solution'] == []
+        else:
+            assert {int(row[0]) - 1 for row in actual['solution']} == set(compromise(s, r, q)[2])
+        order = list(reversed(range(len(matrix))))
+        reordered = numeric_vikor([matrix[i] for i in order], weights, directions, v)
+        assert [by_id(reordered['flow_q'])[order.index(i)] for i in range(len(order))] == pytest.approx([float(x) for x in expected[2]])
+
+
+def test_zero_weight_constant_does_not_change_the_normative_set():
+    result = numeric_vikor([[1, 0], [1, 1]], [0, 1], ['max', 'max'])
+    assert result['solution'] == [[2, 0]]
 
 
 @pytest.mark.parametrize('matrix,weights,directions,v', [

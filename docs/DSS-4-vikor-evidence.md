@@ -24,11 +24,10 @@ La autorización posterior permite sustituir pyDecision para nuevas ejecuciones 
 
 La prueba del ejemplo publicado obtiene ahora `solution = [A2]`. Los casos válidos comparan S/R/Q con el oráculo independiente y con el proveedor anterior. La lista de compromiso se compara con el oráculo, ya que el proveedor anterior presenta la discrepancia documentada.
 
-**Política pendiente de Paco y Mario.** Las ejecuciones nuevas rechazan explícitamente los casos indefinidos. Se propone revisar estas alternativas antes de habilitarlas:
+## Extensión DSS autorizada para ejecuciones nuevas
 
-- Criterio constante, por ejemplo `[[1,0],[1,1]]`. Omitirlo manteniendo los demás pesos evita dividir por cero y reduce S/R. Renormalizar cambiaría S/R. Hay que acordar qué interpretación se acepta.
-- Rango S o R nulo, como las dos matrices anteriores. Se propone declarar Q y compromiso indisponibles hasta acordar si puede omitirse el término constante y cómo tratar los extremos de v.
-- Empate en el segundo puesto cuando C1 pasa y C2 falla. Se propone incluir todas las alternativas empatadas en ese puesto. La selección de una por orden de entrada cambiaría con una permutación.
-- Una sola alternativa. Se propone mostrarla sin comparación ni compromiso VIKOR. El umbral 1/(n−1) no está definido.
+Un criterio constante de peso positivo aporta cero a S/R. Un término S o R plano y activo aporta cero a Q. Se conservan pesos y v. Los términos inactivos se omiten. Cuando interviene un término plano activo, `solution` queda vacío y el análisis identifica la extensión DSS sin certificar un compromiso normativo del artículo.
 
-¿Acepta Paco estas políticas y sus efectos, o deben mantenerse rechazadas? No se activan sin una decisión explícita.
+Si ningún término activo discrimina o Q deja un empate en cabeza, la ejecución nueva se rechaza. Por ejemplo, `[[10,0],[0,10],[0,0]]` con pesos iguales y v = 0,5 deja dos líderes iguales. El contrato de la versión 1 exige rangos ordinales y el resultado final destaca la primera fila. **Consulta pendiente** ¿Debe admitirse una cabecera compartida mediante un cambio autorizado del contrato y de esa vista? Se conserva el bloqueo actual. Si C1 pasa y C2 falla con empate en segundo lugar, el ranking representable se conserva y `solution` queda vacío. No se escoge una alternativa por su posición de entrada.
+
+Las pruebas contrastan esta extensión con un oráculo independiente, extremos de v y permutaciones. Los casos con términos activos planos quedan separados del compromiso normativo de 2004.
