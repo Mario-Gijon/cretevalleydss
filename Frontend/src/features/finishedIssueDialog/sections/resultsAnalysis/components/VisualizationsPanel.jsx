@@ -34,6 +34,7 @@ import { finishedIssueScrollbarSx } from "../resultsAnalysis.styles.js";
 import ProjectedExpertDistances from "./ProjectedExpertDistances.jsx";
 import ExpertProjectionData from "./ExpertProjectionData.jsx";
 import CriterionSensitivity from "./CriterionSensitivity.jsx";
+import VikorSensitivityPanel from "./VikorSensitivityPanel.jsx";
 import VisualizationUnavailableState from "./VisualizationUnavailableState.jsx";
 import VisualizationReadingGuide from "./VisualizationReadingGuide.jsx";
 
@@ -792,6 +793,7 @@ const VisualizationsPanel = ({ visualizations = {}, executions = [], labData, re
         </Box>
       </Box>
       {MODEL_ANALYSIS_STAGES.map((stage) => <StageVisualizations key={stage.key} executions={executions} stage={stage} />)}
+      {executions.map((execution) => <VikorSensitivityPanel key={execution.key} execution={execution} />)}
       {executions.find((execution) => execution.key === "base" && execution.sensitivity)?.sensitivity && <CriterionSensitivity
         key={executions.find((execution) => execution.key === "base").sensitivity.issueId}
         context={executions.find((execution) => execution.key === "base").sensitivity} labData={labData} />}
