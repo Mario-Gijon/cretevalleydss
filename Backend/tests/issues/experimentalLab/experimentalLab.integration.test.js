@@ -5,12 +5,13 @@ import { Issue } from "../../../models/Issues.js";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
 import { IssueExperimentalLab } from "../../../models/IssueExperimentalLabs.js";
+import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { IssueStateSnapshot } from "../../../models/IssueStateSnapshots.js";
 import { Notification } from "../../../models/Notifications.js";
 import { Participation } from "../../../models/Participations.js";
 import { ExitUserIssue } from "../../../models/ExitUserIssue.js";
 import { prepareIssueCreation } from "../../../modules/issues/creation/createIssue.js";
-import { getExperimentalLab, runExperimentalLab, tryPrepareExperimentalLab } from "../../../modules/issues/experimentalLab/experimentalLabService.js";
+import { getExperimentalLab, runExperimentalLab, tryPrepareExperimentalLab, getCriterionSensitivity, previewExperimentalLab } from "../../../modules/issues/experimentalLab/experimentalLabService.js";
 import { deleteIssueCascade } from "../../../modules/issues/lifecycle/deleteIssueCascade.js";
 import { createConfirmedUser, createIssueFixture, createIssueModel, createExpressionDomainFixture,
   buildCreateIssueInfo, persistPreparedIssueCreationInTransaction } from "../../setup/fixtures.js";
@@ -117,6 +118,49 @@ describe("finished lab", () => {
     await runExperimentalLab(request);
     expect(httpClient.post).toHaveBeenCalledTimes(1);
     expect(await IssueExperimentalLab.countDocuments()).toBe(0);
+  });
+
+  it("batches only the selected criterion with Lab off and never creates documents", async () => {
+    const f = await finished(false), httpClient = client();
+    const read = await getExperimentalLab(f.auth);
+    const input = { ...f.auth, body: { base: read.base, criterionId: "x" }, dependencies: { httpClient } };
+    const [first, second] = await Promise.all([getCriterionSensitivity(input), getCriterionSensitivity(input)]);
+    expect(first.samples).toHaveLength(11);
+    expect(first.samples.every((sample) => sample.status === "ready")).toBe(true);
+    expect(second.entries).toEqual(first.entries);
+    expect(httpClient.post).toHaveBeenCalledTimes(1);
+    const payload = httpClient.post.mock.calls[0][1];
+    expect(payload.variants.length).toBeLessThanOrEqual(11);
+    expect(new Set(payload.variants.map((variant) => variant.hash)).size).toBe(payload.variants.length);
+    expect(await IssueExperimentalLab.countDocuments({ issue: f.issue._id })).toBe(0);
+    expect(await IssueScenario.countDocuments({ issue: f.issue._id })).toBe(0);
+    expect(await IssueExecutionAttempt.countDocuments({ issue: f.issue._id })).toBe(1);
+    await expect(getCriterionSensitivity({ ...input, body: { ...input.body, criterionId: "unknown" } }))
+      .rejects.toMatchObject({ statusCode: 400 });
+    await expect(getCriterionSensitivity({ ...input, body: { ...input.body, base: { ...read.base, snapshotHash: "stale" } } }))
+      .rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("reuses Lab samples, computes missing samples and keeps previews out of persistent storage", async () => {
+    const f = await finished(), httpClient = client();
+    await tryPrepareExperimentalLab({ issue: f.issue, dependencies: { httpClient } });
+    const read = await getExperimentalLab(f.auth);
+    const calls = httpClient.post.mock.calls.length;
+    const input = { ...f.auth, body: { base: read.base, criterionId: "x" }, dependencies: { httpClient } };
+    const samples = await getCriterionSensitivity(input);
+    expect(samples.samples.every((sample) => sample.status === "ready")).toBe(true);
+    expect(httpClient.post).toHaveBeenCalledTimes(calls);
+    const removed = samples.samples.find((sample) => sample.weight === 0.8);
+    await IssueExperimentalLab.updateOne({ issue: f.issue._id }, { $pull: { entries: { hash: removed.hash } } });
+    const restored = await getCriterionSensitivity(input);
+    expect(restored.samples.find((sample) => sample.weight === 0.8).status).toBe("ready");
+    expect(httpClient.post).toHaveBeenCalledTimes(calls + 1);
+    expect(httpClient.post.mock.calls.at(-1)[1].variants).toHaveLength(1);
+    const before = await IssueExperimentalLab.findOne({ issue: f.issue._id }).lean();
+    await previewExperimentalLab({ ...input, body: { base: read.base, input: { criterionId: "x", weight: 0.812345 } } });
+    expect(await IssueExperimentalLab.findOne({ issue: f.issue._id }).lean()).toEqual(before);
+    expect(await IssueScenario.countDocuments({ issue: f.issue._id })).toBe(0);
+    expect(await IssueExecutionAttempt.countDocuments({ issue: f.issue._id })).toBe(1);
   });
 
   it("removes the lab when its issue is deleted", async () => {

@@ -1,8 +1,8 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ run: vi.fn(), read: vi.fn(), save: vi.fn() }));
-vi.mock("../../../../../src/services/experimentalLab.service.js", () => ({ experimentalLabClient: { read: mocks.read, run: mocks.run } }));
+const mocks = vi.hoisted(() => ({ preview: vi.fn(), run: vi.fn(), read: vi.fn(), save: vi.fn() }));
+vi.mock("../../../../../src/services/experimentalLab.service.js", () => ({ experimentalLabClient: { read: mocks.read, run: mocks.run, preview: mocks.preview } }));
 vi.mock("../../../../../src/services/issue.service.js", () => ({ createIssueScenario: mocks.save }));
 vi.mock("../../../../../src/context/auth/auth.context", () => ({ useAuthContext: () => ({ value: { id: "owner" } }) }));
 import { LabEditor } from "../../../../../src/features/finishedIssueDialog/sections/experimentalLab/ExperimentalLabSection.jsx";
@@ -19,10 +19,11 @@ const data = { version: 1, base, status: "ready", showLab: true, canRun: true, b
   alternativeNames: [{ id: "a", name: "A" }, { id: "b", name: "B" }] };
 const issue = { id: "1".repeat(24), owner: { id: "owner" }, enableExperimentalLab: true,
   experimentalLabCapability: { version: 1, contract: "topsisNumericWeightsV1" } };
-const renderEditor = () => render(<LabEditor issue={issue} data={data} refreshPayload={vi.fn()} showSnackbarAlert={vi.fn()} onViewBase={vi.fn()} onReload={vi.fn()} />);
+const renderEditor = () => render(<LabEditor issue={issue} data={data} refreshPayload={vi.fn()} showSnackbarAlert={vi.fn()} onReload={vi.fn()} />);
+const previewResponse = (entry, input) => ({ success: true, data: { status: "ready", base, input, hash: entry.hash, entry } });
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 
-beforeEach(() => { mocks.run.mockReset(); mocks.read.mockReset(); mocks.save.mockReset(); });
+beforeEach(() => { mocks.preview.mockReset(); mocks.run.mockReset(); mocks.read.mockReset(); mocks.save.mockReset(); });
 
 describe("Experimental Lab in Analysis", () => {
   it("only exposes the sibling tab when allowed and resets navigation when removed", () => {
@@ -61,99 +62,96 @@ describe("Experimental Lab in Analysis", () => {
     expect(screen.queryByRole("button", { name: "Save scenario" })).not.toBeInTheDocument();
   });
 
-  it("does not compute while editing, ignores stale results, and handles pending", async () => {
+  it("automatically coalesces edits, ignores stale results and keeps the previous ranking", async () => {
     const first = deferred();
-    mocks.run.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ success: true, data: { status: "pending" } });
+    mocks.preview.mockReturnValueOnce(first.promise)
+      .mockImplementationOnce((_id, _base, input) => Promise.resolve(previewResponse({ ...entry, hash: "new", weights: [.7, .3] }, input)));
     renderEditor();
-    const weight = screen.getByRole("spinbutton", { name: /Weight/ });
-    fireEvent.change(weight, { target: { value: "0.63123456789" } });
-    expect(mocks.run).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    expect(mocks.run).toHaveBeenCalledWith(issue.id, base, { criterionId: "x", weight: .63123456789 });
-    fireEvent.change(weight, { target: { value: "0.67" } });
-    await act(async () => first.resolve({ success: true, data: { status: "ready", entry } }));
-    expect(screen.queryByRole("table", { name: "Experimental result ranking" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByText(/Calculation is pending/);
+    expect(screen.queryByRole("button", { name: "Run" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Weight/ }), { target: { value: ".65" } });
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Weight/ }), { target: { value: ".7" } });
+    expect(screen.getByText(/Previous confirmed ranking/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "New" } });
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
+    expect(mocks.preview.mock.calls[0][3].aborted).toBe(true);
+    await act(async () => first.resolve({ success: true, data: { status: "ready", entry: { ...entry, weights: [.65, .35] } } }));
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save scenario" })).toBeEnabled());
+    expect(mocks.preview.mock.calls[1][2]).toEqual({ criterionId: "x", weight: .7 });
     fireEvent.click(screen.getByRole("button", { name: "Reset to base" }));
-    expect(screen.getByRole("table", { name: "Experimental result ranking" })).toBeInTheDocument();
-    expect(weight.value).toBe("0.6");
+    expect(screen.getByRole("spinbutton", { name: /Weight/ })).toHaveValue(.6);
+    expect(mocks.preview).toHaveBeenCalledTimes(2);
   });
 
-  it("validates full vectors and sends only the official result token and weights when saving", async () => {
+  it("validates full vectors without normalization and saves only the confirmed hash and vector", async () => {
     expect(parseLabWeights([".123456789", ".876543211"])).toEqual([.123456789, .876543211]);
-    expect(parseLabWeights([".6", ".5"])).toBeNull();
-    mocks.run.mockResolvedValue({ success: true, data: { status: "ready", entry: { ...entry, hash: "new", weights: [.7, .3] } } });
+    expect(parseLabWeights([".6", ".40000001"])).toBeNull();
+    mocks.preview.mockImplementation((_id, _base, input) => Promise.resolve(previewResponse({ ...entry, hash: "new", weights: [.7, .3] }, input)));
     mocks.save.mockResolvedValueOnce({ success: true, data: { status: "pending" } })
       .mockResolvedValueOnce({ success: true, data: { status: "ready", scenarioId: "saved" } });
     renderEditor();
     fireEvent.click(screen.getByRole("button", { name: "Full vector" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "Cost" }), { target: { value: ".7" } });
-    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+    expect(screen.getByText(/A full vector must sum to 1/)).toBeInTheDocument();
+    expect(mocks.preview).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("spinbutton", { name: "Quality" }), { target: { value: ".3" } });
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByRole("table", { name: "Experimental result ranking" });
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "Generation focus" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save scenario" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
     await screen.findByText(/Save is pending/);
     fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
     await screen.findByText("Scenario saved.");
-    const a = mocks.save.mock.calls[0][0], b = mocks.save.mock.calls[1][0];
-    expect(a).toEqual(b);
-    expect(a.experimentalLab).toEqual({ version: 1, base, hash: "new", requestId: expect.any(String),
+    expect(mocks.save.mock.calls[0][0]).toEqual(mocks.save.mock.calls[1][0]);
+    expect(mocks.save.mock.calls[0][0].experimentalLab).toEqual({ version: 1, base, hash: "new", requestId: expect.any(String),
       input: { weights: [{ criterionId: "x", weight: .7 }, { criterionId: "y", weight: .3 }] } });
-    expect(JSON.stringify(a)).not.toContain("scores");
   });
 
-  it("keeps full-vector sliders and exact fields synchronized without renormalizing", () => {
+  it("shows a rounded invalid sum explicitly and retains precision on blur", () => {
     renderEditor();
     fireEvent.click(screen.getByRole("button", { name: "Full vector" }));
     const cost = screen.getByRole("spinbutton", { name: "Cost" });
-    const quality = screen.getByRole("spinbutton", { name: "Quality" });
-    fireEvent.change(screen.getByRole("slider", { name: "Cost weight" }), { target: { value: "0.7" } });
-    expect(cost.value).toBe("0.7");
-    expect(quality.value).toBe("0.4");
-    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
-    expect(screen.getByRole("table", { name: "Current weight configuration" })).toHaveTextContent("1.1");
-    fireEvent.change(quality, { target: { value: "0.3123456789" } });
-    expect(cost.value).toBe("0.7");
-    fireEvent.change(quality, { target: { value: "0.3" } });
-    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Reset to base" }));
-    expect(cost.value).toBe("0.6");
-    expect(quality.value).toBe("0.4");
-    expect(screen.queryByText(/Result hash/)).not.toBeInTheDocument();
-    expect(mocks.run).not.toHaveBeenCalled();
+    fireEvent.focus(cost);
+    fireEvent.change(cost, { target: { value: ".60000001" } });
+    fireEvent.blur(cost);
+    expect(cost).toHaveValue(.6);
+    expect(screen.getByText(/displayed sum rounds to 1/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
+    fireEvent.focus(cost);
+    expect(cost).toHaveValue(.60000001);
   });
 
-  it("shows explicit tied positions and fixed C bars in a single result", () => {
+  it("retains tied ranks and a fixed score scale", () => {
     const tied = { ...entry, scores: [.4, .4], ranks: [1, 1], ranking: [1, 0], discriminates: false };
     render(<LabEditor issue={issue} data={{ ...data, entries: [tied] }} />);
     const table = screen.getByRole("table", { name: "Experimental result ranking" });
-    expect(table).toHaveTextContent("0.4");
-    expect(table.querySelectorAll('[role="row"]')).toHaveLength(3);
     const rows = table.querySelectorAll('[role="row"]');
     expect(rows[1].querySelector('[role="cell"]')).toHaveTextContent("1");
     expect(rows[2].querySelector('[role="cell"]')).toHaveTextContent("1");
     expect(screen.getByLabelText("C scale from 0 to 1")).toBeInTheDocument();
-    expect(screen.getByText(/Bars use the fixed C scale/)).toBeInTheDocument();
+    expect(screen.getByText(/do not distinguish/)).toBeInTheDocument();
   });
 
-  it("shows a calculation error without saving an old result", async () => {
-    mocks.run.mockResolvedValue({ success: false, status: 409, message: "Base changed" });
+  it("requires a fresh result after failure and supports retry", async () => {
+    mocks.preview.mockResolvedValueOnce({ success: false, status: 503, message: "Unavailable" })
+      .mockImplementationOnce((_id, _base, input) => Promise.resolve(previewResponse({ ...entry, hash: "new", weights: [.8, .2] }, input)));
     renderEditor();
     fireEvent.change(screen.getByRole("spinbutton", { name: /Weight/ }), { target: { value: ".8" } });
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByText("Base changed");
-    expect(screen.queryByRole("table", { name: "Experimental result ranking" })).not.toBeInTheDocument();
+    await screen.findByText("Unavailable");
+    expect(screen.getByText(/Previous confirmed ranking/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "Retry" } });
     expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save scenario" })).toBeEnabled());
   });
 
-  it("starts a new request only after an expired save is acknowledged", async () => {
+  it("requires a new request only after an expired save is acknowledged", async () => {
     mocks.save.mockResolvedValueOnce({ success: false, error: { code: "LAB_SCENARIO_RESTART" }, message: "Save expired" })
       .mockResolvedValueOnce({ success: true, data: { status: "ready", scenarioId: "saved" } });
     renderEditor();
     fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "Base copy" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save scenario" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
     await screen.findByText("Save expired");
     expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();

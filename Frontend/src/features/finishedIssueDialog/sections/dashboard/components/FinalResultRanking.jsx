@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { Box, Typography } from "@mui/material";
 import {
   rankingViewportSx, rankingHeaderSx, rankingRowSx, firstRankingRowSx, rankingMarkerSx,
@@ -13,6 +14,23 @@ const safeToShowScoreBars = (ranking) => ranking.length >= 2
 // same rows with a fixed C scale and the full calculated score.
 export default function FinalResultRanking({ ranking, scale = "leader", label = "Final ranking" }) {
   const fixed = scale === "unit";
+  const rows = useRef(new Map());
+  const previous = useRef(new Map());
+  useLayoutEffect(() => {
+    if (!fixed) return;
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = new Map();
+    rows.current.forEach((element, id) => {
+      const top = element.getBoundingClientRect().top;
+      next.set(id, top);
+      const old = previous.current.get(id);
+      if (!reduced && old != null && old !== top && typeof element.animate === "function") {
+        element.animate([{ transform: `translateY(${old - top}px)` }, { transform: "translateY(0)" }],
+          { duration: 180, easing: "ease-out" });
+      }
+    });
+    previous.current = next;
+  }, [ranking, fixed]);
   const showBars = fixed
     ? ranking.length > 0 && ranking.every((entry) => Number.isFinite(entry.score) && entry.score >= 0 && entry.score <= 1)
     : safeToShowScoreBars(ranking);
@@ -30,7 +48,8 @@ export default function FinalResultRanking({ ranking, scale = "leader", label = 
       {showBars && <Box role="columnheader" aria-label={fixed ? "C scale from 0 to 1" : "Score visualization"} sx={barCell} />}
       <Typography role="columnheader" variant="caption" color="text.secondary" textAlign="right">{fixed ? "C" : "Score"}</Typography>
     </Box>
-    {ranking.map((entry, index) => <Box key={`${entry.id}-${index}`} role="row"
+    {ranking.map((entry, index) => <Box key={entry.id} role="row"
+      ref={fixed ? (element) => { if (element) rows.current.set(entry.id, element); else rows.current.delete(entry.id); } : undefined}
       sx={fixed ? rowSx : [rankingRowSx(showBars), index === 0 && firstRankingRowSx]}>
       <Box role="cell" sx={rankingMarkerSx(fixed ? entry.position - 1 : index)}>{entry.position}</Box>
       <Typography role="cell" variant="body2" title={entry.name} sx={{ minWidth: 0, ...(fixed && { overflowWrap: "anywhere" }),

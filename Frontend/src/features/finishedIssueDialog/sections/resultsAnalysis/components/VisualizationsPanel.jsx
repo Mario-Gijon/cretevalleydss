@@ -1,3 +1,4 @@
+import { resultsChartCardSx } from "../resultsChart.styles.js";
 import {
   Box,
   Chip,
@@ -36,13 +37,7 @@ import CriterionSensitivity from "./CriterionSensitivity.jsx";
 import VisualizationUnavailableState from "./VisualizationUnavailableState.jsx";
 import VisualizationReadingGuide from "./VisualizationReadingGuide.jsx";
 
-const cardSx = {
-  border: "1px solid rgba(83,198,214,0.16)",
-  bgcolor: "rgba(8,18,29,0.88)",
-  borderRadius: 3,
-  p: { xs: 1.5, sm: 2 },
-  minWidth: 0,
-};
+const cardSx = resultsChartCardSx;
 const chartFrameSx = {
   width: "100%",
   height: { xs: 360, sm: 430, md: 500, xl: 540 },

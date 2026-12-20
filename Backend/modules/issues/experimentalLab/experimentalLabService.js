@@ -11,6 +11,7 @@ import {
   assertBaseToken, buildWeightGrid, LAB_LIMITS, makeBaseContract, parseRunRequest,
   resolveLabVector, toEvidenceOrder, validateOutcome,
 } from "./weightContract.js";
+import { collectCriterionSamples } from "./criterionSensitivity.js";
 import {
   baseEntry, claimVariants, finishClaim, initializeLab, readLab, releaseClaim, renewClaim, setLabStatus,
 } from "./labRepository.js";
@@ -182,11 +183,10 @@ export async function getExperimentalLab(input) {
   };
 }
 
-// Opting out never creates a Lab document. Explicit runs use a bounded, short-lived
-// process cache, including in-flight promises, so repeated requests share work.
+// A bounded, process-local cache. Entries are never written to MongoDB.
 const transient = new Map();
 const TRANSIENT_TTL = 15 * 60_000;
-async function runTransient(base, vector, dependencies) {
+async function runTransientBatch(base, vectors, dependencies) {
   const now = Date.now();
   for (const [key, item] of transient) {
     if (item.expiresAt < now && !item.running.size) transient.delete(key);
@@ -195,26 +195,81 @@ async function runTransient(base, vector, dependencies) {
   let cache = transient.get(key);
   if (!cache) {
     if (transient.size >= 64) throw new AppError("Experimental lab cache is full.", { statusCode: 429, code: "LAB_CAPACITY_REACHED" });
-    cache = { expiresAt: now + TRANSIENT_TTL, entries: new Map([[base.vector.hash, baseEntry(base)]]), running: new Map() };
+    cache = { expiresAt: now + TRANSIENT_TTL, entries: new Map([[base.vector.hash, baseEntry(base)]]), running: new Map(), batches: 0 };
     transient.set(key, cache);
   }
-  if (cache.entries.has(vector.hash)) return cache.entries.get(vector.hash);
-  if (cache.running.has(vector.hash)) return cache.running.get(vector.hash);
-  if (cache.entries.size + cache.running.size >= 33 || cache.running.size >= LAB_LIMITS.concurrentClaims) {
-    throw new AppError("Experimental lab capacity has been reached.", { statusCode: 429, code: "LAB_CAPACITY_REACHED" });
+  const missing = vectors.filter((v) => !cache.entries.has(v.hash) && !cache.running.has(v.hash));
+  if (missing.length && cache.batches >= LAB_LIMITS.concurrentClaims) {
+    throw new AppError("Experimental lab is busy. Retry later.", { statusCode: 429, code: "LAB_BUSY" });
   }
-  const promise = (async () => {
-    const [result] = await requestLabVariants(base, [vector], dependencies);
-    const entry = { ...result, weights: vector.weights };
-    if (Buffer.byteLength(JSON.stringify([...cache.entries.values(), entry])) > LAB_LIMITS.bsonBytes) {
-      throw new AppError("Experimental lab cache is full.", { statusCode: 429, code: "LAB_CAPACITY_REACHED" });
+  if (missing.length) {
+    cache.batches++;
+    const batch = requestLabVariants(base, missing, dependencies).then((results) => {
+      const byHash = new Map(results.map((r) => [r.hash, r]));
+      for (const vector of missing) {
+        const entry = { ...byHash.get(vector.hash), weights: vector.weights };
+        if (Buffer.byteLength(JSON.stringify(entry)) <= LAB_LIMITS.bsonBytes) {
+          cache.entries.set(vector.hash, entry);
+          while (cache.entries.size > 33 || Buffer.byteLength(JSON.stringify([...cache.entries.values()])) > LAB_LIMITS.bsonBytes) {
+            const oldest = [...cache.entries.keys()].find((hash) => hash !== base.vector.hash && hash !== vector.hash);
+            if (!oldest) break;
+            cache.entries.delete(oldest);
+          }
+        }
+      }
+      cache.expiresAt = Date.now() + TRANSIENT_TTL;
+      return byHash;
+    }).finally(() => { cache.batches--; });
+    for (const vector of missing) {
+      const promise = batch.then((results) => ({ ...results.get(vector.hash), weights: vector.weights }))
+        .finally(() => cache.running.delete(vector.hash));
+      cache.running.set(vector.hash, promise);
     }
-    cache.entries.set(vector.hash, entry);
-    cache.expiresAt = Date.now() + TRANSIENT_TTL;
-    return entry;
-  })();
-  cache.running.set(vector.hash, promise);
-  try { return await promise; } finally { cache.running.delete(vector.hash); }
+  }
+  return Promise.all(vectors.map((v) => cache.entries.get(v.hash) || cache.running.get(v.hash)));
+}
+
+async function runTransient(base, vector, dependencies) {
+  return (await runTransientBatch(base, [vector], dependencies))[0];
+}
+
+// Preview requests never initialize or write a Lab document.
+export async function previewExperimentalLab({ issueId, userId, body, dependencies = {} }) {
+  const request = parseRunRequest(body);
+  const { issue, base } = await authorizedBase({ issueId, userId });
+  assertBaseToken(base.token, request.base);
+  const vector = resolveLabVector(base, request.input);
+  const response = (entry) => ({ status: "ready", base: base.token, input: request.input,
+    hash: vector.hash, entry: publicEntry(entry) });
+  if (vector.hash === base.vector.hash) return response(baseEntry(base));
+  const lab = issue.enableExperimentalLab === true ? await readLab(base) : null;
+  const hit = lab?.entries.find((entry) => entry.hash === vector.hash);
+  if (hit) verifyStoredEntry(hit, vector, base);
+  return response(hit || await runTransient(base, vector, dependencies));
+}
+
+function verifyStoredEntry(entry, vector, base) {
+  try {
+    validateOutcome(entry, base.alternativeIds.length);
+    if (entry.hash !== vector.hash || JSON.stringify(entry.weights) !== JSON.stringify(vector.weights)) throw unavailable();
+  } catch { throw unavailable(); }
+}
+
+// Resolve only the requested criterion's grid, using the same server-side vector contract.
+export async function getCriterionSensitivity({ issueId, userId, body, dependencies = {} }) {
+  if (!body || Object.keys(body).length !== 2 || !Object.hasOwn(body, "criterionId")) {
+    throw createBadRequestError("A base token and criterion are required.");
+  }
+  parseRunRequest({ base: body.base, input: {} });
+  const { issue, base } = await authorizedBase({ issueId, userId });
+  assertBaseToken(base.token, body.base);
+  const result = await collectCriterionSamples({ base, criterionId: body.criterionId,
+    enabled: issue.enableExperimentalLab === true }, {
+    baseEntry, readLab, initializeLab, claimVariants, verifyStoredEntry,
+    computeClaim: (source, claim) => computeClaim(source, claim, dependencies),
+    runTransientBatch: (source, variants) => runTransientBatch(source, variants, dependencies),
+  });
+  return { version: 1, base: base.token, entries: result.entries.map(publicEntry), samples: result.samples };
 }
 
 export async function runExperimentalLab({ issueId, userId, body, dependencies = {} }) {

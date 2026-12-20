@@ -28,8 +28,8 @@ export function readSensitivityContract(data, context) {
   return {
     token: data.base, count, base, criterionIds: data.criterionIds, alternativeIds: data.alternativeIds,
     colorIds: [...new Set([...(context?.alternatives || []).map((entry) => entry.id), ...data.alternativeIds])],
-    criteria: names(data.criterionIds, context.criteria, "Criterion"),
-    alternatives: names(data.alternativeIds, context.alternatives, "Alternative"),
+    criteria: names(data.criterionIds, context?.criteria, "Criterion"),
+    alternatives: names(data.alternativeIds, context?.alternatives, "Alternative"),
     sampled: data.showLab === true && ["ready", "partial"].includes(data.status)
       ? data.entries.filter((entry) => validSensitivityEntry(entry, count)) : [],
   };

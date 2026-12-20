@@ -19,7 +19,8 @@ function phaseScores(phase, execution) {
   for (const alternative of phase.alternatives) {
     const key = keyFor(alternative.alternativeId);
     const entry = byId.get(key);
-    if (!entry || !validScore(entry.score) || entry.rank !== alternative.rank) return null;
+    if (!entry || !validScore(entry.score) || entry.rank !== alternative.rank
+      || (alternative.score != null && alternative.score !== entry.score)) return null;
     scores.set(key, entry.score);
   }
   const evidence = result.rawOutput?.numericEvidence;
@@ -33,38 +34,51 @@ function phaseScores(phase, execution) {
   return scores;
 }
 
-export function buildRelationshipView(phase, execution) {
-  const matrix = buildAlternativeRelationshipsHeatmap(phase);
-  if (!matrix) return null;
-  const modelKey = execution?.modelApiKey;
-  if (modelKey !== "topsis") return { matrix, map: null };
-  const phases = execution.genericAnalysis?.visualizations?.find((entry) => entry.type === "alternativeRelationships")?.phases;
-  if (!Array.isArray(phases) || !phases.length) return { matrix, map: null };
-  const scoreSets = phases.map((entry) => phaseScores(entry, execution));
-  const currentIndex = phases.indexOf(phase);
-  if (currentIndex < 0 || scoreSets.some((scores) => !scores)) return { matrix, map: null };
-  const allScores = scoreSets.flatMap((scores) => [...scores.values()]);
-  const range = Math.max(...allScores) - Math.min(...allScores);
-  const scores = scoreSets[currentIndex];
-  const alternatives = matrix.data.rows.map((row, i) => ({
-    ...row, id: phase.alternatives[i].alternativeId, score: scores.get(row.key),
-  }));
-  if (alternatives.some((entry) => !validScore(entry.score))) return { matrix, map: null };
-  const pairs = [];
-  for (let i = 1; i < alternatives.length; i++) {
-    for (let j = 0; j < i; j++) {
-      const relative = matrix.data.values[i][j];
-      const absolute = Math.abs(alternatives[i].score - alternatives[j].score);
-      const expected = range <= 1e-12 ? 0 : Math.min(1, absolute / range);
-      if (!Number.isFinite(relative) || !close(relative, expected)) return { matrix, map: null };
-      pairs.push({ left: alternatives[j].key, right: alternatives[i].key, absolute, relative });
+export function buildRelationshipViews(execution) {
+  const phases = execution?.genericAnalysis?.visualizations?.find((entry) => entry.type === "alternativeRelationships")?.phases;
+  if (!Array.isArray(phases)) return [];
+  const scoreSets = execution.modelApiKey === "topsis" ? phases.map((phase) => phaseScores(phase, execution)) : [];
+  const allScores = scoreSets.filter(Boolean).flatMap((scores) => [...scores.values()]);
+  const bounds = allScores.reduce(([min, max], score) => [Math.min(min, score), Math.max(max, score)], [Infinity, -Infinity]);
+  const range = allScores.length ? bounds[1] - bounds[0] : 0;
+  const completeRange = scoreSets.length === phases.length && scoreSets.every(Boolean);
+  return phases.map((phase, index) => {
+    const matrix = buildAlternativeRelationshipsHeatmap(phase);
+    if (!matrix) return { phase, view: null };
+    if (!completeRange) return { phase, view: { matrix, map: null } };
+    const scores = scoreSets[index];
+    const alternatives = matrix.data.rows.map((row, i) => ({
+      ...row, id: phase.alternatives[i].alternativeId, rank: phase.alternatives[i].rank, score: scores.get(row.key),
+    }));
+    if (alternatives.some((entry) => !validScore(entry.score))) return { phase, view: { matrix, map: null } };
+    const pairs = [];
+    for (let i = 1; i < alternatives.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const relative = matrix.data.values[i][j];
+        const absolute = Math.abs(alternatives[i].score - alternatives[j].score);
+        const expected = range <= 1e-12 ? 0 : Math.min(1, absolute / range);
+        if (!Number.isFinite(relative) || !close(relative, expected)) return { phase, view: { matrix, map: null } };
+        pairs.push({ left: alternatives[j].key, right: alternatives[i].key, absolute, relative });
+      }
     }
-  }
-  return { matrix, map: { alternatives, pairs } };
+    return { phase, view: { matrix, map: { alternatives, pairs, rangeZero: range === 0, rangeDegenerate: range > 0 && range <= 1e-12 } } };
+  });
+}
+
+export function buildRelationshipView(phase, execution) {
+  return buildRelationshipViews(execution).find((entry) => entry.phase === phase)?.view ?? null;
 }
 
 export function relationshipNeighbors(map, selected) {
   return map.pairs.filter((pair) => pair.left === selected || pair.right === selected)
     .map((pair) => ({ ...pair, other: pair.left === selected ? pair.right : pair.left }))
     .sort((a, b) => a.absolute - b.absolute || a.other.localeCompare(b.other));
+}
+
+export function relationshipLeaders(map) {
+  const ranked = [...map.alternatives].sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key));
+  if (!ranked.length) return [];
+  const first = ranked[0];
+  return ranked.filter((alternative) => alternative.rank === first.rank || alternative.score === first.score)
+    .sort((a, b) => a.key.localeCompare(b.key));
 }

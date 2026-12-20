@@ -22,8 +22,12 @@ const request = (url, options) => requestJson(url, options, {
   fetcher: authFetch, fallbackMessage: "Experimental Lab request failed.",
 });
 
-// The public client exposes only the two supported operations.
+// Requests carry only the official token and user-selected weights or criterion.
 export const experimentalLabClient = Object.freeze({
+  preview: (issueId, base, input, signal) => request(`${path(issueId)}/preview`,
+    { ...jsonRequest("POST", { base: token(base), input: inputDto(input) }), signal }),
+  sensitivity: (issueId, base, criterionId) => request(`${path(issueId)}/sensitivity`,
+    jsonRequest("POST", { base: token(base), criterionId })),
   read: (issueId) => request(path(issueId), { method: "GET" }),
   run: (issueId, base, input) => request(`${path(issueId)}/run`,
     jsonRequest("POST", { base: token(base), input: inputDto(input) })),
