@@ -1,37 +1,32 @@
+import { EXECUTION_CARD_GAP } from "./logic/executionGalleryCapacity.js";
 import { finishedIssueScrollbarSx as localScrollbarSx } from "../../shared/styles/finishedIssueScrollbar.styles.js";
 
 export const modelsRootSx = { width: "100%", minWidth: 0 };
 
-export const executionGalleryGridSx = ({ executionCount, carousel, canAdd = true }) => ({
+export const executionGalleryGridSx = ({ executionCount, carousel, canAdd = true, capacity = 3 }) => ({
   width: "100%",
   minWidth: 0,
   display: "grid",
-  gridTemplateColumns: {
-    xs: "minmax(0, 1fr)",
-    sm: "repeat(2, minmax(260px, 1fr))",
-    lg: carousel
-      ? "minmax(0, 1fr)"
-      : `repeat(${Math.max(1, executionCount + (canAdd ? 1 : 0))}, minmax(260px, 1fr))`,
-  },
-  gap: 1.2,
+  gridTemplateColumns: carousel ? "minmax(0, 1fr)"
+    : `repeat(${Math.max(1, Math.min(capacity, executionCount + (canAdd ? 1 : 0)))}, minmax(0, 1fr))`,
+  gap: `${EXECUTION_CARD_GAP}px`,
   alignItems: "stretch",
 });
 
 export const executionCarouselShellSx = {
   minWidth: 0,
   display: "grid",
-  gridTemplateColumns: "40px minmax(0, 1fr) 40px",
-  gap: 0.65,
-  alignItems: "stretch",
+  gridTemplateColumns: "minmax(0, 1fr)",
+  gap: 1,
 };
 
 export const executionCarouselViewportSx = {
   minWidth: 0,
   width: "100%",
-  overflow: "hidden",
+  overflow: "clip",
 };
 
-const executionCarouselGap = 10;
+const executionCarouselGap = EXECUTION_CARD_GAP;
 
 export const executionCarouselTrackSx = ({ capacity, start }) => ({
   display: "flex",
@@ -52,9 +47,7 @@ export const executionCarouselItemSx = (capacity) => ({
 
 export const executionCarouselControlSx = {
   width: 40,
-  height: "100%",
-  minHeight: "100%",
-  alignSelf: "stretch",
+  height: 40,
   borderRadius: 2,
   border: "1px solid rgba(83, 198, 214, 0.22)",
   bgcolor: "#081521",
@@ -76,7 +69,7 @@ export const executionCarouselControlSx = {
 };
 
 export const executionCardSx = (selected) => ({
-  minWidth: { xs: 0, sm: 260 },
+  minWidth: 0,
   minHeight: { xs: 250, md: 290 },
   p: { xs: 1.5, md: 2 },
   borderRadius: 3,
@@ -93,10 +86,10 @@ export const executionCardSx = (selected) => ({
 
 export const executionCardIconSx = { width: 46, height: 46, flex: "0 0 auto", display: "grid", placeItems: "center", borderRadius: "50%", bgcolor: "rgba(24, 147, 165, 0.17)", border: "1px solid rgba(63, 208, 215, 0.26)", color: "secondary.light" };
 
-export const executionCardDescriptionSx = { mt: 1.5, mb: 1.5, color: "text.secondary", lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", minHeight: "4.5em" };
+export const executionCardDescriptionSx = { mt: 1.5, mb: 1.5, color: "text.secondary", lineHeight: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-line" };
 
 export const addModelCardSx = ({ carousel = false } = {}) => ({
-  appearance: "none", width: "100%", minWidth: carousel ? 0 : { xs: 0, sm: 260 }, height: carousel ? "100%" : "auto", minHeight: { xs: 250, md: 290 }, px: 2, borderRadius: 3,
+  appearance: "none", width: "100%", minWidth: 0, height: carousel ? "100%" : "auto", minHeight: { xs: 250, md: 290 }, px: 2, borderRadius: 3,
   border: "1px dashed rgba(255,255,255,0.27)", bgcolor: "rgba(8, 18, 29, 0.50)", color: "text.primary", display: "grid", placeItems: "center", alignContent: "center", gap: 0.7, cursor: "pointer",
   "&:hover": { borderColor: "secondary.main", color: "secondary.light", bgcolor: "rgba(18, 75, 91, 0.20)" },
   "&:focus-visible": { outline: "2px solid", outlineColor: "secondary.main", outlineOffset: 3 },

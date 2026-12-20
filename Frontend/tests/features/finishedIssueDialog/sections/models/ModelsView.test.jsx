@@ -202,17 +202,18 @@ describe("ModelsView", () => {
   });
 
   it("keeps responsive scenario capacities and meaningful card dimensions", () => {
-    expect(capacityForExecutionGallery({ mobile: true, tablet: false })).toBe(1);
-    expect(capacityForExecutionGallery({ mobile: false, tablet: true })).toBe(2);
-    expect(capacityForExecutionGallery({ mobile: false, tablet: false })).toBe(3);
-    expect(executionGalleryGridSx({ executionCount: 1, carousel: false }).gridTemplateColumns.lg).toBe("repeat(2, minmax(260px, 1fr))");
-    expect(executionGalleryGridSx({ executionCount: 3, carousel: false }).gridTemplateColumns.lg).toBe("repeat(4, minmax(260px, 1fr))");
+    expect(capacityForExecutionGallery(390)).toBe(1);
+    expect(capacityForExecutionGallery(690)).toBe(1);
+    expect(capacityForExecutionGallery(700)).toBe(2);
+    expect(capacityForExecutionGallery(1055)).toBe(3);
+    expect(executionGalleryGridSx({ executionCount: 1, carousel: false }).gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(executionGalleryGridSx({ executionCount: 3, carousel: false }).gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
     expect(executionCardSx(false).minHeight).toEqual({ xs: 250, md: 290 });
     expect(addModelCardSx().minHeight).toEqual({ xs: 250, md: 290 });
-    expect(addModelCardSx().minWidth).toEqual({ xs: 0, sm: 260 });
+    expect(addModelCardSx().minWidth).toBe(0);
     expect(addModelCardSx({ carousel: true })).toMatchObject({ width: "100%", minWidth: 0, height: "100%" });
     expect(executionCarouselItemSx(3)).toMatchObject({ flex: "0 0 calc((100% - 20px) / 3)", minWidth: 0, "& > *": { height: "100%" } });
-    expect(executionCarouselControlSx).toMatchObject({ width: 40, height: "100%", alignSelf: "stretch", borderRadius: 2 });
+    expect(executionCarouselControlSx).toMatchObject({ width: 40, height: 40, borderRadius: 2 });
     expect(executionCarouselTrackSx({ capacity: 3, start: 1 })).toMatchObject({
       transform: "translateX(calc(-33.333333333333336% - 3.3333333333333335px))",
       transition: "transform 260ms cubic-bezier(0.4, 0, 0.2, 1)",

@@ -23,13 +23,13 @@ const ExecutionCard = ({ execution, formattedComputedAt, onSelect, onRemove }) =
       <Stack direction="row" alignItems="flex-start" spacing={1.15}>
         <Box sx={executionCardIconSx}>{isBase ? <LayersRoundedIcon /> : <ShowChartRoundedIcon />}</Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Stack direction="row" spacing={0.8} alignItems="center">
-            <Typography variant="h6" component="h2" noWrap title={execution.name}>{execution.name}</Typography>
+          <Stack direction="row" gap={0.8} flexWrap="wrap" alignItems="center">
+            <Typography variant="h6" component="h2" title={execution.name} sx={{ minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.22 }}>{execution.name}</Typography>
             {isBase ? <Chip size="small" color="secondary" variant="outlined" label="Base" sx={{ height: 23, fontWeight: 900 }} /> : null}
           </Stack>
-          <Typography variant="body2" noWrap title={execution.modelName} sx={{ mt: 0.2, color: "secondary.light", fontWeight: "fontWeightBold" }}>{execution.modelName}</Typography>
+          <Typography variant="body2" title={execution.modelName} sx={{ mt: 0.2, overflowWrap: "anywhere", color: "secondary.light", fontWeight: "fontWeightBold" }}>{execution.modelName}</Typography>
         </Box>
-        <Box sx={{ width: 40, minWidth: 40, display: "flex", justifyContent: "flex-end" }}>
+        <Box sx={{ flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>
           {execution.removable ? (
             <Tooltip title="Remove scenario">
               <IconButton

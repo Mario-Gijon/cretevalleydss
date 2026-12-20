@@ -86,16 +86,15 @@ const ExecutionAnalysisContainer = ({ executions, children }) => {
             "& [data-testid='ranking-history-divider']": { display: "none" },
           },
         }}>
-        {(execution.modelName || (!carousel && multiple)) && <Box sx={{
+        {!carousel && <Box sx={{
           mb: 1, ...(multiple && !carousel && { position: "sticky", top: 48, zIndex: 2, py: 0.75, px: 1,
             bgcolor: "background.paper", borderBottom: "1px solid", borderColor: "divider", borderRadius: 1 }),
         }}>
-          {!carousel && <Typography component="h2" variant={multiple ? "subtitle1" : "h5"} sx={{ fontWeight: 900, overflowWrap: "anywhere" }}>
+          <Typography component="h2" variant={multiple ? "subtitle1" : "h5"} sx={{ fontWeight: 900, overflowWrap: "anywhere" }}>
             {multiple && <Box component="span" aria-hidden="true" sx={{ display: "inline-block", width: 7, height: 7,
               mr: 0.75, verticalAlign: "middle", borderRadius: "50%", bgcolor: execution.color }} />}
             {execution.displayLabel}
-          </Typography>}
-          {execution.modelName && <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{execution.modelName}</Typography>}
+          </Typography>
         </Box>}
         {children(execution, index)}
       </Box></Fragment>)}
