@@ -18,8 +18,8 @@ const ResultsAnalysisNavigation = ({ activeView, onChange, showLab = false }) =>
     }}>
     {Object.values(RESULTS_ANALYSIS_VIEWS).filter((view) => view !== RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB || showLab).map((view) =>
       <Tab key={view} value={view} label={labels[view]} id={`analysis-tab-${view}`} aria-label={labels[view]} aria-controls={`analysis-panel-${view}`}
-        {...(view === RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB ? { icon: <ScienceRoundedIcon fontSize="small" color="warning" />, iconPosition: "start" } : {})}
-        sx={{ textTransform: "none", ...(view === RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB ? { color: "secondary.main" } : {}) }} />)}
+        {...(view === RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB ? { icon: <ScienceRoundedIcon fontSize="small" sx={{ color: "experimentalLab.main" }} />, iconPosition: "start" } : {})}
+        sx={{ textTransform: "none", ...(view === RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB ? { color: "experimentalLab.main", "&.Mui-selected": { color: "experimentalLab.main", borderBottomColor: "experimentalLab.main" }, "&.Mui-focusVisible": { outlineColor: "experimentalLab.main" } } : {}) }} />)}
   </Tabs>
 );
 

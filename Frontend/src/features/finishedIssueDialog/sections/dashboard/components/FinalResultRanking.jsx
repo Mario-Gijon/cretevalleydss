@@ -51,11 +51,11 @@ export default function FinalResultRanking({ ranking, scale = "leader", label = 
     {ranking.map((entry, index) => <Box key={entry.id} role="row"
       ref={fixed ? (element) => { if (element) rows.current.set(entry.id, element); else rows.current.delete(entry.id); } : undefined}
       sx={fixed ? rowSx : [rankingRowSx(showBars), index === 0 && firstRankingRowSx]}>
-      <Box role="cell" sx={rankingMarkerSx(fixed ? entry.position - 1 : index)}>{entry.position}</Box>
+      <Box role="cell" sx={[rankingMarkerSx(fixed ? entry.position - 1 : index), fixed && { bgcolor: "experimentalLab.main", color: "experimentalLab.contrastText", borderColor: "experimentalLab.main" }]}>{entry.position}</Box>
       <Typography role="cell" variant="body2" title={entry.name} sx={{ minWidth: 0, ...(fixed && { overflowWrap: "anywhere" }),
         ...(!fixed && { overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }) }}>{entry.name}</Typography>
       {showBars && <Box role="cell" sx={barCell} aria-hidden="true"><Box sx={rankingBarTrackSx}>
-        <Box sx={rankingBarSx(fixed ? entry.position - 1 : index, fixed ? entry.score * 100 : entry.score / leader * 100)} />
+        <Box sx={[rankingBarSx(fixed ? entry.position - 1 : index, fixed ? entry.score * 100 : entry.score / leader * 100), fixed && { background: "none", bgcolor: "experimentalLab.main" }]} />
       </Box></Box>}
       <Typography role="cell" variant="body2" textAlign="right" sx={{ ...(fixed ? { overflowWrap: "anywhere" } : { whiteSpace: "nowrap" }), fontVariantNumeric: "tabular-nums", fontWeight: 500 }}>
         {fixed ? String(entry.score) : entry.formattedScore || "—"}

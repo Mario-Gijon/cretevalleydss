@@ -105,26 +105,13 @@ const representedExpertCount = (visualizations) => {
   return identities.size;
 };
 
-const Header = ({ title, subtitle, extraAction }) => (
-  <Stack
-    direction={extraAction ? { xs: "column", md: "row" } : "row"}
-    justifyContent="space-between"
-    spacing={1}
-    alignItems={extraAction ? { xs: "stretch", md: "flex-start" } : "flex-start"}
-    sx={{ mb: 1.25 }}
-  >
-    <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-      <AnalyticsIcon fontSize="small" color="secondary" />
-      <Box>
-        <Typography variant="h6" component="h2">
-          {title}
-        </Typography>
-        {subtitle ? <Typography component="p" data-testid="visualization-reading-guide" variant="body2" color="text.secondary">{subtitle}</Typography> : null}
-      </Box>
-    </Stack>
-    <Stack direction="row" spacing={0.8} alignItems="center" sx={extraAction ? { alignSelf: { xs: "flex-end", md: "auto" } } : undefined}>
-      {extraAction}
-    </Stack>
+const Header = ({ title, subtitle }) => (
+  <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mb: 1.25, minWidth: 0 }}>
+    <AnalyticsIcon fontSize="small" color="secondary" sx={{ mt: 0.3, flexShrink: 0 }} />
+    <Box sx={{ minWidth: 0 }}>
+      <Typography variant="h6" component="h2">{title}</Typography>
+      {subtitle ? <Typography component="p" data-testid="visualization-reading-guide" variant="body2" color="text.secondary">{subtitle}</Typography> : null}
+    </Box>
   </Stack>
 );
 
@@ -607,8 +594,12 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
       <Header
         title="Expert–collective relationship"
         subtitle={relationshipGuide}
-        extraAction={toggleMode ? <ToggleButtonGroup color="secondary" exclusive size="small" value={representation} onChange={(_, value) => value && setRepresentation(value)} aria-label="Expert collective representation"><ToggleButton value="map">MAP</ToggleButton><ToggleButton value="distances">DISTANCES</ToggleButton></ToggleButtonGroup> : null}
       />
+      {toggleMode && <ToggleButtonGroup color="secondary" exclusive size="small" value={representation}
+        onChange={(_, value) => value && setRepresentation(value)} aria-label="Expert collective representation"
+        sx={{ alignSelf: "flex-start", mb: 1.5, "& .MuiToggleButton-root": { whiteSpace: "nowrap", flexShrink: 0 } }}>
+        <ToggleButton value="map">Map</ToggleButton><ToggleButton value="distances">Distances</ToggleButton>
+      </ToggleButtonGroup>}
       <Box data-testid="expert-collective-selected-view" data-view={selectedRepresentation} sx={{ width: "100%", minWidth: 0 }}>
         {showMap
           ? map

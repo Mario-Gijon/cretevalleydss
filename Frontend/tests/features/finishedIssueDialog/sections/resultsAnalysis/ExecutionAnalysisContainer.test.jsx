@@ -37,14 +37,14 @@ afterEach(() => vi.restoreAllMocks());
 describe("execution analysis container", () => {
   it("uses the available width for one, two or three columns", () => {
     expect(fitsExecutionColumns(390, 1)).toBe(true);
-    expect(fitsExecutionColumns(760, 2)).toBe(false);
-    expect(fitsExecutionColumns(776, 2)).toBe(true);
+    expect(fitsExecutionColumns(1352, 2)).toBe(false);
+    expect(fitsExecutionColumns(1353, 2)).toBe(true);
     expect(fitsExecutionColumns(1000, 3)).toBe(false);
-    expect(fitsExecutionColumns(1172, 3)).toBe(true);
+    expect(fitsExecutionColumns(2046, 3)).toBe(true);
   });
 
   it("renders independent catalogs, semantic order and original rankings through Results Analysis", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 1400, left: 0, top: 0, right: 1400, bottom: 0, height: 0 });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 2200, left: 0, top: 0, right: 2200, bottom: 0, height: 0 });
     renderView(fixtures());
     expect(screen.getByTestId("execution-analysis-viewport")).toHaveAttribute("data-layout", "columns");
     const panels = screen.getAllByTestId("execution-analysis-panel");
@@ -64,17 +64,17 @@ describe("execution analysis container", () => {
     renderView(fixtures(), "interpretation");
     const viewport = screen.getByTestId("execution-analysis-viewport");
     expect(viewport).toHaveAttribute("data-layout", "carousel");
-    const next = screen.getByRole("button", { name: /Execution 2 of 3/ });
+    const next = screen.getByRole("tab", { name: /Scenario with a very long name/ });
     next.focus();
     fireEvent.keyDown(next, { key: "Enter" });
     fireEvent.click(next);
     expect(next).toHaveFocus();
-    expect(next).toHaveAttribute("aria-pressed", "true");
+    expect(next).toHaveAttribute("aria-selected", "true");
     expect(viewport.scrollLeft).toBe(390);
     expect(screen.getAllByTestId("execution-analysis-panel")[0]).toHaveAttribute("inert");
     viewport.scrollLeft = 780;
     fireEvent.scroll(viewport);
-    expect(screen.getByRole("button", { name: /Execution 3 of 3/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("tab", { name: "Third" })).toHaveAttribute("aria-selected", "true");
     expect(within(screen.getAllByTestId("execution-analysis-panel")[2]).getByText("General Third")).toBeInTheDocument();
   });
 

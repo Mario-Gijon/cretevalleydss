@@ -78,6 +78,7 @@ let theme = extendTheme({
           main: "#45C5C5",
           contrastText: "#fff",
         },
+        experimentalLab: { main: "#70399E", light: "#945BBF", dark: "#512374", contrastText: "#FFFFFF" },
         background: {
           default: "#F5F0F6",
           paper: "#FFFFFF",
@@ -117,6 +118,7 @@ let theme = extendTheme({
         secondary: {
           main: "#45C5C5",
         },
+        experimentalLab: { main: "#C9A1F1", light: "#E2CBFB", dark: "#A377CC", contrastText: "#251335" },
         background: {
           default: "#1D1D1B",
           paper: "#262B32",

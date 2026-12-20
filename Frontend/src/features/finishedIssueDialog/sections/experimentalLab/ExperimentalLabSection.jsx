@@ -18,7 +18,7 @@ const formatWeight = (value) => Number.isFinite(value) ? String(Number(value.toF
 function WeightField({ label, value, disabled, onChange }) {
   const [focused, setFocused] = useState(false);
   const parsed = parseLabWeight(value);
-  return <TextField color="secondary" size="small" label={label} type="number" disabled={disabled}
+  return <TextField color="experimentalLab" size="small" label={label} type="number" disabled={disabled}
     value={focused || parsed === null ? value : formatWeight(parsed)}
     inputProps={{ step: "any", min: 0, max: 1 }} onFocus={() => setFocused(true)}
     onBlur={() => setFocused(false)} onChange={onChange} />;
@@ -184,30 +184,30 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
   const sum = entered?.every((value) => value !== null) ? entered.reduce((a, b) => a + b, 0) : null;
   return <ResultsChartCard><Stack spacing={2} sx={{ minWidth: 0, width: "100%" }}>
     <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} gap={1}>
-      <Box><Typography variant="h5" component="h2">Experimental Lab</Typography>
+      <Box><Typography variant="h5" component="h2" color="experimentalLab.main">Experimental Lab</Typography>
         <Typography color="text.secondary">Explore exact TOPSIS results without changing the official execution.</Typography></Box>
     </Stack>
     {data.status === "partial" && <Alert severity="info">Some sampled results are unavailable. You can still edit weights for an exact experiment.</Alert>}
     <Stack component="section" aria-label="Input" spacing={1.5} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Input</Typography>
-      <ToggleButtonGroup exclusive size="small" color="secondary" value={mode} aria-label="Weight editing mode"
+      <ToggleButtonGroup exclusive size="small" color="experimentalLab" value={mode} aria-label="Weight editing mode"
         onChange={(_, next) => { if (next && !saving) reset(index, next); }}>
         <ToggleButton value="single">One criterion</ToggleButton><ToggleButton value="vector">Full vector</ToggleButton>
       </ToggleButtonGroup>
       {mode === "single" ? <Stack spacing={1}>
-        <FormControl color="secondary" size="small" fullWidth disabled={saving}><InputLabel id="lab-criterion">Criterion</InputLabel>
+        <FormControl color="experimentalLab" size="small" fullWidth disabled={saving}><InputLabel id="lab-criterion">Criterion</InputLabel>
           <Select labelId="lab-criterion" label="Criterion" value={index} onChange={(event) => reset(Number(event.target.value))}>
             {contract.criteria.map((label, i) => <MenuItem key={contract.criterionIds[i]} value={i}>{label}</MenuItem>)}
           </Select></FormControl>
         <WeightField label="Weight (0–1)" value={single} disabled={saving} onChange={(e) => { dirty(); setSingle(e.target.value); }} />
-        <Slider color="secondary" aria-label="Criterion weight" min={0} max={1} step={0.01} value={weight ?? 0} disabled={saving}
+        <Slider color="experimentalLab" aria-label="Criterion weight" min={0} max={1} step={0.01} value={weight ?? 0} disabled={saving}
           onChange={(_, value) => { dirty(); setSingle(String(value)); }} />
         <Typography variant="body2" color="text.secondary">Other weights are redistributed proportionally to their base values.</Typography>
       </Stack> : <Stack spacing={1}>
         <Typography variant="body2" color="text.secondary">Edit each weight directly. The full vector must sum to 1.</Typography>
         {contract.criteria.map((label, i) => <Box key={contract.criterionIds[i]} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "minmax(120px, 1fr) minmax(100px, 2fr)" }, alignItems: "center", gap: 1 }}>
           <WeightField label={label} value={values[i] ?? ""} disabled={saving} onChange={(e) => { dirty(); setValues((old) => old.map((v, j) => i === j ? e.target.value : v)); }} />
-          <Slider color="secondary" aria-label={`${label} weight`} min={0} max={1} step={0.01}
+          <Slider color="experimentalLab" aria-label={`${label} weight`} min={0} max={1} step={0.01}
             value={parseLabWeight(values[i]) ?? 0} disabled={saving} onChange={(_, value) => {
               dirty(); setValues((old) => old.map((v, j) => i === j ? String(value) : v));
             }} />
@@ -226,16 +226,16 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
         </Box>
       </Box>
       <Stack direction="row" gap={1} flexWrap="wrap">
-        <Button color="secondary" variant="outlined" startIcon={<RestartAltRoundedIcon />} onClick={() => reset()} disabled={saving}>Reset to base</Button>
+        <Button color="experimentalLab" variant="outlined" startIcon={<RestartAltRoundedIcon />} onClick={() => reset()} disabled={saving}>Reset to base</Button>
       </Stack>
     </Stack>
     <Stack component="section" aria-label="Experimental result" spacing={1} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Box aria-live="polite">
-        {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress size={18} /><Typography>Calculating…</Typography></Stack>}
+        {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>}
         {(status !== "ready" || confirmedKey !== spec?.key) && ranking && <Typography color="text.secondary">Previous confirmed ranking. It does not reflect the current weights.</Typography>}
         {["error", "stale"].includes(status) && <Alert severity="error"
-          action={status === "stale" ? <Button color="secondary" onClick={onReload}>Reload</Button> :
-            <Button color="secondary" onClick={() => setRetry((n) => n + 1)}>Retry</Button>}>{message || "The calculation failed."}</Alert>}
+          action={status === "stale" ? <Button color="experimentalLab" onClick={onReload}>Reload</Button> :
+            <Button color="experimentalLab" onClick={() => setRetry((n) => n + 1)}>Retry</Button>}>{message || "The calculation failed."}</Alert>}
       </Box>
       {ranking && <Box>
         {!result.discriminates && <Alert severity="info">These weights do not distinguish the alternatives.</Alert>}
@@ -244,15 +244,15 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     </Stack>
     {canSave && <Stack spacing={1.25} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Save as a scenario</Typography>
-      <TextField color="secondary" label="Scenario name" value={name} disabled={saving} inputProps={{ maxLength: 120 }}
+      <TextField color="experimentalLab" label="Scenario name" value={name} disabled={saving} inputProps={{ maxLength: 120 }}
         onChange={(e) => { setName(e.target.value); request.current = null; setSaveMessage(""); setSaveRestart(false); }} />
-      <TextField color="secondary" label="Description" value={description} disabled={saving} multiline inputProps={{ maxLength: 320 }}
+      <TextField color="experimentalLab" label="Description" value={description} disabled={saving} multiline inputProps={{ maxLength: 320 }}
         onChange={(e) => { setDescription(e.target.value); request.current = null; setSaveMessage(""); setSaveRestart(false); }} />
-      <Button color="secondary" variant="outlined" startIcon={<SaveOutlinedIcon />} onClick={save} disabled={saving || saveRestart || status !== "ready" || !result || !spec || confirmedKey !== spec.key || !name.trim() || saveMessage === "Scenario saved."}>
+      <Button color="experimentalLab" variant="outlined" startIcon={<SaveOutlinedIcon />} onClick={save} disabled={saving || saveRestart || status !== "ready" || !result || !spec || confirmedKey !== spec.key || !name.trim() || saveMessage === "Scenario saved."}>
         {saving ? "Saving…" : "Save scenario"}
       </Button>
       {saveMessage && <Typography role="status">{saveMessage}</Typography>}
-      {saveRestart && <Button color="secondary" onClick={() => { request.current = null; setSaveRestart(false); setSaveMessage(""); }}>Start a new save request</Button>}
+      {saveRestart && <Button color="experimentalLab" onClick={() => { request.current = null; setSaveRestart(false); setSaveMessage(""); }}>Start a new save request</Button>}
     </Stack>}
   </Stack></ResultsChartCard>;
 }
