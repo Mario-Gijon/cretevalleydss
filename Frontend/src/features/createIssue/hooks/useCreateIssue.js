@@ -1,3 +1,4 @@
+import { useExperimentalLabSelection } from "./useExperimentalLabSelection";
 import { validateCreatorCriteriaWeighting } from "../logic/validateCreatorCriteriaWeighting";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -167,6 +168,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
   const [simulateConsensus, setSimulateConsensus] = useState(
     storedData.simulateConsensus === true
   );
+  const [enableExperimentalLab, setEnableExperimentalLab] = useExperimentalLabSelection(selectedModel, storedData.enableExperimentalLab);
   const [paramValues, setParamValues] = useState(storedData.paramValues || {});
   const [defaultModelParams, setDefaultModelParams] = useState(true);
   const [expressionDomainConfig, setExpressionDomainConfig] = useState(
@@ -210,11 +212,12 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
       consensusMaxPhases,
       consensusThreshold,
       simulateConsensus,
+      enableExperimentalLab,
       gisDraftContextId,
   }), [ inputContractVersion, legacyObjectiveReview, objectiveDomainMemory, activeStep, completed, selectedModel, showConsensusModels, effectiveIsConsensus, alternatives,
     criteria, addedExperts, expertWeights, expertWeightsCustomized, issueName, issueDescription,
     expressionDomainConfig, paramValues, criteriaWeightingConfig, closureDate, consensusMaxPhases,
-    consensusThreshold, simulateConsensus, gisDraftContextId]);
+    consensusThreshold, simulateConsensus, enableExperimentalLab, gisDraftContextId]);
 
   useEffect(() => {
     persistStoredCreateIssueActiveStep(stepStorageKey, activeStep);
@@ -497,6 +500,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
       consensusMaxPhases,
       consensusThreshold,
       simulateConsensus,
+      enableExperimentalLab,
     });
   }, [
     inputContractVersion,
@@ -515,6 +519,7 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     consensusMaxPhases,
     consensusThreshold,
     simulateConsensus,
+    enableExperimentalLab,
   ]);
 
   /**
@@ -683,6 +688,8 @@ export const useCreateIssue = (storageKey, draft = null, reloadDraft = null, ste
     consensusMaxPhases,
     consensusThreshold,
     simulateConsensus,
+    enableExperimentalLab,
+    setEnableExperimentalLab,
     paramValues,
     defaultModelParams,
     expressionDomainConfig,

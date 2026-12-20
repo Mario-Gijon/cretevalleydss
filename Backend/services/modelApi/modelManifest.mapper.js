@@ -1,5 +1,6 @@
 import { hasOwnKey } from "../../utils/common/objects.js";
 import { normalizeObjectiveValueCapabilities } from "../../modules/decisionPlugins/objectiveValueCapabilities.js";
+import { normalizeExperimentalLabCapability } from "../../modules/decisionPlugins/experimentalLabCapability.js";
 import { normalizeNonEmptyString } from "../../utils/common/strings.js";
 import {
   MODEL_PARAMETER_STRUCTURE_REGISTRY,
@@ -250,6 +251,11 @@ const validateManifestParameters = (manifestModel) => {
 export const validateSyncableManifestModel = (manifestModel) => {
   const missingFields = [];
   try {
+    normalizeExperimentalLabCapability(manifestModel?.experimentalLabCapability, manifestModel);
+  } catch {
+    missingFields.push("experimentalLabCapability");
+  }
+  try {
     normalizeObjectiveValueCapabilities(manifestModel?.objectiveValueCapabilities, {
       modelKind: manifestModel?.modelKind,
       evaluationStructureKey: manifestModel?.evaluationStructureKey,
@@ -388,6 +394,9 @@ export const buildManifestTechnicalProjection = (manifestModel) => {
     objectiveValueCapabilities: normalizeObjectiveValueCapabilities(
       manifestModel?.objectiveValueCapabilities,
       { modelKind, evaluationStructureKey: manifestModel?.evaluationStructureKey }
+    ),
+    experimentalLabCapability: normalizeExperimentalLabCapability(
+      manifestModel?.experimentalLabCapability, manifestModel
     ),
     parameters: normalizeParameters(manifestModel?.parameters),
     request: normalizeDynamicObject(manifestModel?.request),

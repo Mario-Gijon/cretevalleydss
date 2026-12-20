@@ -3,6 +3,7 @@ from typing import Any, Callable
 
 from pydantic import BaseModel
 from registry.objective_value_capabilities import validate_objective_value_capabilities
+from registry.experimental_lab import validate_experimental_lab_capability
 
 MODEL_KINDS = {"issue", "criteriaWeighting"}
 
@@ -40,6 +41,7 @@ class ModelDefinition:
 
     supported_expression_domains: list[dict[str, Any]] = field(default_factory=list)
     objective_value_capabilities: dict[str, Any] | None = None
+    experimental_lab_capability: dict[str, Any] | None = None
     parameters: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -48,6 +50,10 @@ class ModelDefinition:
             self.objective_value_capabilities,
             model_kind=self.model_kind,
             structure_key=self.evaluation_structure_key,
+        )
+        validate_experimental_lab_capability(
+            self.experimental_lab_capability, model_kind=self.model_kind,
+            structure_key=self.evaluation_structure_key, uses_weights=self.uses_criteria_weights,
         )
 
         if self.implementation_status not in {"ready", "scaffold"}:

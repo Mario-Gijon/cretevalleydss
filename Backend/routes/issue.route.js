@@ -34,6 +34,8 @@ import {
 } from "../controllers/issue.controller.js";
 
 import { requireToken } from "../middlewares/requireToken.js";
+import { getExperimentalLab, runExperimentalLab } from "../modules/issues/experimentalLab/experimentalLabService.js";
+import { sendSuccess } from "../utils/common/responses.js";
 
 const router = Router();
 
@@ -66,6 +68,14 @@ router
 
 router.get("/finished/:id/global-analysis", asyncHandler(getFinishedIssueGlobalAnalysis));
 router.post("/finished/:id/results-analysis/reload", asyncHandler(reloadFinishedIssueResultsAnalysis));
+router.get("/finished/:id/experimental-lab", asyncHandler(async (req, res) =>
+  sendSuccess(res, "Experimental lab fetched", await getExperimentalLab({ issueId: req.params.id, userId: req.uid }))));
+router.post("/finished/:id/experimental-lab/run", asyncHandler(async (req, res) => {
+  const result = await runExperimentalLab({ issueId: req.params.id, userId: req.uid, body: req.body });
+  const pending = result.status === "pending";
+  if (pending) res.set("Retry-After", "2");
+  return sendSuccess(res, "Experimental lab run", result, pending ? 202 : 200);
+}));
 
 router.delete("/:id", asyncHandler(removeIssue));
 

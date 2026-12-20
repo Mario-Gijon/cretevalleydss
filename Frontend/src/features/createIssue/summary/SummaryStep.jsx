@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ExperimentalLabOption } from "./components/ExperimentalLabOption";
 import {
   Stack,
   Typography,
@@ -117,6 +118,8 @@ export const SummaryStep = () => {
     setConsensusThreshold,
     simulateConsensus,
     setSimulateConsensus,
+    enableExperimentalLab,
+    setEnableExperimentalLab,
     paramValues,
     setParamValues,
     defaultModelParams,
@@ -468,6 +471,9 @@ export const SummaryStep = () => {
                   {getRemainingTime(closureDate)}
                 </Typography>
               </Stack>
+
+              <ExperimentalLabOption model={selectedModel} enabled={enableExperimentalLab}
+                onChange={setEnableExperimentalLab} />
 
               {isConsensus && (
                 <Stack

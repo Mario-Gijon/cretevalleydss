@@ -17,6 +17,7 @@ import {
 import {
   resolveIssueConsensusConfigOrThrow,
   resolveIssueSimulationConfigOrThrow,
+  resolveExperimentalLabConfigOrThrow,
 } from "./resolveIssueCreationOptions.js";
 import {
   remapCriteriaWeightIdsToMongoCriteriaOrThrow,
@@ -151,6 +152,7 @@ export const prepareIssueCreation = async ({
     supportsConsensus: modelSupportsConsensus,
     supportsConsensusSimulation: modelSupportsConsensusSimulation,
   });
+  const experimentalLab = resolveExperimentalLabConfigOrThrow({ requested: input.enableExperimentalLab, model });
 
   const { criterionNames, isSingleLeafCriterion, orderedLeafCriteria } =
     getOrderedLeafCriterionNamesFromInputOrThrow(input.criteria);
@@ -294,6 +296,7 @@ export const prepareIssueCreation = async ({
     evaluationStructureKey,
     modelSupportsConsensus,
     simulateConsensus,
+    experimentalLab,
     isConsensus,
     consensusThreshold,
     consensusMaxPhases,
@@ -330,6 +333,7 @@ export const persistPreparedIssueCreation = async ({
     evaluationStructureKey,
     modelSupportsConsensus,
     simulateConsensus,
+    experimentalLab,
     isConsensus,
     consensusThreshold,
     consensusMaxPhases,
@@ -356,6 +360,7 @@ export const persistPreparedIssueCreation = async ({
   });
 
   const issue = buildIssueCreationDocument({
+    ...experimentalLab,
     inputContractVersion: input.inputContractVersion,
     requiresAlternativeEvaluations: input.inputContractVersion === 2
       ? collectDecisionInputLeaves(input.criteria).some((criterion) => criterion.evaluationMode === "expert")

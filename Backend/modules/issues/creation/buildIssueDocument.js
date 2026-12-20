@@ -21,6 +21,8 @@ export const buildIssueCreationDocument = ({
   criteriaWeightingLevel = "leaf",
   inputContractVersion,
   requiresAlternativeEvaluations,
+  enableExperimentalLab = false,
+  experimentalLabCapability = null,
 }) => {
   return new Issue({
     ...(inputContractVersion === 2 ? { inputContractVersion, requiresAlternativeEvaluations } : {}),
@@ -39,6 +41,8 @@ export const buildIssueCreationDocument = ({
     evaluationStructureKey,
     supportsConsensus,
     simulateConsensus,
+    enableExperimentalLab,
+    experimentalLabCapability,
     consensusPhase: 0,
     isConsensus,
     name: issueName,

@@ -246,6 +246,9 @@ export const buildCreateIssueRequestPayload = ({
   }
 
   const issueInfoPayload = { ...allData };
+  issueInfoPayload.enableExperimentalLab = allData?.enableExperimentalLab === true
+    && selectedModel?.experimentalLabCapability?.version === 1
+    && selectedModel?.experimentalLabCapability?.contract === "topsisNumericWeightsV1";
   if (allData?.inputContractVersion === 2) {
     issueInfoPayload.expressionDomainConfig = decisionDomainConfig(expressionDomainConfig, criteria, 2);
     if (!hasObjectiveCriteria(criteria)) {

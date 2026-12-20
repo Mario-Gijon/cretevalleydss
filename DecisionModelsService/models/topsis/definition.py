@@ -1,4 +1,5 @@
 from registry.model_definition import ModelDefinition
+from registry.experimental_lab import NUMERIC_TOPSIS_WEIGHTS
 from schemas.model_requests import GenericModelExecutionRequest
 from .executor import execute_topsis
 from .examples import TOPSIS_REQUEST_EXAMPLES, TOPSIS_RESPONSE_EXAMPLES
@@ -31,6 +32,7 @@ MODEL_DEFINITION = ModelDefinition(
     uses_expert_weights=False,
     uses_fuzzy_criteria_weights=False,
     uses_criterion_types=True,
+    experimental_lab_capability=dict(NUMERIC_TOPSIS_WEIGHTS),
     objective_value_capabilities={
         "version": 1,
         "inputContractVersions": [2],

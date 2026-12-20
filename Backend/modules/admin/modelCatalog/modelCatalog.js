@@ -45,6 +45,7 @@ export const mapIssueModelCatalogItem = (model) => {
     response: model.response,
     supportedExpressionDomains: model.supportedExpressionDomains,
     objectiveValueCapabilities: model.objectiveValueCapabilities ?? null,
+    experimentalLabCapability: model.experimentalLabCapability ?? null,
     smallDescription: model.smallDescription,
     extendDescription: model.extendDescription,
     modelSection: model.modelSection,

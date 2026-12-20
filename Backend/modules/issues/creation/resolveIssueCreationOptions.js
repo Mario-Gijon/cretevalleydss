@@ -1,4 +1,16 @@
 import { createBadRequestError } from "../../../utils/common/errors.js";
+import { hasNumericWeightsLab, normalizeExperimentalLabCapability } from "../../decisionPlugins/experimentalLabCapability.js";
+
+export const resolveExperimentalLabConfigOrThrow = ({ requested, model }) => {
+  let capability = null;
+  try { capability = normalizeExperimentalLabCapability(model?.experimentalLabCapability, model); } catch { /* fail closed */ }
+  if (requested === true && !hasNumericWeightsLab(capability)) {
+    throw createBadRequestError("Selected model does not support Experimental Lab", {
+      code: "EXPERIMENTAL_LAB_UNSUPPORTED", field: "enableExperimentalLab",
+    });
+  }
+  return { enableExperimentalLab: requested === true, experimentalLabCapability: capability };
+};
 
 const normalizeFiniteNumber = (value) => {
   if (typeof value !== "number" || !Number.isFinite(value)) {

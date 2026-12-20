@@ -238,6 +238,7 @@ const issueModelSchema = new Schema({
     type: Schema.Types.Mixed,
     default: null,
   },
+  experimentalLabCapability: { type: Schema.Types.Mixed, default: null },
   request: {
     type: Schema.Types.Mixed,
     default: null,

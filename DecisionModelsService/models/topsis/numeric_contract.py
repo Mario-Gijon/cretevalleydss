@@ -129,6 +129,43 @@ def numeric_topsis(
     if any(direction not in ("max", "min") for direction in directions):
         raise ValueError("Invalid criterion direction")
     matrix = [[finite_number(v, "matrix value") for v in row] for row in matrix]
+    normalized = normalize_columns(matrix)
+    weighted_result = score_normalized(normalized, weights, directions)
+    if alternative_ids is not None or criterion_ids is not None:
+        for ids, count in ((alternative_ids, len(matrix)), (criterion_ids, len(weights))):
+            if (not isinstance(ids, list) or len(ids) != count
+                    or any(not isinstance(key, str) or not key for key in ids)
+                    or len(set(ids)) != count):
+                raise ValueError("Invalid TOPSIS identifiers")
+    weighted = weighted_result["weightedMatrix"]
+    best = weighted_result["positiveIdeal"]
+    worst = weighted_result["negativeIdeal"]
+    positive_distances = weighted_result["positiveDistances"]
+    negative_distances = weighted_result["negativeDistances"]
+    scores = weighted_result["scores"]
+    order = weighted_result["ranking"]
+    ranks = weighted_result["ranks"]
+    discriminates = weighted_result["discriminates"]
+    result = {"collective_matrix": matrix, "matrix_used": weighted,
+              "collective_scores": scores, "collective_ranking": order,
+              "ranks": ranks, "discriminates": discriminates}
+    if alternative_ids is not None and criterion_ids is not None:
+        # A detached snapshot of the inputs and intermediates of this execution.
+        result["numericEvidence"] = {
+            "version": 1,
+            "base": {"alternativeIds": list(alternative_ids), "criterionIds": list(criterion_ids),
+                     "directions": list(directions), "weights": list(weights),
+                     "matrix": [row.copy() for row in matrix]},
+            "weightedMatrix": [row.copy() for row in weighted],
+            "positiveIdeal": best, "negativeIdeal": worst,
+            "positiveDistances": positive_distances, "negativeDistances": negative_distances,
+            "scores": scores.copy(), "ranking": order.copy(), "ranks": ranks.copy(),
+            "discriminates": discriminates,
+        }
+    return result
+
+
+def normalize_columns(matrix: list[list[float]]) -> list[list[float]]:
     columns = list(zip(*matrix))
     normalized = []
     for column in columns:
@@ -139,18 +176,16 @@ def numeric_topsis(
             scaled = [value / scale for value in column]
             norm = math.hypot(*scaled)
             normalized.append([value / norm for value in scaled])
+    return normalized
+
+
+def score_normalized(normalized: list[list[float]], weights: list[float], directions: list[str]) -> dict:
     weighted = [[normalized[j][i] * weights[j] for j in range(len(weights))]
-                for i in range(len(matrix))]
+                for i in range(len(normalized[0]))]
     best = [max(col) if direction == "max" else min(col)
             for col, direction in zip(zip(*weighted), directions)]
     worst = [min(col) if direction == "max" else max(col)
              for col, direction in zip(zip(*weighted), directions)]
-    if alternative_ids is not None or criterion_ids is not None:
-        for ids, count in ((alternative_ids, len(matrix)), (criterion_ids, len(weights))):
-            if (not isinstance(ids, list) or len(ids) != count
-                    or any(not isinstance(key, str) or not key for key in ids)
-                    or len(set(ids)) != count):
-                raise ValueError("Invalid TOPSIS identifiers")
     scores = []
     positive_distances = []
     negative_distances = []
@@ -173,20 +208,6 @@ def numeric_topsis(
             last_score = scores[index]
         ranks[index] = rank
     discriminates = any(a != b for a, b in zip(best, worst))
-    result = {"collective_matrix": matrix, "matrix_used": weighted,
-              "collective_scores": scores, "collective_ranking": order,
-              "ranks": ranks, "discriminates": discriminates}
-    if alternative_ids is not None and criterion_ids is not None:
-        # A detached snapshot of the inputs and intermediates of this execution.
-        result["numericEvidence"] = {
-            "version": 1,
-            "base": {"alternativeIds": list(alternative_ids), "criterionIds": list(criterion_ids),
-                     "directions": list(directions), "weights": list(weights),
-                     "matrix": [row.copy() for row in matrix]},
-            "weightedMatrix": [row.copy() for row in weighted],
-            "positiveIdeal": best, "negativeIdeal": worst,
+    return {"weightedMatrix": weighted, "positiveIdeal": best, "negativeIdeal": worst,
             "positiveDistances": positive_distances, "negativeDistances": negative_distances,
-            "scores": scores.copy(), "ranking": order.copy(), "ranks": ranks.copy(),
-            "discriminates": discriminates,
-        }
-    return result
+            "scores": scores, "ranking": order, "ranks": ranks, "discriminates": discriminates}

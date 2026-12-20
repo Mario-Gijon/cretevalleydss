@@ -85,6 +85,7 @@ def _build_manifest_entry(model: ModelDefinition) -> dict[str, Any]:
         "usesCriterionTypes": model.uses_criterion_types,
         "supportedExpressionDomains": _build_supported_expression_domains(model),
         "objectiveValueCapabilities": model.objective_value_capabilities,
+        "experimentalLabCapability": model.experimental_lab_capability,
         "parameters": _build_parameters(model),
         "request": {
             "contentType": "application/json",

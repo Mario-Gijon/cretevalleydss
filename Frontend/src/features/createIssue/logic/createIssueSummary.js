@@ -40,6 +40,7 @@ export const buildCreateIssueAllData = ({
   consensusMaxPhases,
   consensusThreshold,
   simulateConsensus,
+  enableExperimentalLab,
 }) => ({
   ...(inputContractVersion === 2 ? { inputContractVersion } : {}),
   issueName,
@@ -56,6 +57,7 @@ export const buildCreateIssueAllData = ({
   paramValues,
   ...(effectiveIsConsensus && { consensusMaxPhases, consensusThreshold }),
   simulateConsensus,
+  enableExperimentalLab: enableExperimentalLab === true,
 });
 
 export const buildCreateIssueHeaderSubtitle = (activeStep) => {

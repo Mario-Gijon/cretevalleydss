@@ -138,6 +138,8 @@ const issueSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    enableExperimentalLab: { type: Boolean, default: false },
+    experimentalLabCapability: { type: Schema.Types.Mixed, default: null },
     criteriaWeightsStructureKey: {
       type: String,
       trim: true,

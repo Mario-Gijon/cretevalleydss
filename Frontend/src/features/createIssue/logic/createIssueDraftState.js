@@ -87,6 +87,7 @@ const normalizeCurrentCreateIssueDraft = (draft) => {
       ? { consensusThreshold: draft.consensusThreshold }
       : {}),
     simulateConsensus: draft.simulateConsensus === true,
+    enableExperimentalLab: draft.enableExperimentalLab === true,
   };
 };
 
@@ -272,6 +273,7 @@ export const buildStoredCreateIssueData = ({
   consensusMaxPhases,
   consensusThreshold,
   simulateConsensus,
+  enableExperimentalLab,
   gisDraftContextId,
 }) => ({
   draftVersion: CREATE_ISSUE_DRAFT_VERSION,
@@ -300,4 +302,5 @@ export const buildStoredCreateIssueData = ({
     consensusThreshold,
   }),
   simulateConsensus,
+  enableExperimentalLab: enableExperimentalLab === true,
 });

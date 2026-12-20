@@ -327,6 +327,11 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
   const simulateConsensus = hasSimulateConsensus
     ? issueInfo.simulateConsensus
     : false;
+  const enableExperimentalLab = hasOwnKey(issueInfo, "enableExperimentalLab")
+    ? issueInfo.enableExperimentalLab : false;
+  if (typeof enableExperimentalLab !== "boolean") {
+    throw createBadRequestError("enableExperimentalLab must be a boolean", { field: "enableExperimentalLab" });
+  }
   const criteria = issueInfo.criteria;
   const addedExperts = issueInfo.addedExperts;
   const expressionDomainConfig = issueInfo.expressionDomainConfig;
@@ -558,6 +563,7 @@ export const normalizeCreateIssueInput = (rawIssueInfo) => {
     normalizedAlternatives,
     isConsensus,
     simulateConsensus,
+    enableExperimentalLab,
     criteria: normalizedCriteria,
     uniqueExpertEmails,
     expressionDomainConfig: normalizedExpressionDomainConfig,
