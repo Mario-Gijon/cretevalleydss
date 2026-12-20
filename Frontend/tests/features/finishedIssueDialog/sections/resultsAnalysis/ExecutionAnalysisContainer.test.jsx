@@ -43,6 +43,38 @@ describe("execution analysis container", () => {
     expect(fitsExecutionColumns(2046, 3)).toBe(true);
   });
 
+  describe.each(["visualizations", "interpretation"])("%s execution headings", (view) => {
+    it.each([
+      ["base alone", [0]],
+      ["scenario alone", [1]],
+      ["two executions", [0, 1]],
+      ["three executions", [0, 1, 2]],
+    ])("keeps context without redundant headings for %s", (_, indexes) => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 2200 });
+      const entries = fixtures();
+      const selected = indexes.map((index) => entries[index]);
+      renderView(selected, view);
+      expect(screen.getByRole("button", { name: "Executions" })).toBeVisible();
+      const panels = screen.getAllByTestId("execution-analysis-panel");
+      expect(panels).toHaveLength(selected.length);
+      panels.forEach((panel, index) => {
+        const { displayLabel, ranking } = selected[index];
+        const section = within(panel);
+        const heading = section.queryByRole("heading", { name: displayLabel, exact: true });
+        if (selected.length > 1) expect(heading).toBeVisible();
+        else expect(heading).not.toBeInTheDocument();
+        if (view === "visualizations") {
+          expect(section.getByRole("heading", { name: "Final ranking" })).toBeVisible();
+          expect(section.getByText(ranking[0].name)).toBeVisible();
+          expect(section.getByText(ranking[0].formattedScore)).toBeVisible();
+          expect(section.getByText(String(ranking[0].position))).toBeVisible();
+        } else {
+          expect(section.getByText("General " + displayLabel)).toBeVisible();
+        }
+      });
+    });
+  });
+
   it("renders independent catalogs, semantic order and original rankings through Results Analysis", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 2200, left: 0, top: 0, right: 2200, bottom: 0, height: 0 });
     renderView(fixtures());
