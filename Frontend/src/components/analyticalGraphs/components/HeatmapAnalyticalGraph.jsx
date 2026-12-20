@@ -6,6 +6,16 @@ const colorFor = (value, minimum, maximum) => {
   const ratio = maximum === minimum ? 0.5 : (value - minimum) / (maximum - minimum);
   return `rgba(83, 198, 214, ${0.15 + Math.max(0, Math.min(1, ratio)) * 0.7})`;
 };
+const topsisCell = (value, minimum, maximum) => {
+  const ratio = maximum === minimum ? 0.5 : Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
+  const rgb = [20, 55, 66].map((channel, i) => Math.round(channel + ([83, 198, 214][i] - channel) * ratio));
+  const linear = rgb.map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  return { background: `rgb(${rgb.join(", ")})`, foreground: luminance > 0.179 ? "#000000" : "#ffffff" };
+};
 
 const neutralColor = "rgba(255, 255, 255, 0.12)";
 const TWO_TUPLE_HEATMAP_KEYS = new Set([
@@ -76,17 +86,18 @@ const HeatmapAnalyticalGraph = ({ visualization }) => {
     <Box />
     {data.columns.map((column) => topsisProfile ? <Box key={column.key} data-testid="topsis-criterion-header" data-direction={column.direction} title={column.label || column.key} sx={{ minWidth: 0, textAlign: "center" }}>
       <Typography variant="overline" color={column.direction === "max" ? "success.light" : column.direction === "min" ? "warning.light" : "text.secondary"} sx={{ display: "block", fontSize: 10, lineHeight: 1.1, fontWeight: 800 }}>{column.direction === "max" ? "Benefit" : column.direction === "min" ? "Cost" : "Direction unavailable"}</Typography>
-      <Typography variant="caption" sx={{ textAlign: "center", fontWeight: 700, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden", overflowWrap: "anywhere", lineHeight: 1.25 }}>{column.label || column.key}</Typography>
+      <Typography variant="caption" sx={{ textAlign: "center", fontWeight: 700, overflowWrap: "anywhere", lineHeight: 1.25 }}>{column.label || column.key}</Typography>
     </Box> : <Typography key={column.key} variant="caption" noWrap={showColumnTooltips && !twoTupleHeatmap} title={showColumnTooltips ? column.label || column.key : undefined} sx={{ textAlign: "center", fontWeight: 700, ...(showColumnTooltips ? { minWidth: 0 } : {}), ...(twoTupleHeatmap ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden", overflowWrap: "anywhere", lineHeight: 1.25 } : {}) }}>{column.label || column.key}</Typography>)}
     {data.rows.map((row, rowIndex) => <Box key={row.key} sx={{ display: "contents" }}>
-      <Typography variant="caption" noWrap={truncateLabels || twoTupleHeatmap} title={truncateLabels || mccAdjustmentMap || twoTupleHeatmap ? row.label || row.key : undefined} sx={{ alignSelf: "center", fontWeight: 700, ...(truncateLabels || mccAdjustmentMap || twoTupleHeatmap ? { minWidth: 0 } : {}), ...(mccAdjustmentMap ? { overflowWrap: "anywhere" } : {}) }}>{row.label || row.key}</Typography>
+      <Typography variant="caption" noWrap={!topsisProfile && (truncateLabels || twoTupleHeatmap)} title={truncateLabels || mccAdjustmentMap || twoTupleHeatmap ? row.label || row.key : undefined} sx={{ alignSelf: "center", fontWeight: 700, ...(truncateLabels || mccAdjustmentMap || twoTupleHeatmap ? { minWidth: 0 } : {}), ...(mccAdjustmentMap || topsisProfile ? { overflowWrap: "anywhere" } : {}) }}>{row.label || row.key}</Typography>
       {data.columns.map((column, columnIndex) => {
         const value = data.values[rowIndex]?.[columnIndex];
         const details = data.details?.[rowIndex]?.[columnIndex];
         const lines = heatmapTooltipLines({ row, column, value, details });
         const label = lines.join("\n");
-        const color = Number.isFinite(value) ? (diverging ? divergingColorFor(value, center, magnitude) : colorFor(value, minimum, maximum)) : "action.disabledBackground";
-        return <Tooltip key={column.key} title={label}><Box aria-label={label} data-color-scale={diverging ? "diverging" : "sequential"} data-cell-color={color} sx={{ minHeight: 42, display: "grid", placeItems: "center", borderRadius: 1, bgcolor: color, color: "rgba(255,255,255,0.94)", fontWeight: 700 }}>{Number.isFinite(value) ? formatValue(value, precision) : "—"}</Box></Tooltip>;
+        const accessible = topsisProfile && Number.isFinite(value) ? topsisCell(value, minimum, maximum) : null;
+        const color = accessible?.background || (Number.isFinite(value) ? (diverging ? divergingColorFor(value, center, magnitude) : colorFor(value, minimum, maximum)) : "action.disabledBackground");
+        return <Tooltip key={column.key} title={label}><Box aria-label={label} data-color-scale={diverging ? "diverging" : "sequential"} data-cell-color={color} sx={{ minHeight: 42, display: "grid", placeItems: "center", borderRadius: 1, bgcolor: color, color: accessible?.foreground || "rgba(255,255,255,0.94)", fontWeight: 700 }}>{Number.isFinite(value) ? formatValue(value, precision) : "—"}</Box></Tooltip>;
       })}
     </Box>)}
   </Box>;

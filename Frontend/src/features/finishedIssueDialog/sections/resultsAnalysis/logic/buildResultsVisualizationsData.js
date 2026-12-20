@@ -418,13 +418,16 @@ const buildSingleScatter = (execution) => {
   return {
     available: Boolean(normalized?.isValid),
     unavailableReason: unavailableReason(normalized),
-    // Single-execution rendering intentionally keeps the approved stored view;
-    // absolute reconstruction is only needed to compare independent MDS frames.
+    // Stored expert coordinates are relative to the collective point.
     sourcePhase: execution?.sourcePhase ?? 0,
     data: normalized?.isValid
       ? {
           [execution?.sourcePhase ?? 0]: {
-            expertPoints: normalized.expertPoints,
+            expertPoints: normalized.expertPoints.map((point) => ({
+              ...point,
+              x: point.x + normalized.collectivePoint.x,
+              y: point.y + normalized.collectivePoint.y,
+            })),
             collectivePoint: normalized.collectivePoint,
           },
         }

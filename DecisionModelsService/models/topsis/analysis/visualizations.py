@@ -79,6 +79,27 @@ def _format_point_detail(item: dict[str, Any]) -> str:
     )
 
 
+def _closeness_chart(facts: dict[str, Any]) -> dict[str, Any] | None:
+    result = facts["result"]
+    if not result["available"] or not result["items"]:
+        return None
+    return {
+        "key": "topsis-numeric-closeness",
+        "type": "bar",
+        "title": "Relative closeness (C)",
+        "description": "Executed TOPSIS relative closeness for each alternative.",
+        "orientation": "horizontal",
+        "xAxis": {"label": "Relative closeness (C)"},
+        "yAxis": {"label": "Alternative"},
+        "valueAxis": {"min": 0, "max": 1},
+        "data": {
+            "categories": [item["name"] for item in result["items"]],
+            "series": [{"key": "closeness", "label": "Relative closeness",
+                        "values": [item["score"] for item in result["items"]]}],
+        },
+    }
+
+
 def _ideal_distance_scatter(facts: dict[str, Any]) -> dict[str, Any] | None:
     distance_facts = facts["idealDistances"]
     if not distance_facts["available"] or len(distance_facts["items"]) < 2:
@@ -212,6 +233,7 @@ def build_visualizations(facts: dict[str, Any]) -> list[dict[str, Any]]:
     """Build model-owned views from the same validated facts as the narrative."""
     visualizations = [
         item for item in (
+            _closeness_chart(facts),
             _collective_performance_heatmap(facts),
             _ideal_distance_scatter(facts),
             _distance_contribution_chart(facts, positive=True),
@@ -224,6 +246,12 @@ def build_visualizations(facts: dict[str, Any]) -> list[dict[str, Any]]:
 def build_visualization_sections(facts: dict[str, Any]) -> list[dict[str, Any]]:
     descriptors = {item["key"]: item for item in build_visualizations(facts)}
     definitions = (
+        (
+            "topsis-closeness",
+            "Relative closeness",
+            "Executed scores on the TOPSIS scale from 0 to 1.",
+            ("topsis-numeric-closeness",),
+        ),
         (
             "topsis-collective-performance",
             "Collective performance",

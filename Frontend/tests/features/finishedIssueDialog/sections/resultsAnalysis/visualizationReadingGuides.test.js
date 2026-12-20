@@ -19,6 +19,8 @@ const MODEL_CHART_KEYS = [
   "two-tuple-personal-vs-collective-ranking",
   "two-tuple-loeo-rank-impact",
   "topsis-ideal-distances",
+  "topsis-numeric-closeness",
+  "topsis-weight-samples",
   "topsis-collective-performance-profile",
   "topsis-numeric-ideal-distances",
   "topsis-positive-distance-contributions",

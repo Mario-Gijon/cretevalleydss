@@ -17,8 +17,8 @@ const buildCanonicalExpertPoints = (current) => {
   if (Array.isArray(current.expertPoints)) {
     return current.expertPoints
       .map((entry, index) => {
-        const x = Number(entry?.x);
-        const y = Number(entry?.y);
+        const x = entry?.x;
+        const y = entry?.y;
 
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
           return null;
@@ -29,7 +29,7 @@ const buildCanonicalExpertPoints = (current) => {
             ? entry.label.trim()
             : `Expert ${index + 1}`;
 
-        return { x, y, email: label };
+        return { ...entry, x, y, label, ...(entry.email ? { email: entry.email } : {}) };
       })
       .filter(Boolean);
   }
@@ -79,15 +79,15 @@ const buildCollectivePoint = (current) => {
     current.collectivePoint || current.collective_point;
   const parsedCollective = Array.isArray(collectiveCandidate)
     ? parseCoordinatePair(collectiveCandidate)
-    : Number.isFinite(Number(collectiveCandidate?.x)) &&
-        Number.isFinite(Number(collectiveCandidate?.y))
+    : Number.isFinite(collectiveCandidate?.x) &&
+        Number.isFinite(collectiveCandidate?.y)
       ? {
           x: Number(collectiveCandidate.x),
           y: Number(collectiveCandidate.y),
         }
       : null;
 
-  return parsedCollective || { x: 0, y: 0 };
+  return parsedCollective;
 };
 
 const buildAxisRange = (values) => {
@@ -124,6 +124,7 @@ export const buildAnalyticalScatterViewModel = ({ data, phase }) => {
   }
 
   const collectivePoint = buildCollectivePoint(current);
+  if (!collectivePoint) return null;
 
   return {
     expertPoints,

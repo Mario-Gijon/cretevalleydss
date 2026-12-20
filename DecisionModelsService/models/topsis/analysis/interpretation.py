@@ -10,7 +10,8 @@ def _escape(value: Any) -> str:
 def _number(value: Any, digits: int = 4) -> str:
     if not isinstance(value, (int, float)):
         return "unavailable"
-    return f"{float(value):.{digits}f}".rstrip("0").rstrip(".") or "0"
+    rendered = f"{float(value):.{digits}f}".rstrip("0").rstrip(".") or "0"
+    return f"{float(value):.3g}" if value != 0 and rendered in {"0", "-0"} else rendered
 
 
 def _bold_name(item: dict[str, Any]) -> str:
@@ -67,7 +68,11 @@ def _overall(facts: dict[str, Any]) -> str | None:
             f"{_name_list(rank_tie)} share the highest TOPSIS rank within the execution's "
             "tie tolerance. The ranking does not distinguish a preferred alternative."
         )
-    return f"**{_escape(top['name'])}** has the highest executed TOPSIS relative-closeness score."
+    gap = result.get("leadingScoreGap")
+    margin = (f" The score is {_number(top['score'])}, with a gap of "
+              f"{_number(gap, 8)} to the next alternative." if gap is not None
+              else f" The score is {_number(top['score'])}.")
+    return f"**{_escape(top['name'])}** has the highest executed TOPSIS relative-closeness score." + margin
 
 
 def _criterion_comparison(facts: dict[str, Any]) -> dict[str, Any] | None:
@@ -216,6 +221,8 @@ def _distance_interpretation(facts: dict[str, Any]) -> str | None:
         if direction_matches and positive_difference != 0 and negative_difference != 0
         else "The two distance directions point different ways in this comparison; the executed score combines both positions."
         if positive_difference != 0 and negative_difference != 0
+        else "Both distances are equal in this comparison."
+        if positive_difference == 0 and negative_difference == 0
         else "Only one of the two distances differs in this comparison."
     )
     return (

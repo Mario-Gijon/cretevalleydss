@@ -1,4 +1,4 @@
-import { displayedProjectedDistance } from "../../../graphs/logic/buildExpertCollectiveConnectors.js";
+import { displayedProjectedDistance, sameProjectedDistance } from "../../../graphs/logic/buildExpertCollectiveConnectors.js";
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
@@ -25,10 +25,10 @@ export const buildProjectedExpertDistances = (projection) => {
       ...entry,
       displayedDistance: displayedProjectedDistance(entry.distance),
     }));
-  const minimum = Math.min(...rows.map((entry) => entry.displayedDistance));
+  const minimum = Math.min(...rows.map((entry) => entry.distance));
   return rows.map((entry) => ({
     ...entry,
-    closest: entry.displayedDistance === minimum,
+    closest: sameProjectedDistance(entry.distance, minimum),
   }));
 };
 

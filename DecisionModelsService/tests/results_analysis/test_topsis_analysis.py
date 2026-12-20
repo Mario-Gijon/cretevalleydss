@@ -118,12 +118,16 @@ def test_basic_execution_analysis_matches_scores_ranks_and_collective_input():
 
     charts = _by_key(analysis)
     assert set(charts) == {
+        "topsis-numeric-closeness",
         "topsis-collective-performance-profile",
         "topsis-numeric-ideal-distances",
         "topsis-positive-distance-contributions",
         "topsis-negative-distance-contributions",
     }
-    assert "topsis-numeric-ranking-scores" not in charts
+    closeness = charts["topsis-numeric-closeness"]
+    assert closeness["valueAxis"] == {"min": 0, "max": 1}
+    assert closeness["data"]["categories"] == [item["name"] for item in ranked]
+    assert closeness["data"]["series"][0]["values"] == pytest.approx([item["score"] for item in ranked])
     assert [item["score"] for item in facts["result"]["items"]] == pytest.approx([item["score"] for item in data["rankedAlternatives"]])
     profile = charts["topsis-collective-performance-profile"]
     assert profile["data"]["rows"] == [{"key": item["alternativeId"], "label": item["name"]} for item in ranked]
@@ -218,6 +222,7 @@ def test_missing_distance_diagnostics_preserve_scores_and_performance_views():
 
     assert analysis["facts"]["idealDistances"]["available"] is False
     assert set(_by_key(analysis)) == {
+        "topsis-numeric-closeness",
         "topsis-collective-performance-profile",
     }
     assert [item["score"] for item in analysis["facts"]["result"]["items"]]

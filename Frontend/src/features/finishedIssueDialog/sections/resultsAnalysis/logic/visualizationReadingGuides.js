@@ -57,6 +57,14 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
     "Position relative to TOPSIS reference solutions",
     "Each point is an alternative's validated position relative to two reference profiles. Smaller D+ means closer to the most desirable profile; larger D− means farther from the least desirable one. Hover for precise values; coincident names share one point's tooltip, and nearby alternatives are listed without moving their coordinates.",
   ),
+  "topsis-numeric-closeness": guide(
+    "Relative closeness (C)",
+    "Each bar shows the executed TOPSIS relative closeness C, from 0 to 1. Higher values are closer to the most desirable reference relative to both references. Equal displayed values may hide smaller differences; consult the ranking for technical ties.",
+  ),
+  "topsis-weight-samples": guide(
+    "Sampled weight results",
+    "Each point shows one alternative's exact calculated C at a sampled criterion weight. Other weights are redistributed proportionally. Points do not locate exact crossings or establish results between samples.",
+  ),
   "topsis-positive-distance-contributions": guide(
     "Criterion contributions to squared distance from the most desirable reference",
     "Each horizontal bar is an alternative; its colored criterion segments add to its squared distance from the most desirable reference. Larger segments show criteria where its profile is farther from that reference. This is a decomposition of squared distance, not an additive effect on relative closeness or ranking.",

@@ -24,12 +24,14 @@ import RankingMovementChart from "./RankingMovementChart.jsx";
 import { buildGenericRankingMovement } from "../logic/buildGenericRankingMovement.js";
 import { RANKING_ALTERNATIVE_COLORS } from "../logic/rankingAlternativeColors.js";
 import { buildVisualizationLayout } from "../logic/modelVisualizationLayout.js";
-import { buildModelAnalysisSections, scopedEntities, visualizationsForScope } from "../logic/modelAnalysisSections.js";
+import { buildModelAnalysisSections, scopedEntities, sectionsForExecution, visualizationsForScope } from "../logic/modelAnalysisSections.js";
 import { getVisualizationReadingGuide } from "../logic/visualizationReadingGuides.js";
 import { buildGeneralVisualizationsLayout } from "../logic/buildGeneralVisualizationsLayout.js";
 import { buildProjectedExpertDistances } from "../logic/buildProjectedExpertDistances.js";
 import { finishedIssueScrollbarSx } from "../resultsAnalysis.styles.js";
 import ProjectedExpertDistances from "./ProjectedExpertDistances.jsx";
+import ExpertProjectionData from "./ExpertProjectionData.jsx";
+import CriterionSensitivity from "./CriterionSensitivity.jsx";
 import VisualizationUnavailableState from "./VisualizationUnavailableState.jsx";
 import VisualizationReadingGuide from "./VisualizationReadingGuide.jsx";
 
@@ -75,7 +77,6 @@ const EXPERT_COLLECTIVE_MAP_GUIDE = "Each dot marks an expert or the collective 
 const EXPERT_COLLECTIVE_DISTANCES_GUIDE = "Each bar measures the distance from one expert's point to the collective point in the stored projection. Shorter bars mean closer positions in that display; these are projection distances, not geographic distances.";
 const RANKING_STABILITY_GUIDE = getVisualizationReadingGuide({ type: "rankingStability" });
 const RANKING_AGREEMENT_GUIDE = getVisualizationReadingGuide({ type: "rankingAgreement" });
-const finitePoint = (point) => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 
 const renderableDistanceProjections = (projections) =>
   (Array.isArray(projections) ? projections : []).filter(
@@ -98,19 +99,14 @@ const hasRenderableExpertCollectiveMap = (visualizations) => {
 const representedExpertCount = (visualizations) => {
   const projections = visualizations?.mode === "single"
     ? [visualizations.singleScatter?.data?.[visualizations.singleScatter?.sourcePhase]]
-    : (Array.isArray(visualizations?.canonicalProjections)
-      ? visualizations.canonicalProjections.filter((projection) => projection?.available === true)
-      : []);
+    : (visualizations?.canonicalProjections || []).filter((projection) => projection?.available);
   const identities = new Set();
-  let largestProjection = 0;
   projections.forEach((projection, projectionIndex) => {
-    const points = (Array.isArray(projection?.expertPoints) ? projection.expertPoints : []).filter(finitePoint);
-    largestProjection = Math.max(largestProjection, points.length);
-    points.forEach((point, pointIndex) => {
-      identities.add(point.identity || point.email || point.label || `${projectionIndex}:${pointIndex}`);
+    (projection?.expertPoints || []).forEach((point, index) => {
+      identities.add(point.identity || point.email || point.label || `${projectionIndex}:${index}`);
     });
   });
-  return Math.max(identities.size, largestProjection);
+  return identities.size;
 };
 
 const Header = ({ title, subtitle, extraAction }) => (
@@ -590,8 +586,7 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
   const mapAvailable = hasRenderableExpertCollectiveMap(visualizations);
   const distanceProjections = renderableDistanceProjections(visualizations.canonicalProjections);
   const distancesAvailable = distanceProjections.length > 0;
-  const hasMultipleExperts = representedExpertCount(visualizations) > 1;
-  const toggleMode = hasMultipleExperts && mapAvailable && distancesAvailable;
+  const toggleMode = representedExpertCount(visualizations) > 1 && mapAvailable && distancesAvailable;
   const selectedRepresentation = toggleMode
     ? representation
     : mapAvailable
@@ -623,14 +618,19 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
           ? map
           : <Box sx={expertChartFrameSx}><ProjectedExpertDistances projections={distanceProjections} phase={visualizations.phase} matchScatterHeight /></Box>}
       </Box>
+      <ExpertProjectionData projections={visualizations.canonicalProjections} />
     </Box>
   );
 };
 
 const VisualizationPane = ({ descriptor, execution, index, compactTitle }) => {
   const { chartHeight, chartMinWidth } = buildVisualizationLayout([descriptor])[0];
+  const alternatives = sectionsForExecution(execution, "alternativeEvaluation").flatMap((section) => section.visualizations);
+  const anchor = alternatives.find((item) => item.key === "topsis-numeric-closeness")
+    || alternatives.find((item) => item.key === "topsis-numeric-ideal-distances");
   return <Box key={typeof descriptor?.key === "string" && descriptor.key ? descriptor.key : `${execution.key}-visualization-${index}`} data-testid="alternative-evaluation-visualization-pane" sx={{ minWidth: 0, width: "100%" }}>
     <AnalyticalGraph visualization={descriptor} chartHeight={chartHeight} chartMinWidth={chartMinWidth} titleVariant={compactTitle ? "subtitle1" : "h6"} />
+    {execution.sensitivity && descriptor === anchor && <CriterionSensitivity key={execution.sensitivity.issueId} context={execution.sensitivity} />}
   </Box>;
 };
 
@@ -683,7 +683,7 @@ const SemanticSection = ({ section }) => {
 };
 
 const MODEL_ANALYSIS_STAGES = [
-  { key: "criteriaWeighting", title: "Criterion weighting visualizations", description: "Model-specific analytical views of the criterion-weighting result." },
+  { key: "criteriaWeighting", title: "Criteria weighting visualizations", description: "Model-specific analytical views of the criteria-weighting result." },
   { key: "alternativeEvaluation", title: "Alternative evaluation visualizations", description: "Model-specific analytical views of the alternative-evaluation result." },
 ];
 

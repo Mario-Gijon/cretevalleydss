@@ -1,19 +1,19 @@
 const finitePoint = (point) =>
   Number.isFinite(point?.x) && Number.isFinite(point?.y);
 export const displayedProjectedDistance = (value) => Number(value.toFixed(3));
+export const sameProjectedDistance = (left, right) =>
+  Math.abs(left - right) <= 1e-12 * Math.max(1, Math.abs(left), Math.abs(right));
 
 export const closestProjectedDistanceIdentities = (entries) => {
   if (!entries.length) return new Set();
   const minimum = Math.min(
-    ...entries.map((entry) =>
-      displayedProjectedDistance(entry.projectedDistance),
-    ),
+    ...entries.map((entry) => entry.projectedDistance),
   );
   return new Set(
     entries
       .filter(
         (entry) =>
-          displayedProjectedDistance(entry.projectedDistance) === minimum,
+        sameProjectedDistance(entry.projectedDistance, minimum),
       )
       .map((entry) => entry.expertIdentity),
   );

@@ -62,6 +62,24 @@ const getUnavailableReason = (execution, ranking) => {
 
 const baseLabel = () => "Base";
 
+// The server declares the contract. The Lab endpoint validates the applied
+// execution again before returning its base token.
+const sensitivityContext = (payload, execution, key) => {
+  const capability = payload?.issue?.experimentalLabCapability;
+  const evidence = execution?.rawOutput?.numericEvidence;
+  const phases = asArray(execution?.phaseResults).map((entry) => entry.phase).filter(Number.isInteger);
+  if (key !== "base" || capability?.version !== 1 || capability?.contract !== "topsisNumericWeightsV1"
+    || Object.keys(capability).length !== 2 || evidence?.version !== 1
+    || !phases.length || execution.sourcePhase !== Math.max(...phases)
+    || !/^[a-f\d]{24}$/i.test(payload?.issue?.id || "")
+    || !asArray(evidence?.base?.criterionIds).length || !asArray(evidence?.base?.alternativeIds).length) return null;
+  return {
+    issueId: payload.issue.id,
+    criteria: asArray(payload?.criteria?.nodes).map(({ id, name }) => ({ id, name })),
+    alternatives: asArray(payload?.alternatives).map(({ id, name }) => ({ id, name })),
+  };
+};
+
 const visibleExecutionLabels = (executions) => {
   const candidateCounts = executions.reduce((counts, execution) => {
     const candidate = execution.shortLabel;
@@ -108,6 +126,7 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
     consensusMeasure: execution?.consensusMeasure ?? null,
     modelSpecificOutput: execution?.modelSpecificOutput ?? null,
     rawOutput: execution?.rawOutput ?? null,
+    sensitivity: sensitivityContext(payload, execution, option.key),
     doesNotDiscriminate: payload?.issue?.inputContractVersion === 2
       && execution?.rawOutput?.discriminates === false,
     genericAnalysis: selectExecutionGenericAnalysis(payload, option.key),
