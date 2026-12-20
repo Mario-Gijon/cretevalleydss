@@ -63,11 +63,14 @@ describe("execution analysis container", () => {
         const heading = section.queryByRole("heading", { name: displayLabel, exact: true });
         if (selected.length > 1) expect(heading).toBeVisible();
         else expect(heading).not.toBeInTheDocument();
-        if (view === "visualizations") {
+        if (view === "visualizations" && selected.length > 1) {
           expect(section.getByRole("heading", { name: "Final ranking" })).toBeVisible();
           expect(section.getByText(ranking[0].name)).toBeVisible();
           expect(section.getByText(ranking[0].formattedScore)).toBeVisible();
           expect(section.getByText(String(ranking[0].position))).toBeVisible();
+        } else if (view === "visualizations") {
+          expect(section.queryByRole("heading", { name: "Final ranking" })).not.toBeInTheDocument();
+          expect(section.queryByText(ranking[0].name)).not.toBeInTheDocument();
         } else {
           expect(section.getByText("General " + displayLabel)).toBeVisible();
         }

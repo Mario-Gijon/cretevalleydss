@@ -35,7 +35,7 @@ const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) =
           {execution.doesNotDiscriminate && <Alert severity="info">{execution.displayLabel} does not distinguish the alternatives. All alternatives share the same rank.</Alert>}
           {activeView === RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS ? <>
             <VisualizationsPanel visualizations={data.executionVisualizations?.[execution.key] ?? data.visualizations} executions={[execution]} labData={labData} relationshipDetailScale={relationshipDetailScale} />
-            {execution.available && <FinalRankingPanel ranking={execution.ranking} />}
+            {executions.length > 1 && execution.available && <FinalRankingPanel ranking={execution.ranking} />}
             {execution.available === false && <Alert severity="info">{execution.unavailableReason}</Alert>}
           </> : <InterpretationPanel executions={[execution]} />}
         </Stack>}
