@@ -95,15 +95,15 @@ describe("ResultsAnalysisView", () => {
     await user.click(screen.getByRole("menuitem", { name: /Scenario A/ }));
     await user.keyboard("{Escape}");
     expect(screen.getByText("Comparing 2 executions")).toBeInTheDocument();
-    expect(screen.getAllByText("Scenario A")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Scenario A", hidden: true })).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Interpretation" }));
     expect(screen.getByText("Comparing 2 executions")).toBeInTheDocument();
-    expect(screen.getAllByText("Scenario A")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Scenario A", hidden: true })).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Visualizations" }));
     expect(screen.getByText("Comparing 2 executions")).toBeInTheDocument();
-    expect(screen.getAllByText("Scenario A")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Scenario A", hidden: true })).toBeInTheDocument();
   });
 
   it("keeps execution identity visible when comparing multiple executions", () => {
@@ -113,7 +113,7 @@ describe("ResultsAnalysisView", () => {
       navigation={{ activeView: "visualizations", setActiveView: vi.fn() }}
     />);
 
-    expect(screen.getByText("Base")).toBeInTheDocument();
-    expect(screen.getByText("Scenario A")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Base" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Scenario A", hidden: true })).toBeInTheDocument();
   });
 });

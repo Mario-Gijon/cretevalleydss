@@ -166,12 +166,16 @@ export const buildResultsAnalysisWorkspaceData = ({ payload, selectedExecutionKe
   const mode = selected.length > 1 ? "comparison" : "single";
   const primary = selected[0] || null;
   const visualizations = buildResultsVisualizationsData({ payload, executions: selected });
+  const executionVisualizations = Object.fromEntries(selected.map((execution) => [
+    execution.key, buildResultsVisualizationsData({ payload, executions: [execution] }),
+  ]));
 
   return {
     mode,
     selected,
     primary,
     visualizations,
+    executionVisualizations,
     // Interpretation remains a neutral panel for now, but receives this same
     // workspace contract rather than retaining a separate primary selection.
     interpretation: { mode, selected, primary },

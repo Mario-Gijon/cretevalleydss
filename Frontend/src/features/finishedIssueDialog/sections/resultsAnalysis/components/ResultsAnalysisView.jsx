@@ -6,12 +6,19 @@ import InterpretationPanel from "./InterpretationPanel";
 import ResultsAnalysisNavigation from "./ResultsAnalysisNavigation";
 import ExecutionSelectionToolbar from "./ExecutionSelectionToolbar";
 import ExperimentalLabSection from "../../experimentalLab/ExperimentalLabSection.jsx";
+import ExecutionAnalysisContainer from "./ExecutionAnalysisContainer.jsx";
+import FinalRankingPanel from "./FinalRankingPanel.jsx";
+import { withComparableVisualizationScales } from "../logic/withComparableVisualizationScales.js";
+import { compareRelationshipDetailScale } from "../logic/compareRelationshipDetailScale.js";
 
 const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) => {
   const activeView = isResultsAnalysisView(navigation.activeView)
     && (navigation.activeView !== RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB || navigation.showLab)
     ? navigation.activeView
     : RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS;
+  const executions = withComparableVisualizationScales(data.selected);
+  const relationshipDetailScale = activeView === RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS
+    ? compareRelationshipDetailScale(executions) : null;
 
   return (
     <Stack spacing={2}>
@@ -23,11 +30,16 @@ const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) =
       <Box role="tabpanel" id={`analysis-panel-${activeView}`} aria-labelledby={`analysis-tab-${activeView}`} sx={{ minWidth: 0 }}>
       {activeView === RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB ? <ExperimentalLabSection /> : <>
       <ExecutionSelectionToolbar data={data} selectedExecutionKeys={selection.selectedExecutionKeys} onToggleExecution={selection.toggleExecution} onRemoveExecution={selection.removeExecution} onSelectBase={() => selection.setSelection(["base"])} reload={reload} />
-      {data.selected.filter((execution) => execution.doesNotDiscriminate).map((execution) => (
-        <Alert key={execution.key} severity="info">{execution.displayLabel} does not distinguish the alternatives. All alternatives share the same rank.</Alert>
-      ))}
-      {activeView === RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS ? <VisualizationsPanel visualizations={data.visualizations} executions={data.selected} labData={labData} /> : null}
-      {activeView === RESULTS_ANALYSIS_VIEWS.INTERPRETATION ? <InterpretationPanel executions={data.selected} /> : null}
+      <ExecutionAnalysisContainer key={activeView} executions={executions}>
+        {(execution) => <Stack spacing={2} sx={{ minWidth: 0 }}>
+          {execution.doesNotDiscriminate && <Alert severity="info">{execution.displayLabel} does not distinguish the alternatives. All alternatives share the same rank.</Alert>}
+          {activeView === RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS ? <>
+            <VisualizationsPanel visualizations={data.executionVisualizations?.[execution.key] ?? data.visualizations} executions={[execution]} labData={labData} relationshipDetailScale={relationshipDetailScale} />
+            {execution.available && <FinalRankingPanel ranking={execution.ranking} />}
+            {execution.available === false && <Alert severity="info">{execution.unavailableReason}</Alert>}
+          </> : <InterpretationPanel executions={[execution]} />}
+        </Stack>}
+      </ExecutionAnalysisContainer>
       </>}
       </Box>
     </Stack>

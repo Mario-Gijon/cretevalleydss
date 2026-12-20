@@ -11,7 +11,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { useId, useState } from "react";
 import AnalyticsIcon from "@mui/icons-material/Analytics";
 
 import { AnalyticalGraph } from "../../../../../components/analyticalGraphs";
@@ -566,10 +566,10 @@ const RankingTemporalSection = ({ executions }) => {
     <Stack spacing={1.4} divider={groups.length > 1 ? <Box sx={{ borderTop: "1px solid rgba(83,198,214,0.16)" }} /> : null}>
       {groups.map((execution) => <Box key={execution.key} sx={{ minWidth: 0 }}>
         {executions.length > 1 ? <ExecutionLabel execution={execution} /> : null}
-        {both ? <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1.8fr) 1px minmax(240px, 1fr)" }, columnGap: { xs: 0, md: 1.4 }, rowGap: { xs: 1.2, md: 0 }, alignItems: "start" }}>
+        {both ? <Box data-testid="ranking-history-charts" sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1.8fr) 1px minmax(240px, 1fr)" }, columnGap: { xs: 0, md: 1.4 }, rowGap: { xs: 1.2, md: 0 }, alignItems: "start" }}>
           <RankingStabilityContent execution={execution} executions={[]} showHeading />
-          <Box aria-hidden="true" sx={{ display: { xs: "block", md: "none" }, gridColumn: "1 / -1", borderTop: "1px solid rgba(83,198,214,0.18)" }} />
-          <Box aria-hidden="true" sx={{ display: { xs: "none", md: "block" }, width: 1, alignSelf: "stretch", bgcolor: "rgba(83,198,214,0.18)" }} />
+          <Box data-testid="ranking-history-divider" aria-hidden="true" sx={{ display: { xs: "block", md: "none" }, gridColumn: "1 / -1", borderTop: "1px solid rgba(83,198,214,0.18)" }} />
+          <Box data-testid="ranking-history-divider" aria-hidden="true" sx={{ display: { xs: "none", md: "block" }, width: 1, alignSelf: "stretch", bgcolor: "rgba(83,198,214,0.18)" }} />
           <RankingAgreementContent execution={execution} executions={[]} showHeading />
         </Box> : hasStability ? <RankingStabilityContent execution={execution} executions={[]} /> : <RankingAgreementContent execution={execution} executions={[]} />}
       </Box>)}
@@ -649,14 +649,17 @@ const SectionPanes = ({ visualizations, execution, stacked = false, leadFullWidt
   </Box> : <Box key={rowIndex} data-testid="semantic-section-pane-row" sx={{ minWidth: 0, width: "100%" }}><VisualizationPane descriptor={row[0].visualization} execution={execution} index={rowIndex} compactTitle={compactTitles} /></Box>)}</Stack>;
 };
 
-const ScopeSelector = ({ section, entities, selectedEntity, selectedScopeKey, setSelectedScopeKey }) => (
+const ScopeSelector = ({ entities, selectedEntity, selectedScopeKey, setSelectedScopeKey }) => {
+  const id = useId();
+  return (
   <FormControl size="small" color="secondary" sx={{ minWidth: 190, maxWidth: "100%" }}>
-    <InputLabel id={`${section.id}-scope-label`}>{selectedEntity?.dimension || "Entity"}</InputLabel>
-    <Select labelId={`${section.id}-scope-label`} label={selectedEntity?.dimension || "Entity"} value={selectedScopeKey || ""} onChange={(event) => setSelectedScopeKey(event.target.value)}>
+    <InputLabel id={id}>{selectedEntity?.dimension || "Entity"}</InputLabel>
+    <Select labelId={id} label={selectedEntity?.dimension || "Entity"} value={selectedScopeKey || ""} onChange={(event) => setSelectedScopeKey(event.target.value)}>
       {entities.map((entity) => <MenuItem key={`${entity.dimension}:${entity.id}`} value={`${entity.dimension}:${entity.id}`}>{entity.label}</MenuItem>)}
     </Select>
   </FormControl>
-);
+  );
+};
 
 const ComparedSection = ({ section, entries, scope }) => {
   const groups = groupCorrespondingVisualizations(entries);
@@ -723,7 +726,7 @@ const StageVisualizations = ({ executions, stage }) => {
   return <Box><Typography variant="h5" component="h2" sx={{ mb: 0.4, fontWeight: 900 }}>{stage.title}</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 1.2 }}>{stage.description}</Typography><Stack spacing={1.4}>{sections.map((section) => <SemanticSection key={section.id} section={section} />)}</Stack></Box>;
 };
 
-const VisualizationsPanel = ({ visualizations = {}, executions = [], labData }) => {
+const VisualizationsPanel = ({ visualizations = {}, executions = [], labData, relationshipDetailScale = null }) => {
   const hasRankingEvolution = executionWithVisualization(
     executions,
     "rankingEvolution",
@@ -749,7 +752,7 @@ const VisualizationsPanel = ({ visualizations = {}, executions = [], labData }) 
       return <ConsensusCard key={type} consensus={visualizations.consensus} />;
     }
     if (type === "alternativeRelationships") {
-      return <AlternativeRelationshipsVisualization key={type} executions={executions} />;
+      return <AlternativeRelationshipsVisualization key={type} executions={executions} detailScale={relationshipDetailScale} />;
     }
     return null;
   };

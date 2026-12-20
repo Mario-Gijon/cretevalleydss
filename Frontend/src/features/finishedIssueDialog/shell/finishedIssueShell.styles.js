@@ -8,6 +8,9 @@ export const finishedIssueContentFrameSx = {
   maxWidth: 2040,
   mx: "auto",
   minWidth: 0,
+  "@media (min-width: 2080px)": {
+    "&:has([data-wide-results-comparison])": { maxWidth: "none" },
+  },
 };
 
 export const finishedIssueHeaderSx = {

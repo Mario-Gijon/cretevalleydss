@@ -22,7 +22,7 @@ const RankingList = ({ ranking, compact = false, showDescriptions = false }) => 
           });
 
           return (
-            <Box key={entry.id} sx={rankingRowSx(winner, compact)}>
+            <Box key={entry.id} data-ranking-row="" sx={rankingRowSx(winner, compact)}>
               <Box
                 sx={{
                   width: compact ? 34 : 42,
@@ -43,11 +43,11 @@ const RankingList = ({ ranking, compact = false, showDescriptions = false }) => 
               <Box sx={{ minWidth: 0, flex: 1 }}>
                 <Typography
                   variant="body2"
-                  noWrap
                   title={entry.name}
                   sx={{
                     minWidth: 0,
                     display: "block",
+                    overflowWrap: "anywhere",
                     fontWeight: "fontWeightBold",
                   }}
                 >
@@ -99,6 +99,7 @@ const RankingList = ({ ranking, compact = false, showDescriptions = false }) => 
                 </Box>
               </Box>
               <Stack
+                data-ranking-score=""
                 spacing={0.2}
                 alignItems="flex-end"
                 sx={{

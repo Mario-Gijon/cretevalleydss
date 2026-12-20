@@ -1,9 +1,11 @@
 import { buildAlternativeColors } from "../../../../../components/analyticalGraphs/logic/alternativeColors.js";
 
 const numericBase = (execution) => execution?.rawOutput?.numericEvidence?.base;
-const sameNumericSpace = (executions) => {
+export const sameNumericSpace = (executions) => {
   const bases = executions.map(numericBase);
-  if (bases.some((base) => !base || !Array.isArray(base.matrix))) return false;
+  if (bases.some((base) => !base || !Array.isArray(base.matrix) || !base.matrix.length
+    || !Array.isArray(base.alternativeIds) || !base.alternativeIds.length
+    || !Array.isArray(base.criterionIds) || !base.criterionIds.length || !Array.isArray(base.directions))) return false;
   const signature = (base) => JSON.stringify([base.alternativeIds, base.criterionIds, base.directions, base.matrix]);
   return bases.every((base) => signature(base) === signature(bases[0]));
 };

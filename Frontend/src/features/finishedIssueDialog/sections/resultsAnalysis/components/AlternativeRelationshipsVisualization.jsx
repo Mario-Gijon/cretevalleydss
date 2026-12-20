@@ -114,7 +114,7 @@ function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, represe
   </Stack>;
 }
 
-export default function AlternativeRelationshipsVisualization({ executions = [] }) {
+export default function AlternativeRelationshipsVisualization({ executions = [], detailScale = null }) {
   const [representation, setRepresentation] = useState("matrix");
   const [anchor, setAnchor] = useState(null);
   const [detail, setDetail] = useState(true);
@@ -122,7 +122,7 @@ export default function AlternativeRelationshipsVisualization({ executions = [] 
   const visible = useMemo(() => executions.filter((e) => hasAlternativeRelationshipsVisualization([e]))
     .map((execution) => ({ execution, phases: buildRelationshipViews(execution) })), [executions]);
   const maps = visible.flatMap(({ phases }) => phases.map(({ view }) => view?.map).filter(Boolean));
-  const maxGap = maps.reduce((largest, map) => map.pairs.reduce((gap, p) => Math.max(gap, p.absolute), largest), 0);
+  const maxGap = detailScale ?? maps.reduce((largest, map) => map.pairs.reduce((gap, p) => Math.max(gap, p.absolute), largest), 0);
   const effectiveDetail = detail && maxGap > 0;
   const scale = effectiveDetail ? maxGap : 1;
   const first = visible.find(({ phases }) => phases.some(({ view }) => view?.map));
