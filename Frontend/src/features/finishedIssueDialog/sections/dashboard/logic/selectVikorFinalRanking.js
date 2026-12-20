@@ -12,6 +12,14 @@ export function selectVikorFinalRanking(execution, ranking) {
     || ranks.some((rank) => !Number.isInteger(rank) || rank < 1)
     || ranking.some((row) => !ids.includes(row.id) || ranks[ids.indexOf(row.id)] !== row.position)
     || new Set(ranking.map((row) => row.id)).size !== ids.length) return invalid;
+  for (let i = 0; i < ranking.length; i++) {
+    const row = ranking[i], previous = ranking[i - 1];
+    if (!Number.isFinite(row.score) || row.score < -1e-12 || row.score > 1 + 1e-12
+      || (i === 0 && row.position !== 1)
+      || (previous && (row.score > previous.score + 1e-12 || row.position < previous.position
+        || (row.position !== previous.position && row.position !== i + 1)
+        || (row.position === previous.position && Math.abs(row.score - previous.score) > 1e-12)))) return invalid;
+  }
   const leaders = ranking.filter((row) => row.position === 1).map((row) => row.id);
   const lastRank = Math.max(...ranks);
   const last = ranking.filter((row) => row.position === lastRank).map((row) => row.id);

@@ -91,6 +91,9 @@ export default function VikorSensitivityPanel({ execution }) {
   return <ResultsChartCard component="section" aria-label="VIKOR sensitivity">
     <Stack spacing={1.5}>
       <Typography component="h3" variant="h6">VIKOR sensitivity</Typography>
+      {(execution.fullLabel || execution.label || execution.name) && <Typography variant="caption" color="text.secondary">
+        {execution.fullLabel || execution.label || execution.name}
+      </Typography>}
       <Button variant="outlined" aria-expanded={open} onClick={() => setOpen(!open)} sx={{ alignSelf: "flex-start" }}>
         {open ? "Close v sensitivity" : "Explore v sensitivity"}
       </Button>
