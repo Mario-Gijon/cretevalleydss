@@ -154,11 +154,10 @@ def test_mixed_direction_weighted_execution_and_long_names_change_interpretation
     assert [item["direction"] for item in facts["criteria"]["items"]] == ["max", "min", "max", "min"]
     assert [item["configuredWeight"] for item in facts["criteria"]["items"]] == [0.5, 0.25, 0.15, 0.1]
     assert "Agios Georgios (Saint George Village)" in analysis["interpretation"] or "Agios Georgios (Saint George Village)" in str(facts)
-    assert "lower values are preferable" in analysis["interpretation"]
-    assert "different units" in analysis["interpretation"]
-    assert "configured weight" in analysis["interpretation"]
-    assert "Position against the reference profiles" in analysis["interpretation"]
-    assert "Criteria behind the reference gaps" in analysis["interpretation"]
+    assert "had the lower value for" in analysis["interpretation"]
+    assert "50%" in analysis["interpretation"]
+    assert "best reference profile" in analysis["interpretation"]
+    assert "worst" in analysis["interpretation"]
     profile = _by_key(analysis)["topsis-collective-performance-profile"]
     assert len(profile["data"]["columns"]) == 4
     assert len(profile["data"]["rows"]) == 3
@@ -182,8 +181,8 @@ def test_exact_score_ties_are_reported_without_inventing_a_preference():
     _data, _context, analysis = _execute_and_analyze(request)
     ties = analysis["facts"]["result"]["exactScoreTies"]
     assert any({item["alternativeId"] for item in group["alternatives"]} == {"alt-supplier-a", "alt-supplier-b"} for group in ties)
-    assert "share the highest executed TOPSIS score" in analysis["interpretation"]
-    assert "does not distinguish a preferred alternative" in analysis["interpretation"]
+    assert "received the same highest score" in analysis["interpretation"]
+    assert "comes out ahead" not in analysis["interpretation"]
     scatter = _by_key(analysis)["topsis-numeric-ideal-distances"]["data"]["series"][0]["points"]
     shared = next(point for point in scatter if "Coincident alternatives" in point["label"])
     assert "Supplier A" in shared["label"] and "Supplier B" in shared["label"]
@@ -263,7 +262,7 @@ def test_non_finite_scores_omit_score_and_distance_charts_without_losing_input_f
     assert "topsis-numeric-ranking-scores" not in _by_key(analysis)
     assert "topsis-collective-performance-profile" in _by_key(analysis)
     assert "topsis-numeric-ideal-distances" not in _by_key(analysis)
-    assert "does not contain finite TOPSIS scores" in analysis["interpretation"]
+    assert "do not establish which alternative leads" in analysis["interpretation"]
 
 
 def test_single_alternative_execution_does_not_claim_a_finite_score():
@@ -307,15 +306,15 @@ def test_interpretation_separates_credentials_weights_tradeoffs_and_projected_di
     _, context, analysis = _execute_and_analyze(request)
     report = analysis["interpretation"]
     assert report.startswith("### General\n\n")
-    assert report.index("#### Preferences used") < report.index("### Alternative evaluation")
-    assert "The creator set the criterion weights." in report
+    assert report.index("The most weight") < report.index("### Alternative evaluation")
+    assert "The creator set the weights." in report
     assert "2 expert submissions" in report
-    assert "highest value" in report and "lowest" in report
-    assert "same recorded scale" in report
+    assert "its highest" in report and "its lowest value" in report
+    assert report.count("comes out ahead") == 1
     assert "recorded two-dimensional view" in report
-    assert "not closeness to a TOPSIS reference" in report
+    assert "not a measure of influence or consensus" in report
     assert "ana@" not in report and "luis@" not in report
-    assert "No verified weight samples" in report
+    assert "weight settings" not in report
     assert report == analyze_issue(context)["interpretation"]
 
 
@@ -331,10 +330,10 @@ def test_interpretation_one_criterion_one_expert_degenerate():
     }
     _, _, analysis = _execute_and_analyze(request)
     report = analysis["interpretation"]
-    assert "share the highest executed TOPSIS score" in report
-    assert "only expert" in report and "There is no between-expert comparison" in report
-    assert "no remaining weight to redistribute" in report
-    assert "highest value" not in report and "Criteria behind the reference gaps" not in report
+    assert "received the same highest score" in report
+    assert "only expert evaluation" in report
+    assert "no other weight to redistribute" in report
+    assert "### Alternative evaluation" not in report
 
 
 def test_interpretation_sensitivity_uses_exact_samples_and_excludes_other_execution():
@@ -359,11 +358,12 @@ def test_interpretation_sensitivity_uses_exact_samples_and_excludes_other_execut
     }}
     report = analyze_issue(context)["interpretation"]
     assert "2 of 11" in report and "10%" in report
-    assert f"**{by_id[second]['name']}** becomes the sole leader" in report
-    assert "untested weight combinations" in report
+    assert f"**{by_id[second]['name']}** led" in report
+    assert "not the exact weight where it switches" in report
     execution["interpretationEvidence"]["executionType"] = "scenario"
     report = analyze_issue(context)["interpretation"]
-    assert "does not apply the official run’s sensitivity" in report
+    assert "This scenario uses its own weights" in report
+    assert "weight settings" not in report
     assert "2 of 11" not in report
 
 
@@ -376,22 +376,48 @@ def test_interpretation_omits_incomparable_expert_values_and_never_promotes_a_to
     for criterion in execution["input"]["context"]["criteria"]:
         criterion["expressionDomain"]["typeKey"] = "linguistic"
     report = analyze_issue(context)["interpretation"]
-    assert "do not support highlighting a specific disagreement" in report
-    assert "gave the highest value" not in report
+    assert "expert submissions" in report
+    assert "its lowest value" not in report
     facts = analysis["facts"]
     first, second = facts["result"]["items"][:2]
     second["technicalRank"] = first["technicalRank"]
     report = build_interpretation(facts)
-    assert "share first place under the execution’s ranking rule" in report
-    assert "Position against the reference profiles" not in report
+    assert "share first place under the ranking rule" in report
+    assert "comes out ahead" not in report and "### Alternative evaluation" not in report
 
 
 def test_interpretation_handles_older_rank_only_record_without_execution_input():
     analysis = analyze_issue({"rounds": [{"phase": 0, "execution": {"result": {
         "standardResult": {"rankedAlternatives": [{"alternativeId": "a", "name": "A", "rank": 1}]},
     }}}]})
-    assert "does not contain finite TOPSIS scores" in analysis["interpretation"]
-    assert "Where experts differed" not in analysis["interpretation"]
+    assert "do not establish which alternative leads" in analysis["interpretation"]
+    assert "expert submissions" not in analysis["interpretation"]
+    assert "### Alternative evaluation" not in analysis["interpretation"]
+
+
+def test_narrative_uses_extra_precision_only_to_avoid_false_ties():
+    from models.topsis.analysis.interpretation import _pair
+
+    assert _pair(0.588685754, 0.557994804) == ("0.5887", "0.558")
+    assert _pair(0.500011, 0.500012) == ("0.500011", "0.500012")
+    assert _pair(0.5, 0.5) == ("0.5", "0.5")
+
+
+def test_narrative_explains_the_two_distances_without_numeric_clutter():
+    from models.topsis.analysis.interpretation import _distances
+
+    a, b = {"alternativeId": "a", "name": "Heraclion"}, {"alternativeId": "b", "name": "Viannos"}
+    distances = [
+        {**a, "positiveDistance": 0.075, "negativeDistance": 0.1074},
+        {**b, "positiveDistance": 0.0673, "negativeDistance": 0.085},
+    ]
+    facts = {"idealDistances": {"available": True, "items": distances}}
+    text = _distances(facts, a, b)
+    assert "**Viannos** came closer to the best reference" in text
+    assert "**Heraclion** stayed farther from the worst" in text
+    assert "0.075" not in text and "0.085" not in text
+    distances[0]["negativeDistance"] = 0.08
+    assert _distances(facts, a, b) is None
 
 
 def test_interpretation_escapes_all_markdown_data_at_the_boundary():

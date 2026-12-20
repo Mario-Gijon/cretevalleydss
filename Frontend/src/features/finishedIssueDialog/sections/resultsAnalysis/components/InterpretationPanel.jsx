@@ -193,7 +193,8 @@ const splitTopsisReport = (execution) => {
       typeof analysis.interpretation !== "string") return null;
   const heading = "\n\n### Alternative evaluation\n\n";
   const index = analysis.interpretation.indexOf(heading);
-  if (!analysis.interpretation.startsWith("### General\n\n") || index < 0) return null;
+  if (!analysis.interpretation.startsWith("### General\n\n")) return null;
+  if (index < 0) return { general: analysis.interpretation.slice("### General\n\n".length), alternativeEvaluation: "" };
   return { general: analysis.interpretation.slice("### General\n\n".length, index),
     alternativeEvaluation: analysis.interpretation.slice(index + heading.length) };
 };
@@ -233,7 +234,8 @@ const InterpretationPanel = ({ executions = [] }) => {
             <Box
               key={execution.key}
               sx={[
-                { ...comparisonDetailPanelSx, height: "auto", overflowX: "hidden" },
+                { ...comparisonDetailPanelSx, height: "auto", overflowX: "hidden",
+                  ...(report ? { "& p": { lineHeight: 1.75, mb: 1.45 } } : {}) },
                 (theme) => report ? theme.applyStyles("light", {
                   background: (theme.vars ?? theme).palette.background.paper,
                   borderColor: (theme.vars ?? theme).palette.divider,

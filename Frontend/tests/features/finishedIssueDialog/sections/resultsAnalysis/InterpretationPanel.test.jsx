@@ -81,6 +81,19 @@ Execution-specific evidence.`;
     expect(screen.getByText("Own general result")).toBeInTheDocument();
   });
 
+  it("omits an empty alternative evaluation without falling back to the generic report", () => {
+    render(<InterpretationPanel executions={[{
+      key: "base", genericAnalysis: { interpretation: "Generic fallback" },
+      stageAnalyses: { alternativeEvaluation: { analysis: {
+        interpretation: "### General\n\nThe stored scores do not distinguish a leader.",
+        facts: { interpretationFormat: "topsis-report-v1" },
+      } } },
+    }]} />);
+    expect(screen.getByText("The stored scores do not distinguish a leader.")).toBeInTheDocument();
+    expect(screen.queryByText("Generic fallback")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Alternative evaluation" })).not.toBeInTheDocument();
+  });
+
   it("keeps General analysis visible and omits the optional section when model analysis is absent", () => {
     render(<InterpretationPanel executions={[
       { key: "base", displayLabel: "Base", modelName: "Base model", genericAnalysis: { interpretation: "Base general" }, alternativeEvaluationAnalysis: null },
