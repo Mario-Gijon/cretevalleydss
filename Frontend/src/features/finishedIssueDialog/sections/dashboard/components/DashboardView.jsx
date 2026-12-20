@@ -87,9 +87,10 @@ const DashboardView = ({ data }) => {
           <Typography id="final-result-title" variant="h6" sx={sectionTitleSx}>Final result</Typography>
         </Box>
         {data.result.available ? (
-          <FinalResultRanking ranking={ranking} />
+          <FinalResultRanking ranking={ranking} vikorRanking={data.result.vikorRanking} />
         ) : (
-          <Typography variant="body2" color="text.secondary">No final result is available.</Typography>
+          <Typography variant="body2" color="text.secondary">{data.result.vikorRanking?.status === "invalid"
+            ? data.result.unavailableReason : "No final result is available."}</Typography>
         )}
       </Box>
 
