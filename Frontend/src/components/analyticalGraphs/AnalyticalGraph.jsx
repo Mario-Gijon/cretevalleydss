@@ -4,6 +4,8 @@ import { resolveAnalyticalGraphRenderer } from "./analyticalGraphRegistry.js";
 import { finishedIssueScrollbarSx } from "../../features/finishedIssueDialog/sections/resultsAnalysis/resultsAnalysis.styles.js";
 import { getVisualizationReadingGuide } from "../../features/finishedIssueDialog/sections/resultsAnalysis/logic/visualizationReadingGuides.js";
 import VisualizationReadingGuide from "../../features/finishedIssueDialog/sections/resultsAnalysis/components/VisualizationReadingGuide.jsx";
+import ColorScaleInfo from "./components/ColorScaleInfo.jsx";
+import { heatmapScaleInfo } from "./components/heatmapColors.js";
 import GraphDataTable from "./components/GraphDataTable.jsx";
 
 const graphFrameSx = (chartHeight) => ({ height: chartHeight || { xs: 300, sm: 360 }, minHeight: 0, width: "100%" });
@@ -34,7 +36,8 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
     ? visualization.title.trim()
     : readingGuide.title;
 
-  const accessible = dataView === "accessible";
+  const accessible = dataView === "accessible" || dataView === "analysis";
+  const scaleInfo = dataView === "analysis" && visualization.type === "heatmap" ? heatmapScaleInfo(visualization) : null;
   const table = accessible && visualization.type === "heatmap";
   const graph = <Box sx={table ? { ...finishedIssueScrollbarSx, width: "100%", overflowX: "auto" } : graphFrameSx(chartHeight)}>
     <Box data-testid="analytical-graph-viewport" sx={table ? { minWidth: 0 } : visualization.type === "heatmap" ? { ...graphViewportSx, overflowY: "auto" } : graphViewportSx}>
@@ -43,12 +46,15 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
   </Box>;
 
   return <Box data-testid={`analytical-graph-${visualization.type}`}>
+    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 1 }}>
     <Typography component="h3" variant={titleVariant} sx={titleVariant === "subtitle1" ? { fontWeight: 800 } : undefined}>{title}</Typography>
+    {scaleInfo && <ColorScaleInfo {...scaleInfo} />}
+    </Box>
     <VisualizationReadingGuide>{readingGuide.text}</VisualizationReadingGuide>
     {visualization.type === "heatmap" && chartMinWidth && visualization.key !== "topsis-collective-performance-profile" ? <Typography variant="caption" color="text.secondary">
       Scroll the table to see all columns when needed.
     </Typography> : null}
-    {accessible && !table && visualization.type !== "image" ? <Box className="chart-data-focus" tabIndex={0} role="group"
+    {dataView === "analysis" ? <>{graph}{!table && <GraphDataTable visualization={visualization} accessible analysis />}</> : accessible && !table && visualization.type !== "image" ? <Box className="chart-data-focus" tabIndex={0} role="group"
       aria-label={`${title} chart and data`} onPointerDown={(event) => {
         if (event.pointerType === "touch") event.currentTarget.focus({ preventScroll: true });
       }}>

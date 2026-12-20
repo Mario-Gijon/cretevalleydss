@@ -2,22 +2,8 @@ import { Box, Tooltip, Typography } from "@mui/material";
 
 import GraphUnavailable from "./GraphUnavailable.jsx";
 
-const colorFor = (value, minimum, maximum) => {
-  const ratio = maximum === minimum ? 0.5 : (value - minimum) / (maximum - minimum);
-  return `rgba(83, 198, 214, ${0.15 + Math.max(0, Math.min(1, ratio)) * 0.7})`;
-};
-const topsisCell = (value, minimum, maximum) => {
-  const ratio = maximum === minimum ? 0.5 : Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
-  const rgb = [20, 55, 66].map((channel, i) => Math.round(channel + ([83, 198, 214][i] - channel) * ratio));
-  const linear = rgb.map((channel) => {
-    const c = channel / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-  return { background: `rgb(${rgb.join(", ")})`, foreground: luminance > 0.179 ? "#000000" : "#ffffff" };
-};
+import { colorFor, topsisCell, divergingColorFor } from "./heatmapColors.js";
 
-const neutralColor = "rgba(255, 255, 255, 0.12)";
 const TWO_TUPLE_HEATMAP_KEYS = new Set([
   "two-tuple-collective-profile",
   "two-tuple-alpha-heatmap",
@@ -26,16 +12,6 @@ const TWO_TUPLE_HEATMAP_KEYS = new Set([
 ]);
 const TOPSIS_PROFILE_HEATMAP_KEYS = new Set(["topsis-collective-performance-profile"]);
 const ALTERNATIVE_RELATIONSHIPS_HEATMAP_KEYS = new Set(["alternative-relationships"]);
-const divergingColorFor = (value, center, magnitude) => {
-  const difference = value - center;
-  if (!Number.isFinite(difference) || !Number.isFinite(magnitude) || magnitude <= 0 || Math.abs(difference) <= Number.EPSILON * Math.max(1, magnitude)) return neutralColor;
-  const intensity = Math.max(0, Math.min(1, Math.abs(difference) / magnitude));
-  const opacity = Number((0.18 + intensity * 0.67).toFixed(3));
-  return difference < 0
-    ? `rgba(232, 137, 181, ${opacity})`
-    : `rgba(83, 198, 214, ${opacity})`;
-};
-
 const humanizeKey = (key) => String(key).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").replace(/^./, (character) => character.toUpperCase());
 const formatValue = (value, precision = 8) => typeof value === "number" && Number.isFinite(value) ? Number(value.toPrecision(precision)).toString() : String(value);
 const valuePrecision = (value) => Number.isInteger(value) && value >= 1 && value <= 15 ? value : 8;

@@ -11,7 +11,7 @@ const tableSx = { borderCollapse: "collapse", width: "100%", "& th, & td": {
 } };
 
 // Canvas charts and hover tooltips also have a keyboard-readable data view.
-export default function GraphDataTable({ visualization, accessible = false }) {
+export default function GraphDataTable({ visualization, accessible = false, analysis = false }) {
   const data = visualization?.data;
   if (!data) return null;
   let headings = [];
@@ -50,7 +50,7 @@ export default function GraphDataTable({ visualization, accessible = false }) {
   if (accessible) return <Box className="chart-data-table" sx={{
     position: "absolute", width: "1px", height: "1px", p: 0, m: -1, overflow: "hidden",
     clipPath: "inset(50%)", whiteSpace: "nowrap",
-    ".chart-data-focus:focus-within &": { position: "static", width: "100%", height: "auto", m: 0, overflow: "visible", clipPath: "none", whiteSpace: "normal" },
+    ...(!analysis && { ".chart-data-focus:focus-within &": { position: "static", width: "100%", height: "auto", m: 0, overflow: "visible", clipPath: "none", whiteSpace: "normal" } }),
   }}>{table}</Box>;
   return <Box component="details" sx={{ mt: 0.75, "& summary": { cursor: "pointer", color: "secondary.light" } }}>
     <summary>View chart data</summary>

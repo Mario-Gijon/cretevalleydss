@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { visuallyHidden } from "@mui/utils";
-import { Box, Button, ClickAwayListener, IconButton, Tooltip, FormControl, InputLabel, MenuItem, Select, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, Button, FormControl, InputLabel, MenuItem, Select, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import ColorScaleInfo from "../../../../../components/analyticalGraphs/components/ColorScaleInfo.jsx";
 import { buildRelationshipViews, relationshipLeaders, relationshipNeighbors } from "../logic/alternativeRelationshipViews.js";
 import { hasAlternativeRelationshipsVisualization } from "../logic/hasAlternativeRelationshipsVisualization.js";
 import { resultsChartCardSx } from "../resultsChart.styles.js";
@@ -118,7 +118,6 @@ export default function AlternativeRelationshipsVisualization({ executions = [] 
   const [representation, setRepresentation] = useState("matrix");
   const [anchor, setAnchor] = useState(null);
   const [detail, setDetail] = useState(true);
-  const [infoOpen, setInfoOpen] = useState(false);
   const [selectedPhases, setSelectedPhases] = useState({});
   const visible = useMemo(() => executions.filter((e) => hasAlternativeRelationshipsVisualization([e]))
     .map((execution) => ({ execution, phases: buildRelationshipViews(execution) })), [executions]);
@@ -135,14 +134,8 @@ export default function AlternativeRelationshipsVisualization({ executions = [] 
     <Stack spacing={1.5}>
       <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
         <Typography variant="h6" component="h2">Alternative Relationships</Typography>
-        {maps.length > 0 && representation === "matrix" && <ClickAwayListener onClickAway={() => setInfoOpen(false)}><Box sx={{ alignSelf: "flex-start", display: "inline-flex" }}
-          onKeyDown={(event) => { if (event.key === "Escape" && infoOpen) { event.stopPropagation(); setInfoOpen(false); } }}>
-          <Tooltip open={infoOpen} onOpen={() => setInfoOpen(true)} onClose={() => setInfoOpen(false)} title={<Box>
-          <Box sx={{ width: 140, height: 8, borderRadius: 1, background: `linear-gradient(to right, ${blue(0, effectiveDetail)}, ${blue(1, effectiveDetail)})` }} />
-          <Typography variant="caption">Min {shown(0)} · Max {shown(scale)}</Typography>
-        </Box>} describeChild enterTouchDelay={0} leaveTouchDelay={4000}>
-          <IconButton size="small" aria-label="Distance color scale" onClick={() => setInfoOpen(true)}><InfoOutlinedIcon fontSize="small" /></IconButton>
-        </Tooltip></Box></ClickAwayListener>}
+        {maps.length > 0 && representation === "matrix" && <ColorScaleInfo label="Distance color scale"
+          colors={[blue(0, effectiveDetail), blue(1, effectiveDetail)]} minimum={shown(0)} maximum={shown(scale)} />}
       </Stack>
       <Typography variant="body2">{representation === "matrix"
           ? "Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results."

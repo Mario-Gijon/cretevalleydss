@@ -32,7 +32,7 @@ export const buildModelAnalysisSections = (executions, stage = "alternativeEvalu
 
 export const scopedEntities = (section) => {
   const entities = new Map();
-  asArray(section?.executions).flatMap((entry) => asArray(entry.visualizations)).forEach((visualization) => {
+  asArray(section?.executions).flatMap((entry) => asArray(entry.visualizations)).filter((v) => v?.key !== "topsis-numeric-closeness").forEach((visualization) => {
     const scope = visualization?.scope;
     if (!text(scope?.dimension) || !text(scope?.id)) return;
     const key = `${scope.dimension}:${scope.id}`;

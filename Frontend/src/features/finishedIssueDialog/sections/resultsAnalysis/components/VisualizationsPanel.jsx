@@ -622,7 +622,7 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
 const VisualizationPane = ({ descriptor, execution, index, compactTitle }) => {
   const { chartHeight, chartMinWidth } = buildVisualizationLayout([descriptor])[0];
   return <Box key={typeof descriptor?.key === "string" && descriptor.key ? descriptor.key : `${execution.key}-visualization-${index}`} data-testid="alternative-evaluation-visualization-pane" sx={{ minWidth: 0, width: "100%" }}>
-    <AnalyticalGraph dataView="accessible" visualization={descriptor} chartHeight={chartHeight} chartMinWidth={chartMinWidth} titleVariant={compactTitle ? "subtitle1" : "h6"} />
+    <AnalyticalGraph dataView="analysis" visualization={descriptor} chartHeight={chartHeight} chartMinWidth={chartMinWidth} titleVariant={compactTitle ? "subtitle1" : "h6"} />
   </Box>;
 };
 
@@ -688,8 +688,9 @@ const SemanticSection = ({ section }) => {
   const selectable = entities.length > 3;
   const [selectedScopeKey, setSelectedScopeKey] = useState(selectable ? `${entities[0].dimension}:${entities[0].id}` : null);
   const selectedEntity = entities.find((entity) => `${entity.dimension}:${entity.id}` === selectedScopeKey) || null;
-  const visibleEntries = section.executions.map((entry) => ({ ...entry, visualizations: visualizationsForScope(entry.visualizations, selectedEntity) }));
+  const visibleEntries = section.executions.map((entry) => ({ ...entry, visualizations: visualizationsForScope(entry.visualizations, selectedEntity).filter((v) => v?.key !== "topsis-numeric-closeness") }));
   const scope = selectable ? { entities, selectedEntity, selectedScopeKey, setSelectedScopeKey } : null;
+  if (!visibleEntries.some((entry) => entry.visualizations.length)) return null;
   if (visibleEntries.length > 1) return <ComparedSection section={section} entries={visibleEntries} scope={scope} />;
   const isSingleton = visibleEntries.length === 1 && visibleEntries[0].visualizations.length === 1;
   const stacked = section.presentation?.layout === "stacked";
