@@ -69,3 +69,12 @@ Medición local del núcleo numérico sin proyección ni HTTP, con matrices sint
 | 100 × 20 | 5 | 16,17 ms | 16,74 ms | 10345 B |
 
 La lectura de límites de Codex mostró 12 % usado de la ventana de 5 horas y 8 % de la semanal. Son límites compartidos de la cuenta y no miden el consumo de esta tarea. No se usaron créditos ni reinicios.
+
+## Verificación posterior en el entorno local aislado
+
+La demo 5173 sirvió el checkout local. El DMS respondió por `POST /vikor` con los rangos `1,1,3,4,4` y evidencia versionada. El Backend se verificó contra `mongo-dss2`, base sintética `cretevalley_dss2_synthetic` y réplica `dss2rs`. El creador y cinco expertos sintéticos por caso usaron las rutas habituales; no hubo carga directa en Mongo.
+
+- **Capacidad, coste y acceso** (`6b284db9df874bb1ce8b4174`): resultado oficial v=0,5 y dos escenarios clásicos v1 (v=0 y v=1), con los pesos originales y ambos confirmados por relectura. Verificados en Chromium los tres Key Findings literales anteriores, sensibilidad, previsualización, entrada de teclado y comparación 1/2/3 en 1440 y 390 px, en el tema habitual oscuro, sin errores JavaScript ni desbordamiento global en los recorridos. Interpretación accesible; tema claro cubierto en las pruebas de componentes, no en esta sesión de navegador.
+- **Empates de capacidad** (`6b284da7df874bb1ce8b412f`): relectura del resultado persistido `1,1,3,4,4`, dos líderes y dos últimos. Colores computados en 1440/390 px: verde, verde, azul, rojo, rojo.
+- **Empate total** (`6b284e42df874bb1ce8b41cf`): marca persistida `no-discrimination`, cinco rangos compartidos y sin IDs de líder ni de última posición. Chromium escritorio: cinco filas azules y mensaje sin líder ni última posición únicos.
+- La demo TOPSIS siguió mostrando el ranking, sin estilos exclusivos de VIKOR. La previsualización VIKOR no guarda; los dos escenarios se crearon por el flujo clásico, sin cambiar guardas. La suite global de interfaz sigue incompleta; los fallos focalizados reproducidos en la base no equivalen a certificar toda la suite. No hay publicación. Puerta B queda pendiente de la validación de Mario.
