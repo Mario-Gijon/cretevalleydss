@@ -125,13 +125,13 @@ BORDA_RESPONSE_EXAMPLES: dict[str, dict[str, Any]] = {
                     {
                         "alternativeId": "alt-supplier-b",
                         "name": "Supplier B",
-                        "score": 7.0,
+                        "score": 7.5,
                         "rank": 1,
                     },
                     {
                         "alternativeId": "alt-supplier-a",
                         "name": "Supplier A",
-                        "score": 6.0,
+                        "score": 5.5,
                         "rank": 2,
                     },
                     {
@@ -177,7 +177,7 @@ BORDA_RESPONSE_EXAMPLES: dict[str, dict[str, Any]] = {
                         [7.5, 4.5, 8.5],
                         [9.0, 7.5, 6.5],
                     ],
-                    "collective_scores": [6.0, 7.0, 5.0],
+                    "collective_scores": [5.5, 7.5, 5.0],
                     "collective_ranking": [1, 0, 2],
                     "plots_graphic": {
                         "expert_points": [
