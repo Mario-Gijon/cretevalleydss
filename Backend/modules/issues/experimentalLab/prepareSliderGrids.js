@@ -1,6 +1,6 @@
 import axios from "axios";
 import { performance } from "node:perf_hooks";
-import { hasNumericWeightsLab, hasVikorWeightsLab } from "../../decisionPlugins/experimentalLabCapability.js";
+import { hasNumericWeightsLab, hasVikorWeightsLab, hasWaspasExperiments } from "../../decisionPlugins/experimentalLabCapability.js";
 import { getIssueByIdOrThrow } from "../shared/queries.js";
 import { loadOfficialLabBase, requestLabVariants } from "./experimentalLabService.js";
 import { baseEntry } from "./labRepository.js";
@@ -63,6 +63,14 @@ export async function buildVikorSliderGrids(base, plan, calculate) {
 // in the derived collection and never invalidate the official result.
 export async function tryPrepareSliderGrids({ issue, dependencies = {} }) {
   const model = issue.apiModelKey;
+  if (hasWaspasExperiments(issue.experimentalLabCapability)) {
+    if (issue.enableExperimentalLab !== true) return;
+    try {
+      const { prepareWaspasGrid } = await import("./waspasExperiments.js");
+      await prepareWaspasGrid(issue, dependencies);
+    } catch { /* Derived experiments must not invalidate the official result. */ }
+    return;
+  }
   if (issue.enableExperimentalLab !== true || (model === "topsis"
     ? !hasNumericWeightsLab(issue.experimentalLabCapability)
     : model === "vikor" ? !hasVikorWeightsLab(issue.experimentalLabCapability) : true)) return;

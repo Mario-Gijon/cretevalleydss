@@ -11,6 +11,15 @@ const digest = (v) => createHash("sha256").update(JSON.stringify(stable(v))).dig
 const same = (a, b) => a === undefined || b === undefined ? a === b : digest(a) === digest(b);
 const sameRaw = (a, b) => a && b && same({ ...a, plots_graphic: a.plots_graphic ?? {} }, { ...b, plots_graphic: b.plots_graphic ?? {} });
 const unit = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+export function scoreWithinWaspasScale(evidence, weights, lambda, value) {
+  if (!unit(lambda) || !Array.isArray(weights) || weights.length !== evidence.weights.length || !weights.every(unit)
+    || !Number.isFinite(value)) return false;
+  const active = weights.filter((w, j) => w > 0 && evidence.exactMatrix.some(row => row[j] !== evidence.exactMatrix[0][j]));
+  const sum = active.reduce((a, b) => a + b, 0);
+  const lo = active.length ? lambda * sum + (1 - lambda) : 1;
+  const hi = active.length ? lambda * 2 * sum + (1 - lambda) * 2 ** sum : 1;
+  return value >= lo - 3e-13 && value <= hi + 3e-13;
+}
 // Each model declares its own score scale. WASPAS retains the weights of
 // varying columns, so its bounds depend on the sampled weights and lambda.
 const scoreScales = {
@@ -21,11 +30,7 @@ const scoreScales = {
     const rest = e.weights.reduce((a, b, j) => a + (j === index ? 0 : b), 0);
     const weights = value === e.weights[index] ? e.weights : e.weights.map((w, j) =>
       j === index ? value : (1 - value) * w / rest);
-    const active = weights.filter((w, j) => w > 0 && e.exactMatrix.some((r) => r[j] !== e.exactMatrix[0][j]));
-    const sum = active.reduce((a, b) => a + b, 0), l = e.lambda;
-    const lo = active.length ? l * sum + (1 - l) : 1;
-    const hi = active.length ? l * 2 * sum + (1 - l) * 2 ** sum : 1;
-    return (v) => Number.isFinite(v) && v >= lo - 3e-13 && v <= hi + 3e-13;
+    return v => scoreWithinWaspasScale(e, weights, e.lambda, v);
   },
 };
 export function scoreWithinNumericScale(model, evidence, index, weight, score) {
@@ -62,8 +67,8 @@ export function createNumericWeightSensitivity({ model, validateEvidence }) {
       || !same(standard?.rankedAlternatives, attempt?.normalizedResult?.rankedAlternatives)
       || !same(standard?.collectiveEvaluations, attempt?.normalizedResult?.collectiveEvaluations)
       || !Array.isArray(alternatives) || !Array.isArray(criteria)
-      || alternatives.length < 2 || criteria.length < 2 || alternatives.length > 64 || criteria.length > 32
-      || alternatives.length * criteria.length * 102 > 10000
+      || alternatives.length < (model === "waspas" ? 1 : 2) || criteria.length < (model === "waspas" ? 1 : 2) || alternatives.length > 64 || criteria.length > 32
+      || (model !== "waspas" && alternatives.length * criteria.length * 102 > 10000)
       || criteria.some((c) => !["numericContinuous", "numericDiscrete"].includes(c?.expressionDomain?.typeKey)
         && !(issue.inputContractVersion === 2 && c?.evaluationMode === "objective"
           && c.objectiveValues && alternatives.every((a) => Number.isFinite(c.objectiveValues[a.id]))))

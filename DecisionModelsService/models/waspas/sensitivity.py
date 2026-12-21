@@ -15,7 +15,7 @@ def weight_samples(payload):
     if not isinstance(e, dict) or e.get("version") != 1 or e.get("variant") != VARIANT:
         raise ValueError("Versioned WASPAS evidence is required")
     ids, cols, directions, weights = (e.get(k) for k in ("alternativeIds", "criterionIds", "directions", "weights"))
-    if (not isinstance(ids, list) or not 2 <= len(ids) <= 64 or not isinstance(cols, list) or not 2 <= len(cols) <= 32
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= 64 or not isinstance(cols, list) or not 2 <= len(cols) <= 32
             or any(not isinstance(i, str) or not i or len(i) > 128 for i in ids + cols)
             or len(set(ids)) != len(ids) or len(set(cols)) != len(cols)
             or len(ids) * len(cols) * 102 > MAX_CELLS or criterion not in cols
@@ -23,8 +23,8 @@ def weight_samples(payload):
             or not isinstance(directions, list) or len(directions) != len(cols)):
         raise ValueError("This WASPAS weight grid exceeds the supported dimensions")
     w = [number(v, "weight") for v in weights]
-    if abs(sum(w) - 1) > Fraction(1, 10**12):
-        raise ValueError("Weights must sum to one")
+    if any(v < 0 or v > 1 for v in w) or not any(w):
+        raise ValueError("Recorded weights must be in [0,1] with a positive weight")
     j = cols.index(criterion)
     rest = sum(w) - w[j]
     if rest <= 0:

@@ -1,4 +1,5 @@
 from registry.model_definition import ModelDefinition
+from registry.experimental_lab import WASPAS_EXPERIMENTS
 from schemas.model_requests import GenericModelExecutionRequest
 from .executor import execute_waspas
 from .examples import WASPAS_REQUEST_EXAMPLES, WASPAS_RESPONSE_EXAMPLES
@@ -31,6 +32,7 @@ MODEL_DEFINITION = ModelDefinition(
     uses_expert_weights=True,
     uses_fuzzy_criteria_weights=False,
     uses_criterion_types=True,
+    experimental_lab_capability=WASPAS_EXPERIMENTS,
     supported_expression_domains=[
         {"typeKey": "numericContinuous"},
         {"typeKey": "numericDiscrete"},

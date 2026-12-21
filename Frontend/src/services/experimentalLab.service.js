@@ -22,6 +22,14 @@ const request = (url, options) => requestJson(url, options, {
   fetcher: authFetch, fallbackMessage: "Experimental Lab request failed.",
 });
 
+export const waspasExperimentClient = Object.freeze({
+  read: (id, signal) => request(`${path(id)}/waspas`, { method: "GET", signal }),
+  preview: (id, base, input, signal) => request(`${path(id)}/waspas/preview`,
+    { ...jsonRequest("POST", { base: token(base), input }), signal }),
+  confirm: (id, base, input, hash, previewToken, signal) => request(`${path(id)}/waspas/confirm`,
+    { ...jsonRequest("POST", { base: token(base), input, hash, previewToken }), signal }),
+});
+
 // Requests carry only the official token and user-selected weights or criterion.
 export const experimentalLabClient = Object.freeze({
   preview: (issueId, base, input, signal) => request(`${path(issueId)}/preview`,

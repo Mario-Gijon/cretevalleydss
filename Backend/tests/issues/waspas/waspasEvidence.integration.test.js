@@ -17,6 +17,8 @@ import { isValidWaspasRankingEvidence } from "../../../modules/issues/modelExecu
 import { makeWaspasSensitivityBase, readWaspasWeightSensitivity } from "../../../modules/issues/waspas/waspasSensitivity.js";
 import { scoreWithinNumericScale } from "../../../modules/issues/shared/numericWeightSensitivity.js";
 import { buildScenarioCompatibilityMetadata } from "../../../modules/issues/scenarios/validateScenarioModelCompatibility.js";
+import { prepareWaspasGrid } from "../../../modules/issues/experimentalLab/waspasExperiments.js";
+import { IssueLabSliderGrid } from "../../../models/IssueLabSliderGrids.js";
 import { createConfirmedUser, createIssueFixture, createIssueModel } from "../../setup/fixtures.js";
 import { setupMongoDbTestHooks } from "../../setup/database.js";
 
@@ -158,5 +160,72 @@ describe("WASPAS native evidence", () => {
       expect(await IssueExecutionAttempt.findById(f.attemptId).lean()).toEqual(attempt);
       expect(await IssueScenario.countDocuments()).toBe(0);
     } finally { post.mockRestore(); }
+  });
+  it("previews and confirms only an authorized, current, server-signed WASPAS experiment", async () => {
+    const f = await setup(), expert = await createConfirmedUser(), stranger = await createConfirmedUser();
+    f.issue.enableExperimentalLab = true;
+    f.issue.experimentalLabCapability = { version: 1, contract: "waspasNumericExperimentsV1" };
+    await f.issue.save();
+    await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });
+    const owner = await User.findById(f.auth.userId);
+    const session = user => createAuthenticatedSession({ userId: user._id, role: user.role, authVersion: 0 });
+    const [a, b, c] = await Promise.all([session(owner), session(expert), session(stranger)]);
+    const stage = await IssueStageResult.findById(f.stageId).lean(), attempt = await IssueExecutionAttempt.findById(f.attemptId).lean();
+    const e = stage.result.rawOutput.waspasRanking;
+    const post = vi.spyOn(axios, "post").mockImplementation(async (_url, { variants }) => ({ data: { success: true,
+      data: { version: 1, variants: variants.map(v => ({ hash: v.hash,
+        scores: e.scoreDecimals.map(Number), ranks: e.ranks, ranking: stage.result.rawOutput.collective_ranking, status: e.status })) } } }));
+    const path = `/api/issues/finished/${f.auth.issueId}/experimental-lab/waspas`;
+    const auth = token => `Bearer ${token}`;
+    try {
+      await request(app).get(path).expect(401);
+      await request(app).get(path).set("Authorization", auth(c.accessToken)).expect(403);
+      const read = await request(app).get(path).set("Authorization", auth(a.accessToken)).expect(200);
+      await request(app).get(path).set("Authorization", auth(b.accessToken)).expect(200);
+      const base = read.body.data.base, input = { lambda: .5, weights: { weights: [
+        { criterionId: "x", weight: .6 }, { criterionId: "y", weight: .4 }] } };
+      await request(app).post(path + "/preview").set("Authorization", auth(a.accessToken))
+        .send({ base: { ...base, snapshotHash: "0".repeat(64) }, input }).expect(409);
+      const preview = await request(app).post(path + "/preview").set("Authorization", auth(a.accessToken)).send({ base, input }).expect(200);
+      const { hash, previewToken } = preview.body.data;
+      const body = { base, input, hash, previewToken };
+      await request(app).post(path + "/confirm").set("Authorization", auth(b.accessToken)).send(body).expect(409);
+      await request(app).post(path + "/confirm").set("Authorization", auth(a.accessToken)).send({ ...body, previewToken: "invalid" }).expect(409);
+      const confirmed = await request(app).post(path + "/confirm").set("Authorization", auth(a.accessToken)).send(body).expect(200);
+      expect(confirmed.body.data).toMatchObject({ hash, confirmed: true, ranks: e.ranks });
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(stage);
+      expect(await IssueExecutionAttempt.findById(f.attemptId).lean()).toEqual(attempt);
+      expect(await IssueScenario.countDocuments()).toBe(0);
+      expect(await IssueLabSliderGrid.countDocuments()).toBe(0);
+    } finally { post.mockRestore(); }
+  });
+  it("does no grid work when disabled and records only a derived grid when enabled", async () => {
+    const f = await setup();
+    const update = vi.spyOn(IssueLabSliderGrid, "updateOne");
+    await prepareWaspasGrid(f.issue);
+    expect(update).not.toHaveBeenCalled();
+    f.issue.enableExperimentalLab = true;
+    f.issue.experimentalLabCapability = { version: 1, contract: "waspasNumericExperimentsV1" };
+    await f.issue.save();
+    const stage = await IssueStageResult.findById(f.stageId).lean(), e = stage.result.rawOutput.waspasRanking;
+    const attempt = await IssueExecutionAttempt.findById(f.attemptId).lean();
+    const post = vi.fn(async (_url, { variants }) => ({ data: { success: true, data: { version: 1,
+      variants: variants.map(v => ({ hash: v.hash, scores: e.scoreDecimals.map(Number), ranks: e.ranks,
+        ranking: stage.result.rawOutput.collective_ranking, status: e.status })) } } }));
+    try {
+      await prepareWaspasGrid(f.issue, { httpClient: { post }, serviceBaseUrl: "http://synthetic.invalid" });
+      const grid = await IssueLabSliderGrid.findOne().lean();
+      expect(grid.status).toBe("ready");
+      expect(grid.metrics.points).toBeGreaterThan(101);
+      expect(grid.metrics.elapsedMs).toBeGreaterThanOrEqual(0);
+      expect(post.mock.calls.every(([, data]) => data.variants.length <= 64)).toBe(true);
+      const calls = post.mock.calls.length;
+      await prepareWaspasGrid(f.issue, { httpClient: { post }, serviceBaseUrl: "http://synthetic.invalid" });
+      expect(post).toHaveBeenCalledTimes(calls);
+      expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(stage);
+      expect(await IssueExecutionAttempt.findById(f.attemptId).lean()).toEqual(attempt);
+      expect(await IssueScenario.countDocuments()).toBe(0);
+    } finally { update.mockRestore(); }
   });
 });

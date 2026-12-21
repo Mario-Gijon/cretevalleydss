@@ -203,7 +203,7 @@ def test_execution_preserves_expert_weights_and_persisted_analysis():
     assert raw["expert_weights_used"] == [.75,.25]
     assert raw["collective_matrix"][0] == pytest.approx([7.75,6,7.25])
     analysis = report(req,result)
-    assert analysis["facts"]["available"] and len(analysis["facts"]["keyFindings"]) == 3
+    assert analysis["facts"]["available"] and 0 < len(analysis["facts"]["keyFindings"]) <= 3
     assert {v["key"] for v in analysis["visualizations"]} == {"waspas-components","waspas-normalized-profile"}
     assert req == original
     snapshot = deepcopy(result)

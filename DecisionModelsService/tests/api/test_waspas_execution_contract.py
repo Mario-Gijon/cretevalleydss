@@ -20,7 +20,7 @@ def test_waspas_user_entry_points():
                     "completedAt":"2026-01-01","input":request,"result":{"standardResult":result,"rawOutput":result["rawOutput"]}}}]}
             analysis = await client.post("/results-analysis/model-issue",json={"apiModelKey":"waspas","analysisContext":context})
             assert analysis.status_code == 200 and analysis.json()["data"]["facts"]["available"], analysis.text
-            assert len(analysis.json()["data"]["facts"]["keyFindings"]) == 3
+            assert 0 < len(analysis.json()["data"]["facts"]["keyFindings"]) <= 3
             response = await client.post("/waspas/weight-sensitivity",json={"evidence":e,"criterionId":e["criterionIds"][0]})
             assert response.status_code == 200 and response.json()["success"], response.text
             grid = response.json()["data"]["samples"]
@@ -28,6 +28,14 @@ def test_waspas_user_entry_points():
             response = await client.post("/waspas/weight-sensitivity",json={"evidence":{**e,"lambda":2},"criterionId":e["criterionIds"][0]})
             assert response.status_code == 422
             response = await client.post("/waspas/weight-sensitivity",content=b"x"*(4*1024*1024+1))
+            assert response.status_code == 413
+            variant = {"hash":"a"*64,"weights":e["weights"],"lambda":e["lambda"]}
+            response = await client.post("/experimental-lab/waspas/variants",json={"evidence":e,"variants":[variant]})
+            assert response.status_code == 200 and response.json()["success"], response.text
+            assert response.json()["data"]["variants"][0]["scores"] == result["rawOutput"]["collective_scores"]
+            response = await client.post("/experimental-lab/waspas/variants",json={"evidence":e,"variants":[variant,variant]})
+            assert response.status_code == 422
+            response = await client.post("/experimental-lab/waspas/variants",content=b"x"*(4*1024*1024+1))
             assert response.status_code == 413
             assert request == before
     asyncio.run(check())

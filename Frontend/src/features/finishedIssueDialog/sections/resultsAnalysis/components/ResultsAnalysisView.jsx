@@ -7,6 +7,7 @@ import ResultsAnalysisNavigation from "./ResultsAnalysisNavigation";
 import ExecutionSelectionToolbar from "./ExecutionSelectionToolbar";
 import ExperimentalLabSection from "../../experimentalLab/ExperimentalLabSection.jsx";
 import VikorLabSection from "./VikorLabSection.jsx";
+import { resolveDeclaredLabSection } from "../../experimentalLab/declaredLabSections.jsx";
 import ExecutionAnalysisContainer from "./ExecutionAnalysisContainer.jsx";
 import FinalRankingPanel from "./FinalRankingPanel.jsx";
 import { withComparableVisualizationScales } from "../logic/withComparableVisualizationScales.js";
@@ -18,6 +19,7 @@ const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) =
     ? navigation.activeView
     : RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS;
   const executions = withComparableVisualizationScales(data.selected);
+  const DeclaredLabSection = resolveDeclaredLabSection(navigation.declaredLab);
   const relationshipDetailScale = activeView === RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS
     ? compareRelationshipDetailScale(executions) : null;
 
@@ -30,7 +32,7 @@ const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) =
       </Alert>}
       <Box role="tabpanel" id={`analysis-panel-${activeView}`} aria-labelledby={`analysis-tab-${activeView}`} sx={{ minWidth: 0 }}>
       {activeView === RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB
-        ? navigation.vikorExecution ? <VikorLabSection execution={navigation.vikorExecution} /> : <ExperimentalLabSection /> : <>
+        ? DeclaredLabSection ? <DeclaredLabSection /> : navigation.vikorExecution ? <VikorLabSection execution={navigation.vikorExecution} /> : <ExperimentalLabSection /> : <>
       <ExecutionSelectionToolbar data={data} selectedExecutionKeys={selection.selectedExecutionKeys} onToggleExecution={selection.toggleExecution} onRemoveExecution={selection.removeExecution} onSelectBase={() => selection.setSelection(["base"])} reload={reload} />
       <ExecutionAnalysisContainer key={activeView} executions={executions}>
         {(execution) => <Stack spacing={2} sx={{ minWidth: 0 }}>

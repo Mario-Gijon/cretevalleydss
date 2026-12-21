@@ -38,6 +38,7 @@ import { getExperimentalLab, runExperimentalLab, previewExperimentalLab, getCrit
 import { sendSuccess } from "../utils/common/responses.js";
 import { readVikorStrategyLab, previewVikorStrategy, readVikorWeightSensitivity, readVikorWeightsLab, previewVikorWeights } from "../modules/issues/experimentalLab/vikorStrategyService.js";
 import { readWaspasWeightSensitivity } from "../modules/issues/waspas/waspasSensitivity.js";
+import { readWaspasExperiments, previewWaspasExperiment } from "../modules/issues/experimentalLab/waspasExperiments.js";
 import { readMarcosWeightSensitivity } from "../modules/issues/marcos/marcosSensitivity.js";
 import { readArasWeightSensitivity } from "../modules/issues/aras/arasSensitivity.js";
 import { readEdasWeightSensitivity } from "../modules/issues/edas/edasSensitivity.js";
@@ -90,6 +91,12 @@ router.get("/finished/:id/edas/weight-sensitivity", asyncHandler(async (req, res
   sendSuccess(res, "EDAS weight sensitivity fetched", await readEdasWeightSensitivity({
     issueId: req.params.id, userId: req.uid, query: req.query,
   }))));
+router.get("/finished/:id/experimental-lab/waspas", asyncHandler(async (req, res) =>
+  sendSuccess(res, "WASPAS experiments fetched", await readWaspasExperiments({ issueId: req.params.id, userId: req.uid }))));
+router.post("/finished/:id/experimental-lab/waspas/preview", asyncHandler(async (req, res) =>
+  sendSuccess(res, "WASPAS preview calculated", await previewWaspasExperiment({ issueId: req.params.id, userId: req.uid, body: req.body }))));
+router.post("/finished/:id/experimental-lab/waspas/confirm", asyncHandler(async (req, res) =>
+  sendSuccess(res, "WASPAS preview confirmed", await previewWaspasExperiment({ issueId: req.params.id, userId: req.uid, body: req.body, confirm: true }))));
 router.get("/finished/:id/experimental-lab/vikor", asyncHandler(async (req, res) =>
   sendSuccess(res, "VIKOR Lab fetched", await readVikorStrategyLab({ issueId: req.params.id, userId: req.uid }))));
 router.get("/finished/:id/experimental-lab/vikor/weights", asyncHandler(async (req, res) =>

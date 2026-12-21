@@ -78,7 +78,7 @@ export function validateOutcome(outcome, count) {
   }
 }
 
-function makeVector(ids, values, normalizeBase = false) {
+export function makeVector(ids, values, normalizeBase = false) {
   if (values.length !== ids.length || !values.every(weight)) bad("Weights must be finite numbers in [0,1].");
   const sum = values.reduce((a, b) => a + b, 0);
   if (sum <= 0 || (!normalizeBase && Math.abs(sum - 1) > tolerance)) bad("Weights must sum to one.");
