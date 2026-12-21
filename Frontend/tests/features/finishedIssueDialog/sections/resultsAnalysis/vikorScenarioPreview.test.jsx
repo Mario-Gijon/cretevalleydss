@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "../../../../../src/context/auth/auth.context";
 import { FinishedIssueDialogContext } from "../../../../../src/features/finishedIssueDialog/context/finishedIssueDialog.context";
@@ -10,9 +11,9 @@ vi.mock("../../../../../src/services/experimentalLab.service.js", () => ({ vikor
 vi.mock("react-chartjs-2", () => ({ Line: () => <div data-testid="vikor-chart" /> }));
 const base = { version: 1, stageResultId: "stage", executionAttemptId: "attempt", modelId: "model", snapshotHash: "b".repeat(64) };
 const preview = (v) => ({ success: true, data: { base, v, hash: "a".repeat(64), previewToken: `signed-${v}`,
-  ranking: [{ id: "a", name: "Alpha", rank: 1, q: .12345678901234567 },
-    { id: "b", name: "Beta", rank: 2, q: .8765432109876543 }],
-  vikorRanking: { version: 1, status: "ranked" }, solution: ["a"] } });
+  ranking: [{ id: "a", name: "Alpha", rank: 1, score: 1 - .12345678901234567, q: .12345678901234567 },
+    { id: "b", name: "Beta", rank: 2, score: 1 - .8765432109876543, q: .8765432109876543 }],
+  vikorRanking: { version: 1, status: "ranked", alternativeIds: ["a", "b"], ranks: [1, 2], leaderIds: ["a"], lastIds: ["b"] }, solution: ["a"] } });
 const props = () => ({ issueId: "issue", attemptId: "attempt", v: .75, valid: true,
   refreshPayload: vi.fn().mockResolvedValue(null), showSnackbarAlert: vi.fn() });
 
@@ -30,8 +31,9 @@ describe("VIKOR scenario preview", () => {
     fireEvent.change(screen.getByLabelText("Scenario name"), { target: { value: "  Strategy  " } });
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: " Notes " } });
     expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
-    await screen.findByRole("table", { name: "Confirmed VIKOR ranking" });
-    expect(screen.getByLabelText("Q 0.12345678901234566")).toHaveTextContent("0.12345679");
+    await screen.findByRole("table", { name: "Experimental result ranking" });
+    expect(screen.getByText("0.87654321")).toBeInTheDocument();
+    expect(screen.queryByText(/Scores are 1 − Q|Compromise set:/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
     await screen.findByText("Scenario saved.");
     expect(api.save).toHaveBeenCalledOnce();
@@ -55,7 +57,7 @@ describe("VIKOR scenario preview", () => {
     release(preview(.75));
     expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Reload" }));
-    await screen.findByRole("table", { name: "Confirmed VIKOR ranking" });
+    await screen.findByRole("table", { name: "Experimental result ranking" });
     rerender(<VikorScenarioPreview {...p} v={.5} valid={false} />);
     expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
     expect(api.save).not.toHaveBeenCalled();
@@ -67,7 +69,7 @@ describe("VIKOR scenario preview", () => {
       .mockResolvedValueOnce({ success: true, data: { status: "ready", scenarioId: "saved" } });
     render(<VikorScenarioPreview {...props()} />);
     fireEvent.change(screen.getByLabelText("Scenario name"), { target: { value: "Name" } });
-    await screen.findByRole("table", { name: "Confirmed VIKOR ranking" });
+    await screen.findByRole("table", { name: "Experimental result ranking" });
     const button = screen.getByRole("button", { name: "Save scenario" });
     fireEvent.click(button);
     await screen.findByText(/Save is pending/);
@@ -85,7 +87,7 @@ describe("VIKOR scenario preview", () => {
       .mockResolvedValueOnce({ success: true, data: { status: "ready", scenarioId: "saved" } });
     render(<VikorScenarioPreview {...props()} />);
     fireEvent.change(screen.getByLabelText("Scenario name"), { target: { value: "Name" } });
-    await screen.findByRole("table", { name: "Confirmed VIKOR ranking" });
+    await screen.findByRole("table", { name: "Experimental result ranking" });
     fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
     fireEvent.click(await screen.findByRole("button", { name: "Start a new save request" }));
     await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(2));
@@ -94,6 +96,54 @@ describe("VIKOR scenario preview", () => {
     await screen.findByText("Scenario saved.");
     expect(api.save.mock.calls[0][1].experimentalLab.requestId)
       .not.toBe(api.save.mock.calls[1][1].experimentalLab.requestId);
+  });
+
+  it("keeps the previous ranking mounted while quick changes await confirmation", async () => {
+    let finish;
+    api.preview.mockImplementation(async (_id, _base, v) => v === .75 ? preview(v)
+      : new Promise((resolve) => { finish = () => resolve(preview(v)); }));
+    const p = props(), { rerender } = render(<VikorScenarioPreview {...p} />);
+    fireEvent.change(screen.getByLabelText("Scenario name"), { target: { value: "Name" } });
+    const table = await screen.findByRole("table", { name: "Experimental result ranking" });
+    const first = table.querySelector('[data-ranking-tone="green"]');
+    rerender(<VikorScenarioPreview {...p} v={.76} />);
+    rerender(<VikorScenarioPreview {...p} v={.77} />);
+    expect(screen.getByText("Showing the last confirmed result for v = 0.75.")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Experimental result ranking" })).toBe(table);
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
+    await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith("issue", base, .77, expect.any(AbortSignal)));
+    expect(api.preview.mock.calls.some(([, , v]) => v === .76)).toBe(false);
+    finish();
+    await waitFor(() => expect(screen.queryByText(/last confirmed result/)).not.toBeInTheDocument());
+    expect(screen.getByRole("table", { name: "Experimental result ranking" })).toBe(table);
+    expect(table.querySelector('[data-ranking-tone="green"]')).toBe(first);
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeEnabled();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it("shows exact official tie groups and refuses inconsistent rank evidence", async () => {
+    const tied = preview(.75);
+    tied.data.ranking = [
+      { id: "a", name: "Alpha", rank: 1, q: 0, score: 1 },
+      { id: "b", name: "Beta", rank: 1, q: 0, score: 1 },
+      { id: "c", name: "Gamma", rank: 3, q: 1, score: 0 },
+    ];
+    tied.data.vikorRanking = { version: 1, status: "shared-lead", alternativeIds: ["a", "b", "c"],
+      ranks: [1, 1, 3], leaderIds: ["a", "b"], lastIds: ["c"] };
+    tied.data.solution = ["a", "b"];
+    api.preview.mockResolvedValue(tied);
+    const { rerender } = render(<VikorScenarioPreview {...props()} />);
+    const table = await screen.findByRole("table", { name: "Experimental result ranking" });
+    expect([...table.querySelectorAll("[data-ranking-tone]")].map((r) => r.dataset.rankingTone))
+      .toEqual(["green", "green", "red"]);
+    const invalid = preview(.5);
+    invalid.data.vikorRanking.leaderIds = ["b"];
+    api.preview.mockResolvedValue(invalid);
+    rerender(<VikorScenarioPreview {...props()} v={.5} />);
+    await screen.findByText(/could not be confirmed/);
+    expect(screen.getByRole("table", { name: "Experimental result ranking" })).toBeInTheDocument();
+    expect(screen.getByText("Showing the last confirmed result for v = 0.75.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
   });
 
   it("refuses a preview for another official attempt", async () => {
@@ -118,17 +168,26 @@ describe("VIKOR Lab opt-in", () => {
       <VikorLabSection execution={execution} />
     </FinishedIssueDialogContext.Provider>
   </AuthContext.Provider>;
-  it("requests a server preview only after the owner opens the Lab", async () => {
+  it("requests a server preview when the owner enters the Lab", async () => {
     render(page("owner"));
-    expect(api.read).not.toHaveBeenCalled();
-    expect(api.read).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Open experimental VIKOR Lab" }));
-    await screen.findByRole("table", { name: "Confirmed VIKOR ranking" });
+    expect(screen.getByRole("spinbutton", { name: "Strategy coefficient (v)" })).toHaveValue(.75);
+    expect(screen.queryByRole("button", { name: /open experimental|close experimental/i })).not.toBeInTheDocument();
+    await screen.findByRole("table", { name: "Experimental result ranking" });
     expect(api.read).toHaveBeenCalledOnce();
+  });
+  it("updates the preview from the slider keyboard without saving", async () => {
+    const user = userEvent.setup();
+    render(page("owner"));
+    await screen.findByRole("table", { name: "Experimental result ranking" });
+    const slider = screen.getByRole("slider", { name: "Adjust strategy coefficient" });
+    slider.focus();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith("issue", base, .76, expect.any(AbortSignal)));
+    expect(api.save).not.toHaveBeenCalled();
   });
   it("keeps the existing read-only preview for non-owners", () => {
     render(page("participant"));
-    fireEvent.click(screen.getByRole("button", { name: "Open experimental VIKOR Lab" }));
+    expect(screen.getByRole("spinbutton", { name: "Strategy coefficient (v)" })).toHaveValue(.75);
     expect(screen.queryByRole("button", { name: "Save scenario" })).not.toBeInTheDocument();
     expect(api.read).not.toHaveBeenCalled();
   });

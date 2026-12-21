@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, CircularProgress, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Button, CircularProgress, Stack, TextField, Typography } from "@mui/material";
+import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import FinalResultRanking from "../../dashboard/components/FinalResultRanking.jsx";
+import { makeRankingDecoration } from "../../dashboard/logic/selectRankingDecoration.js";
+import { selectVikorFinalRanking } from "../../dashboard/logic/selectVikorFinalRanking.js";
 import { vikorStrategyClient } from "../../../../../services/experimentalLab.service.js";
 
 function newRequestId() {
@@ -12,15 +16,28 @@ function newRequestId() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-const sameBase = (a, b) => a && b && ["version", "stageResultId", "executionAttemptId", "modelId", "snapshotHash"]
-  .every((k) => a[k] === b[k]);
+const baseKeys = ["stageResultId", "executionAttemptId", "modelId"];
+const validBase = (base) => base?.version === 1 && baseKeys.every((key) => typeof base[key] === "string" && base[key])
+  && typeof base.snapshotHash === "string" && /^[a-f\d]{64}$/.test(base.snapshotHash);
+const sameBase = (a, b) => validBase(a) && validBase(b) && ["version", ...baseKeys, "snapshotHash"]
+  .every((key) => a[key] === b[key]);
+const previewRows = (data) => data.ranking.map((r) => ({
+  id: r.id, name: r.name, position: r.rank, score: r.score,
+  formattedScore: Number(r.score.toPrecision(8)).toString(),
+}));
+const previewEvidence = (data) => selectVikorFinalRanking(
+  { model: { technical: { apiModelKey: "vikor" } }, rawOutput: { vikorRanking: data.vikorRanking } }, previewRows(data));
 const validPreview = (data, base, v) => sameBase(data?.base, base) && data.v === v
   && typeof data.hash === "string" && /^[a-f\d]{64}$/.test(data.hash)
   && typeof data.previewToken === "string" && data.previewToken.length > 0
   && Array.isArray(data.ranking) && data.ranking.length >= 2
-  && data.ranking.every((r) => typeof r.id === "string" && typeof r.name === "string"
-    && Number.isInteger(r.rank) && r.rank > 0 && Number.isFinite(r.q) && r.q >= 0 && r.q <= 1)
-  && data.vikorRanking?.version === 1 && Array.isArray(data.solution);
+  && data.ranking.every((r) => r && typeof r.id === "string" && r.id && typeof r.name === "string" && r.name.trim()
+    && Number.isInteger(r.rank) && r.rank > 0 && Number.isFinite(r.q) && r.q >= 0 && r.q <= 1
+    && Number.isFinite(r.score) && Math.abs(r.score - (1 - r.q)) <= 1e-12)
+  && data.vikorRanking?.version === 1 && Array.isArray(data.solution)
+  && new Set(data.solution).size === data.solution.length
+  && data.solution.every((id) => data.ranking.some((r) => r.id === id))
+  && previewEvidence(data) != null && previewEvidence(data).status !== "invalid";
 
 export default function VikorScenarioPreview({ issueId, attemptId, v, valid, refreshPayload, showSnackbarAlert, onSavingChange }) {
   const [base, setBase] = useState(null);
@@ -45,7 +62,7 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, ref
     setBase(null); setConfirmed(null); setStatus("loading"); setMessage("");
     vikorStrategyClient.read(issueId, controller.signal).then((response) => {
       if (!active) return;
-      if (!response?.success || response.data?.base?.executionAttemptId !== attemptId) {
+      if (!response?.success || !validBase(response.data?.base) || response.data.base.executionAttemptId !== attemptId) {
         setStatus(response?.status === 409 || response?.success ? "stale" : "error");
         setMessage(response?.message || "The official VIKOR snapshot could not be confirmed.");
         return;
@@ -56,7 +73,6 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, ref
   }, [issueId, attemptId, revision]);
 
   useEffect(() => {
-    setConfirmed(null);
     if (!base || !valid) { if (base) setStatus("invalid"); return undefined; }
     let active = true;
     const controller = new AbortController();
@@ -105,36 +121,30 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, ref
     finally { saveLock.current = false; if (alive.current) setSaving(false); onSavingChange?.(false); }
   };
   return <Stack spacing={1.5}>
-    <Stack aria-live="polite" spacing={1}>
+    <Stack component="section" aria-label="Experimental result" aria-live="polite" spacing={1}
+      sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
+      <Typography variant="h6" component="h3">Experimental Result</Typography>
       {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>}
       {["error", "stale"].includes(status) && <Alert severity="error" action={<Button color="experimentalLab" onClick={() => {
         if (status === "stale") refreshPayload?.();
         setRevision((n) => n + 1);
       }}>{status === "stale" ? "Reload" : "Retry"}</Button>}>{message}</Alert>}
       {status === "invalid" && <Alert severity="warning">Enter a strategy coefficient between 0 and 1.</Alert>}
-      {ready && <>
-        {confirmed.vikorRanking.status === "no-discrimination" && <Alert severity="info">All alternatives share Q.</Alert>}
-        {confirmed.vikorRanking.status === "shared-lead" && <Alert severity="info">Several alternatives share the leading Q.</Alert>}
-        <Box component="table" aria-label="Confirmed VIKOR ranking" sx={{ width: "100%", borderCollapse: "collapse",
-          tableLayout: "fixed", "& th, & td": { textAlign: "left", p: .75, overflowWrap: "anywhere",
-            borderBottom: "1px solid", borderColor: "divider", verticalAlign: "top" },
-          "& th:first-of-type, & td:first-of-type": { width: "18%" }, "& th:last-of-type": { width: "32%" } }}>
-          <thead><tr><th scope="col">Rank</th><th scope="col">Alternative</th><th scope="col">Q</th></tr></thead>
-          <tbody>{confirmed.ranking.map((r) => <tr key={r.id}><td>{r.rank}</td><th scope="row">{r.name}</th>
-            <td title={String(r.q)} aria-label={`Q ${String(r.q)}`}>{Number(r.q.toPrecision(8)).toString()}</td></tr>)}</tbody>
-        </Box>
-        <Typography variant="caption" color="text.secondary">Ranks use full precision. Displayed Q values may be rounded.</Typography>
-        <Typography variant="body2">{confirmed.solution.length ? `Compromise set: ${confirmed.solution.map((id) =>
-          confirmed.ranking.find((r) => r.id === id)?.name || id).join(", ")}.` : "A compromise set is not certified for this preview."}</Typography>
+      {confirmed && sameBase(confirmed.base, base) && <>
+        {!ready && <Typography variant="body2" color="text.secondary">
+          Showing the last confirmed result for v = {String(confirmed.v)}.
+        </Typography>}
+        <FinalResultRanking ranking={previewRows(confirmed)} decoration={makeRankingDecoration(previewRows(confirmed), confirmed.ranking.map((r) => r.rank))}
+          label="Experimental result ranking" animate />
       </>}
     </Stack>
-    <Stack spacing={1.25} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
+    <Stack component="section" aria-label="Save as a scenario" spacing={1.25} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3" color="experimentalLab.main">Save as a scenario</Typography>
       <TextField color="experimentalLab" size="small" label="Scenario name" value={name} disabled={saving} inputProps={{ maxLength: 120 }}
         onChange={(e) => { setName(e.target.value); clearSave(); }} />
       <TextField color="experimentalLab" size="small" label="Description" value={description} disabled={saving} multiline inputProps={{ maxLength: 320 }}
         onChange={(e) => { setDescription(e.target.value); clearSave(); }} />
-      <Button color="experimentalLab" variant="outlined" onClick={save} disabled={!ready || saving || restart || !name.trim() || saveMessage === "Scenario saved."}>
+      <Button color="experimentalLab" variant="outlined" startIcon={<SaveOutlinedIcon />} onClick={save} disabled={!ready || saving || restart || !name.trim() || saveMessage === "Scenario saved."}>
         {saving ? "Saving…" : "Save scenario"}
       </Button>
       {saveMessage && <Typography role="status">{saveMessage}</Typography>}

@@ -8,7 +8,7 @@ export function getVikorLabExecution(payload) {
   if (!issue?.id || issue.isConsensus === true || issue.simulateConsensus === true) return null;
   const base = selectFinishedIssueExecution(payload, "base");
   const modelApiKey = base.model?.technical?.apiModelKey ?? base.modelSpecificOutput?.apiModelKey;
-  const execution = { key: "base", modelApiKey, sourcePhase: base.sourcePhase,
+  const execution = { key: "base", modelApiKey, sourcePhase: base.sourcePhase, rawOutput: base.rawOutput,
     stageAnalyses: selectExecutionStageAnalyses(payload, "base") };
   return readVikorSensitivity(execution) ? execution : null;
 }

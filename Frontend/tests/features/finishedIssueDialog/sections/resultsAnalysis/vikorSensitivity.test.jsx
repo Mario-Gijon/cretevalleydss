@@ -93,6 +93,18 @@ describe("VIKOR coefficient sensitivity", () => {
     expect(screen.queryByLabelText("Calculated VIKOR Q by criterion weight")).not.toBeInTheDocument();
   });
 
+  it("reloads the issue when weight evidence is stale", async () => {
+    const refresh = vi.fn();
+    api.weightSensitivity.mockResolvedValue({ success: false, status: 409 });
+    render(<FinishedIssueDialogContext.Provider value={{ dialog: { payload: { issue: { id: "1".repeat(24) },
+      criteria: { nodes: [{ id: "c1", expressionDomainId: "d" }, { id: "c2", expressionDomainId: "d" }] },
+      expressionDomains: [{ id: "d", typeKey: "numericContinuous" }] } }, lab: { refreshPayload: refresh } }}>
+      <VikorSensitivityPanel execution={execution()} />
+    </FinishedIssueDialogContext.Provider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it("omits unsupported models, partial evidence and ambiguous redistribution", async () => {
     const { rerender } = render(page({ ...execution(), modelApiKey: "topsis" }));
     expect(screen.queryByText("Strategy sensitivity")).not.toBeInTheDocument();

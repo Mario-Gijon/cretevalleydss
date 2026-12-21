@@ -7,6 +7,8 @@ import {
 } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/visualizationReadingGuides.js";
 
 const MODEL_CHART_KEYS = [
+  "vikor-s-r",
+  "vikor-q",
   "individual-preference-distribution",
   "collective-criterion-importance",
   "mcc-adjustment-map",

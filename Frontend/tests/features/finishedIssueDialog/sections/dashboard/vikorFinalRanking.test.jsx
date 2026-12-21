@@ -54,18 +54,10 @@ describe("new VIKOR Final Result groups", () => {
     unsorted.ranking[1].score = 1.1;
     expect(selectVikorFinalRanking(unsorted.execution, unsorted.ranking)).toEqual({ status: "invalid" });
   });
-  it("renders the three findings from the synthetic demo evidence", () => {
+  it("does not turn absent analysis evidence into a winner claim", () => {
     const { execution, payload } = fixture([1, 2, 3], [1, .5, 0]);
-    const findings = [
-      { kind: "balance", title: "Group utility and individual regret", text: "North design has the lowest S, while Central design has the lowest R." },
-      { kind: "compromise", title: "Compromise conditions", text: "The verified compromise set contains North design, Central design. The advantage condition fails and the stability condition passes." },
-      { kind: "strategy", title: "Strategy coefficient", text: "At v = 0.5, Q weights normalized S at 50.0% and normalized R at 50.0%." },
-    ];
-    payload.resultsAnalysis = { executions: [{ executionKey: "base", stageAnalyses: {
-      alternativeEvaluation: { apiModelKey: "vikor", analysis: { facts: { sourcePhase: 0, keyFindings: findings } } },
-    } }] };
     render(<DashboardView data={buildDashboardData({ payload, selectedExecution: execution })} />);
     const section = screen.getByRole("region", { name: "Key findings" });
-    for (const finding of findings) expect(within(section).getByText(finding.text)).toBeInTheDocument();
+    expect(within(section).getByText(/does not verify overall or individual shortfalls/)).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Alert, Button, CircularProgress, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from "@mui/material";
 import { vikorStrategyClient } from "../../../../../services/experimentalLab.service.js";
 import VikorCurveChart from "./VikorCurveChart.jsx";
@@ -8,7 +8,8 @@ const unit = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <
 const tokenKeys = ["version", "stageResultId", "executionAttemptId", "modelId", "snapshotHash"];
 const sameToken = (a, b) => a && b && tokenKeys.every((key) => a[key] === b[key]);
 
-export default function VikorWeightSensitivity({ issueId, facts, lines }) {
+export default function VikorWeightSensitivity({ issueId, facts, lines, refreshPayload }) {
+  const criterionLabel = useId();
   const criteria = useMemo(() => Array.isArray(facts?.criteria) && facts.criteria.every((c) =>
     typeof c?.id === "string" && typeof c.name === "string" && unit(c.weight))
     && new Set(facts.criteria.map((c) => c.id)).size === facts.criteria.length
@@ -61,14 +62,14 @@ export default function VikorWeightSensitivity({ issueId, facts, lines }) {
   return <ResultsChartCard component="section" aria-label="VIKOR Weight Sensitivity">
     <Stack spacing={1.5}>
       <Typography component="h3" variant="h6">Weight Sensitivity</Typography>
-      <Typography variant="body2" color="text.secondary">At the official v, one criterion weight varies and the others retain their relative proportions. Each point recalculates S, R and Q from the official matrix. Lines connect calculated samples for readability. Values between samples are not calculated. Lower Q is preferred.</Typography>
+      <Typography variant="body2" color="text.secondary">Each line shows an alternative&apos;s Q as the selected criterion becomes more or less important. The other weights keep their relative proportions, and the recorded balance between overall and individual shortfalls stays fixed. Lower Q ranks ahead. Compare the sampled points to see how sensitive the ranking is to this weight. Lines connect samples for readability and do not show calculated values between them.</Typography>
       <FormControl color="secondary" size="small" sx={{ width: { xs: "100%", sm: 300 } }}>
-        <InputLabel id="vikor-weight-criterion">Criterion</InputLabel>
-        <Select labelId="vikor-weight-criterion" label="Criterion" value={index} onChange={(e) => setIndex(Number(e.target.value))}>
+        <InputLabel id={criterionLabel}>Criterion</InputLabel>
+        <Select labelId={criterionLabel} label="Criterion" value={index} onChange={(e) => setIndex(Number(e.target.value))}>
           {criteria.map((c, i) => <MenuItem key={c.id} value={i}>{c.name}</MenuItem>)}
         </Select>
       </FormControl>
-      {status === "ready" && result?.criterionId === criterion?.id && <VikorCurveChart key={criterion.id} alternatives={lines} entries={result.entries}
+      {status === "ready" && result?.criterionId === criterion?.id && <VikorCurveChart key={criterion.id} alternatives={lines} entries={result.entries} sampled
         xLabel="Criterion weight" label="Calculated VIKOR Q by criterion weight" />}
       <Stack aria-live="polite">
         {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress size={18} /><Typography>Loading sensitivity samples…</Typography></Stack>}

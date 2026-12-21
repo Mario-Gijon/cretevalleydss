@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Box, useTheme } from "@mui/material";
+import { Box, Stack, useTheme } from "@mui/material";
 import { Line } from "react-chartjs-2";
 import { Chart as ChartJS, LinearScale, LineController, LineElement, PointElement, Legend, Tooltip } from "chart.js";
 import { buildCartesianChartOptions } from "../../../../../components/analyticalGraphs/chartTheme.js";
@@ -7,7 +7,7 @@ import { buildSensitivitySeries } from "../logic/sensitivitySeries.js";
 
 ChartJS.register(LinearScale, LineController, LineElement, PointElement, Legend, Tooltip);
 
-export default function VikorCurveChart({ alternatives, entries, xLabel, label }) {
+export default function VikorCurveChart({ alternatives, entries, xLabel, label, sampled = false }) {
   const theme = useTheme();
   const chart = useRef(null);
   const [selected, setSelected] = useState(0);
@@ -16,7 +16,8 @@ export default function VikorCurveChart({ alternatives, entries, xLabel, label }
   }, entries, 0), [alternatives, entries]);
   const options = buildCartesianChartOptions({
     xAxis: { label: xLabel, min: 0, max: 1 }, yAxis: { label: "VIKOR index (Q)", min: 0, max: 1 },
-    tooltipLabel: (c) => `${c.dataset.label} · Q ${String(c.raw.y)}`,
+    tooltipLabel: (c) => sampled ? `${c.dataset.label} · weight ${String(c.raw.x)} · Q ${String(c.raw.y)}`
+      : `${c.dataset.label} · Q ${String(c.raw.y)}`,
   });
   options.scales.x = { ...options.scales.x, type: "linear", min: 0, max: 1 };
   for (const axis of Object.values(options.scales)) {
@@ -26,8 +27,8 @@ export default function VikorCurveChart({ alternatives, entries, xLabel, label }
     axis.border = { color: theme.palette.divider };
   }
   options.plugins.legend.labels.color = theme.palette.text.primary;
-  options.plugins.tooltip.callbacks.title = (items) => items.length ? `${xLabel} ${String(items[0].raw.x)}` : "";
-  options.interaction = { mode: "index", axis: "x", intersect: false };
+  if (!sampled) options.plugins.tooltip.callbacks.title = (items) => items.length ? `${xLabel} ${String(items[0].raw.x)}` : "";
+  options.interaction = sampled ? { mode: "nearest", intersect: true } : { mode: "index", axis: "x", intersect: false };
   options.animation = false;
   const activate = (index) => {
     const next = Math.max(0, Math.min(entries.length - 1, index));
@@ -42,7 +43,7 @@ export default function VikorCurveChart({ alternatives, entries, xLabel, label }
     instance.update("none");
   };
   const current = entries[Math.min(selected, entries.length - 1)];
-  return <Box tabIndex={0} role="group" aria-label={`${label}. Use left and right arrows to inspect points.`}
+  return <Stack spacing={1} tabIndex={0} role="group" aria-label={`${label}. Use left and right arrows to inspect points.`}
     onFocus={() => activate(selected)} onBlur={() => {
       if (!chart.current?.setActiveElements) return;
       chart.current.setActiveElements([]); chart.current.tooltip?.setActiveElements([], { x: 0, y: 0 });
@@ -58,5 +59,5 @@ export default function VikorCurveChart({ alternatives, entries, xLabel, label }
     <Box aria-live="polite" sx={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" }}>
       {current && `${xLabel} ${String(current.weights[0])}. ${alternatives.map((a, i) => `${a.name}, Q ${String(current.scores[i])}`).join(". ")}`}
     </Box>
-  </Box>;
+  </Stack>;
 }

@@ -20,7 +20,7 @@ export default function VikorSensitivityPanel({ execution }) {
     <ResultsChartCard component="section" aria-label="VIKOR strategy sensitivity">
       <Stack spacing={1.5}>
         <Typography component="h3" variant="h6">Strategy sensitivity</Typography>
-        <Typography variant="body2" color="text.secondary">Each line shows Q as v varies with the official S and R fixed. Lower Q is preferred. The straight lines follow the VIKOR formula.</Typography>
+        <Typography variant="body2" color="text.secondary">Each line shows an alternative&apos;s Q as the balance between overall and individual shortfalls changes. Move right to give more importance to the overall shortfall. Lower Q ranks ahead. With the recorded shortfalls held fixed, the lines show where the order can change as the balance shifts.</Typography>
         <VikorCurveChart alternatives={contract.lines} entries={entries}
           xLabel="Strategy coefficient (v)" label="VIKOR Q by strategy coefficient" />
       </Stack>

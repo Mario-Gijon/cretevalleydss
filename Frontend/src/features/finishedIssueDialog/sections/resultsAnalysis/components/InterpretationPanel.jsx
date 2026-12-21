@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { comparisonDetailPanelSx } from "../resultsAnalysis.styles.js";
+import VikorInterpretation from "./VikorInterpretation.jsx";
 
 const stageHeadingSx = {
   m: 0,
@@ -278,10 +279,12 @@ const InterpretationPanel = ({ executions = [] }) => {
 
               {MODEL_ANALYSIS_STAGES.map((stage) => {
                 const entry = stageAnalysisFor(execution, stage.key);
+                const vikor = stage.key === "alternativeEvaluation"
+                  && (entry?.apiModelKey ?? execution.modelApiKey) === "vikor";
                 const interpretation = (stage.key === "alternativeEvaluation" ? report?.alternativeEvaluation : null)
                   ?? entry?.analysis?.interpretation;
 
-                if (!interpretation) {
+                if (!interpretation && !vikor) {
                   return null;
                 }
 
@@ -296,13 +299,13 @@ const InterpretationPanel = ({ executions = [] }) => {
                       {stage.title}
                     </Box>
 
-                    <ReactMarkdown
+                    {vikor ? <VikorInterpretation execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
                       {...(report && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
                       remarkPlugins={[remarkGfm]}
                       components={markdownComponents}
                     >
                       {interpretation}
-                    </ReactMarkdown>
+                    </ReactMarkdown>}
                   </Box>
                 );
               })}

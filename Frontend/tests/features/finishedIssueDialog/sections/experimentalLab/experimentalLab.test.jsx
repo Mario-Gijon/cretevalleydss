@@ -62,6 +62,16 @@ describe("Experimental Lab in Analysis", () => {
     expect(screen.queryByRole("button", { name: "Save scenario" })).not.toBeInTheDocument();
   });
 
+  it("starts the Lab panel with inputs and exposes the result and save sections", () => {
+    renderEditor();
+    expect(screen.getByRole("region", { name: "Inputs" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Inputs" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Experimental Result" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Save as a scenario" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Experimental Lab" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Explore exact TOPSIS results/)).not.toBeInTheDocument();
+  });
+
   it("automatically coalesces edits, ignores stale results and keeps the previous ranking", async () => {
     const first = deferred();
     mocks.preview.mockReturnValueOnce(first.promise)

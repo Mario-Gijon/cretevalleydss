@@ -9,7 +9,7 @@ import { createIssueScenario } from "../../../../services/issue.service.js";
 import { useFinishedIssueDialogContext } from "../../context/finishedIssueDialog.context";
 import { previewCriterionWeights, readSensitivityContract, validSensitivityEntry } from "../resultsAnalysis/logic/sensitivityWeights.js";
 import { parseLabWeight, parseLabWeights } from "./labWeights.js";
-import ResultsChartCard from "../resultsAnalysis/components/ResultsChartCard.jsx";
+import ExperimentalLabPanel from "./ExperimentalLabPanel.jsx";
 
 const tableSx = { borderCollapse: "collapse", width: "100%", tableLayout: "fixed",
   "& th, & td": { textAlign: "left", p: 0.75, borderBottom: "1px solid", borderColor: "divider", overflowWrap: "anywhere" } };
@@ -182,14 +182,10 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
   })) : null;
   const entered = mode === "single" ? vector : values.map(parseLabWeight);
   const sum = entered?.every((value) => value !== null) ? entered.reduce((a, b) => a + b, 0) : null;
-  return <ResultsChartCard><Stack spacing={2} sx={{ minWidth: 0, width: "100%" }}>
-    <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} gap={1}>
-      <Box><Typography variant="h5" component="h2" color="experimentalLab.main">Experimental Lab</Typography>
-        <Typography color="text.secondary">Explore exact TOPSIS results without changing the official execution.</Typography></Box>
-    </Stack>
-    {data.status === "partial" && <Alert severity="info">Some sampled results are unavailable. You can still edit weights for an exact experiment.</Alert>}
-    <Stack component="section" aria-label="Input" spacing={1.5} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
-      <Typography variant="h6" component="h3">Input</Typography>
+  return <ExperimentalLabPanel>
+    <Stack component="section" aria-label="Inputs" spacing={1.5} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
+      <Typography variant="h6" component="h3">Inputs</Typography>
+      {data.status === "partial" && <Alert severity="info">Some sampled results are unavailable. You can still edit weights for an exact experiment.</Alert>}
       <ToggleButtonGroup exclusive size="small" color="experimentalLab" value={mode} aria-label="Weight editing mode"
         onChange={(_, next) => { if (next && !saving) reset(index, next); }}>
         <ToggleButton value="single">One criterion</ToggleButton><ToggleButton value="vector">Full vector</ToggleButton>
@@ -230,6 +226,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
       </Stack>
     </Stack>
     <Stack component="section" aria-label="Experimental result" spacing={1} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
+      <Typography variant="h6" component="h3">Experimental Result</Typography>
       <Box aria-live="polite">
         {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>}
         {(status !== "ready" || confirmedKey !== spec?.key) && ranking && <Typography color="text.secondary">Previous confirmed ranking. It does not reflect the current weights.</Typography>}
@@ -254,7 +251,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
       {saveMessage && <Typography role="status">{saveMessage}</Typography>}
       {saveRestart && <Button color="experimentalLab" onClick={() => { request.current = null; setSaveRestart(false); setSaveMessage(""); }}>Start a new save request</Button>}
     </Stack>}
-  </Stack></ResultsChartCard>;
+  </ExperimentalLabPanel>;
 }
 
 export default function ExperimentalLabSection() {

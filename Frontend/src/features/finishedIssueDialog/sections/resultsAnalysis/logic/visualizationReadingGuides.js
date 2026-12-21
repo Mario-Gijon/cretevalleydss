@@ -61,6 +61,14 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
     "Relative closeness (C)",
     "Each bar shows the executed TOPSIS relative closeness C, from 0 to 1. Higher values are closer to the most desirable reference relative to both references. Equal displayed values may hide smaller differences; consult the ranking for technical ties.",
   ),
+  "vikor-s-r": guide(
+    "Overall and largest shortfalls",
+    "Each pair of bars describes one alternative. The overall shortfall adds its weighted gaps across criteria; the largest shortfall shows its biggest weighted gap on any one criterion. Shorter bars are better on each measure. Compare them to see whether a strong overall result also avoids a large individual gap.",
+  ),
+  "vikor-q": guide(
+    "VIKOR index (Q)",
+    "Each bar shows an alternative's Q under the recorded balance between overall and largest shortfalls. A shorter bar ranks ahead on this index. The ranking helps identify options to consider together with the compromise conditions; it does not make one option best on every criterion.",
+  ),
   "topsis-weight-samples": guide(
     "Sampled weight results",
     "Each point shows one alternative's exact calculated C at a sampled criterion weight. Other weights are redistributed proportionally. Points do not locate exact crossings or establish results between samples.",

@@ -48,9 +48,12 @@ describe("VIKOR Lab navigation", () => {
     expect(screen.getByText("Interpretation content")).toBeInTheDocument();
     await user.click(tabs[2]);
     expect(screen.queryByRole("button", { name: "Executions" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open experimental VIKOR Lab" }));
+    expect(screen.queryByRole("button", { name: /open experimental|close experimental/i })).not.toBeInTheDocument();
     const panel = screen.getByRole("tabpanel", { name: "Experimental Lab" });
+    expect(within(panel).getByRole("heading", { name: "Inputs" })).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Experimental Result" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: "Experimental Lab" })).not.toBeInTheDocument();
+    expect(within(panel).queryByText(/Explore the VIKOR strategy coefficient/)).not.toBeInTheDocument();
     expect(within(panel).getByRole("spinbutton", { name: "Strategy coefficient (v)" })).toHaveValue(.75);
     if (account === "owner") expect(within(panel).getByRole("button", { name: "Save scenario" })).toBeDisabled();
     else expect(within(panel).queryByRole("button", { name: "Save scenario" })).not.toBeInTheDocument();

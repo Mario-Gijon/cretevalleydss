@@ -78,3 +78,7 @@ La demo 5173 sirvió el checkout local. El DMS respondió por `POST /vikor` con 
 - **Empates de capacidad** (`6b284da7df874bb1ce8b412f`): relectura del resultado persistido `1,1,3,4,4`, dos líderes y dos últimos. Colores computados en 1440/390 px: verde, verde, azul, rojo, rojo.
 - **Empate total** (`6b284e42df874bb1ce8b41cf`): marca persistida `no-discrimination`, cinco rangos compartidos y sin IDs de líder ni de última posición. Chromium escritorio: cinco filas azules y mensaje sin líder ni última posición únicos.
 - La demo TOPSIS siguió mostrando el ranking, sin estilos exclusivos de VIKOR. La previsualización VIKOR no guarda; los dos escenarios se crearon por el flujo clásico, sin cambiar guardas. La suite global de interfaz sigue incompleta; los fallos focalizados reproducidos en la base no equivalen a certificar toda la suite. No hay publicación. Puerta B queda pendiente de la validación de Mario.
+
+## Lab preview display
+
+The VIKOR Lab changes only the strategy coefficient. While a new signed preview is pending or unavailable, the last confirmed ranking stays visible with its coefficient clearly identified. Saving remains disabled until the current coefficient has a confirmed preview. Ranking rows retain their native groups and respect reduced-motion preferences when reordered. Criterion weight sensitivity remains a separate read-only view and cannot be saved as a Lab scenario.
