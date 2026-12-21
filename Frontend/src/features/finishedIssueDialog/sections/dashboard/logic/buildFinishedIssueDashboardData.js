@@ -1,5 +1,6 @@
 import { buildOverviewData } from "../../overview/logic/buildFinishedIssueOverviewData.js";
 import { normalizeFinishedIssueRanking } from "../../../shared/logic/normalizeFinishedIssueRanking.js";
+import { selectEdasKeyFindings } from "./selectEdasKeyFindings.js";
 import { selectBordaKeyFindings } from "./selectBordaKeyFindings.js";
 import { selectVikorKeyFindings } from "./selectVikorKeyFindings.js";
 import { selectTopsisKeyFindings } from "./selectTopsisKeyFindings.js";
@@ -93,7 +94,7 @@ export const buildDashboardData = ({ payload, selectedExecution }) => {
         : ranking.length ? null : "No final result is available.",
       ranking, ...(decoration ? { decoration } : {}), ...(vikorRanking ? { vikorRanking } : {}),
     },
-    findings: selectBordaKeyFindings(canonicalPayload, execution) ?? selectVikorKeyFindings(canonicalPayload, execution) ?? selectTopsisKeyFindings(canonicalPayload, execution, ranking) ?? buildFindings(ranking),
+    findings: selectEdasKeyFindings(canonicalPayload, execution) ?? selectBordaKeyFindings(canonicalPayload, execution) ?? selectVikorKeyFindings(canonicalPayload, execution) ?? selectTopsisKeyFindings(canonicalPayload, execution, ranking) ?? buildFindings(ranking),
   };
 };
 

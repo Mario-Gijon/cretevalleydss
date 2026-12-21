@@ -7,17 +7,18 @@ import { buildSensitivitySeries } from "../logic/sensitivitySeries.js";
 
 ChartJS.register(LinearScale, LineController, LineElement, PointElement, Legend, Tooltip);
 
-export default function VikorCurveChart({ alternatives, entries, xLabel, label, sampled = false }) {
+export default function VikorCurveChart({ alternatives, entries, xLabel, label, sampled = false, valueLabel = "VIKOR index (Q)", valueName = "Q", showSamples = false }) {
   const theme = useTheme();
   const chart = useRef(null);
   const [selected, setSelected] = useState(0);
   const datasets = useMemo(() => buildSensitivitySeries({
     alternativeIds: alternatives.map((a) => a.id), alternatives: alternatives.map((a) => a.name),
   }, entries, 0), [alternatives, entries]);
+  if (showSamples) datasets.forEach((dataset) => { dataset.pointRadius = 2; dataset.pointHoverRadius = 4; dataset.spanGaps = false; });
   const options = buildCartesianChartOptions({
-    xAxis: { label: xLabel, min: 0, max: 1 }, yAxis: { label: "VIKOR index (Q)", min: 0, max: 1 },
-    tooltipLabel: (c) => sampled ? `${c.dataset.label} · weight ${String(c.raw.x)} · Q ${String(c.raw.y)}`
-      : `${c.dataset.label} · Q ${String(c.raw.y)}`,
+    xAxis: { label: xLabel, min: 0, max: 1 }, yAxis: { label: valueLabel, min: 0, max: 1 },
+    tooltipLabel: (c) => sampled ? `${c.dataset.label} · weight ${String(c.raw.x)} · ${valueName} ${String(c.raw.y)}`
+      : `${c.dataset.label} · ${valueName} ${String(c.raw.y)}`,
   });
   options.scales.x = { ...options.scales.x, type: "linear", min: 0, max: 1 };
   for (const axis of Object.values(options.scales)) {
@@ -35,9 +36,9 @@ export default function VikorCurveChart({ alternatives, entries, xLabel, label, 
     setSelected(next);
     const instance = chart.current;
     if (!instance?.scales?.x || !entries[next]) return;
-    const active = datasets.map((_, datasetIndex) => ({ datasetIndex, index: next }));
+    const active = datasets.flatMap((_, datasetIndex) => entries[next].scores[datasetIndex] == null ? [] : [{ datasetIndex, index: next }]);
     const position = { x: instance.scales.x.getPixelForValue(entries[next].weights[0]),
-      y: instance.scales.y.getPixelForValue(entries[next].scores[0]) };
+      y: instance.scales.y.getPixelForValue(entries[next].scores.find((v) => v != null) ?? 0) };
     instance.setActiveElements(active);
     instance.tooltip?.setActiveElements(active, position);
     instance.update("none");
@@ -57,7 +58,7 @@ export default function VikorCurveChart({ alternatives, entries, xLabel, label, 
       <Line ref={chart} datasetIdKey="id" data={{ datasets }} options={options} role="img" aria-label={label} />
     </Box>
     <Box aria-live="polite" sx={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" }}>
-      {current && `${xLabel} ${String(current.weights[0])}. ${alternatives.map((a, i) => `${a.name}, Q ${String(current.scores[i])}`).join(". ")}`}
+      {current && `${xLabel} ${String(current.weights[0])}. ${alternatives.map((a, i) => `${a.name}, ${valueName} ${current.scores[i] == null ? "unavailable" : String(current.scores[i])}`).join(". ")}`}
     </Box>
   </Stack>;
 }

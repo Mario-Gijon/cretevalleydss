@@ -61,6 +61,14 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
     "Relative closeness (C)",
     "Each bar shows the executed TOPSIS relative closeness C, from 0 to 1. Higher values are closer to the most desirable reference relative to both references. Equal displayed values may hide smaller differences; consult the ranking for technical ties.",
   ),
+  "edas-average-distances": guide(
+    "Distance from the average",
+    "Rows are alternatives and columns are criteria. Positive values show performance on the favorable side of that criterion's average, including lower costs; negative values show the unfavorable side. Zero is at the average. Colors and values show relative distance, not absolute quality. Compare cells to see where each alternative differs from the group.",
+  ),
+  "edas-weighted-distances": guide(
+    "Weighted distances",
+    "Each pair of bars adds the favorable and unfavorable distances after applying the recorded criterion weights. Longer favorable bars mean more distance on the favorable side; shorter unfavorable bars mean less on the unfavorable side. Compare both totals to understand the appraisal, which scales each side separately.",
+  ),
   "borda-criterion-points": guide(
     "Points by criterion",
     "Rows are alternatives and columns are retained criteria. More points mean a better position on that criterion. Tied positions share their points. Compare rows to see where options gain or lose points. Raw evaluation gaps do not change points unless the order changes.",

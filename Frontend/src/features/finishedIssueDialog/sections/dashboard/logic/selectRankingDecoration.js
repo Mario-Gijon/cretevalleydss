@@ -1,3 +1,4 @@
+import { selectEdasDecoration } from "./selectEdasEvidence.js";
 import { selectBordaDecoration } from "./selectBordaEvidence.js";
 import { selectVikorFinalRanking } from "./selectVikorFinalRanking.js";
 
@@ -53,6 +54,10 @@ export function selectRankingDecoration(payload, execution, ranking) {
   if (!Array.isArray(ranking)) return null;
   const key = execution?.requestSnapshot?.apiModelKey ?? execution?.modelSpecificOutput?.apiModelKey
     ?? execution?.model?.technical?.apiModelKey;
+  if (key === "edas") {
+    const ranks = selectEdasDecoration(execution, ranking);
+    return (ranks && makeRankingDecoration(ranking, ranks)) || { neutral: true, leaderIds: [], lastIds: [] };
+  }
   if (key === "borda") {
     const ranks = selectBordaDecoration(execution, ranking);
     return (ranks && makeRankingDecoration(ranking, ranks)) || { neutral: true, leaderIds: [], lastIds: [] };

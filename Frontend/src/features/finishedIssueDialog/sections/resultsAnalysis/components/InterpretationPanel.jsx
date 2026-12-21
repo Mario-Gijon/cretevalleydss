@@ -231,7 +231,7 @@ const InterpretationPanel = ({ executions = [] }) => {
         {executions.map((execution) => {
           const report = splitTopsisReport(execution);
           const general = report?.general ?? execution.genericAnalysis?.interpretation;
-          const showGeneral = execution.modelApiKey !== "borda" || Boolean(general?.trim());
+          const showGeneral = !["borda", "edas"].includes(execution.modelApiKey) || Boolean(general?.trim());
           return (
             <Box
               key={execution.key}
@@ -266,7 +266,7 @@ const InterpretationPanel = ({ executions = [] }) => {
 
               {general ? (
                 <ReactMarkdown
-                  {...(report ? reportMarkdownProps : {})}
+                  {...(report || execution.modelApiKey === "edas" ? reportMarkdownProps : {})}
                   remarkPlugins={[remarkGfm]}
                   components={markdownComponents}
                 >
@@ -285,7 +285,14 @@ const InterpretationPanel = ({ executions = [] }) => {
                   && (entry?.apiModelKey ?? execution.modelApiKey) === "vikor";
                 const borda = stage.key === "alternativeEvaluation"
                   && (entry?.apiModelKey ?? execution.modelApiKey) === "borda";
-                const interpretation = borda
+                const edas = stage.key === "alternativeEvaluation"
+                  && (entry?.apiModelKey ?? execution.modelApiKey) === "edas";
+                const interpretation = edas
+                  ? entry?.analysis?.facts?.interpretationFormat === "edas-report-v1"
+                    && (entry.analysis.facts.available === false || entry.analysis.facts.sourcePhase === execution.sourcePhase)
+                    ? entry.analysis.interpretation
+                    : "The saved execution does not verify distances from the average. Its recorded ranking remains available."
+                  : borda
                   ? ["borda-report-v1", "borda-report-v2"].includes(entry?.analysis?.facts?.interpretationFormat)
                     && entry.analysis.facts.sourcePhase === execution.sourcePhase
                     ? entry.analysis.interpretation
@@ -309,7 +316,7 @@ const InterpretationPanel = ({ executions = [] }) => {
                     </Box>
 
                     {vikor ? <VikorInterpretation execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
-                      {...(report && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
+                      {...((report || edas) && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
                       remarkPlugins={[remarkGfm]}
                       components={markdownComponents}
                     >

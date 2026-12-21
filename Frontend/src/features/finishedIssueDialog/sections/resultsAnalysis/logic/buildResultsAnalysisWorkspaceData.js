@@ -1,5 +1,6 @@
 import { buildFinishedIssueExecutionOptions, selectFinishedIssueExecution } from "../../../logic/selectFinishedIssueExecution.js";
 import { formatFinishedIssuePhaseLabel } from "../../../logic/formatFinishedIssuePhaseLabel.js";
+import { edasGeneralAnalysis } from "./edasGeneralAnalysis.js";
 import { bordaGeneralAnalysis } from "./bordaGeneralAnalysis.js";
 import { buildRankingMovement, buildSpearmanCorrelationMatrix } from "./buildRankingComparison.js";
 import { buildResultsVisualizationsData } from "./buildResultsVisualizationsData.js";
@@ -106,7 +107,7 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
   const shortLabel = type === "base" ? baseLabel(modelName) : name;
   const fullLabel = type === "base" ? shortLabel : `${name} · ${modelName}`;
   const stageAnalyses = selectExecutionStageAnalyses(payload, option.key);
-  const modelApiKey = (execution?.requestSnapshot?.apiModelKey === "borda" ? "borda" : null)
+  const modelApiKey = (["borda", "edas"].includes(execution?.requestSnapshot?.apiModelKey) ? execution.requestSnapshot.apiModelKey : null)
     ?? execution?.model?.technical?.apiModelKey
     ?? (execution?.model?.id && execution.model.id === payload?.models?.base?.id
       ? payload.models.base.technical?.apiModelKey : null)
@@ -139,7 +140,8 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
     sensitivity: sensitivityContext(payload, execution, option.key),
     doesNotDiscriminate: payload?.issue?.inputContractVersion === 2
       && execution?.rawOutput?.discriminates === false,
-    genericAnalysis: modelApiKey === "borda"
+    genericAnalysis: modelApiKey === "edas"
+      ? edasGeneralAnalysis(genericAnalysis, { ...execution, ranking }) : modelApiKey === "borda"
       ? bordaGeneralAnalysis(genericAnalysis, { ...execution, ranking }) : genericAnalysis,
     stageAnalyses,
     // Retained as a compatibility alias while consumers migrate to the generic
