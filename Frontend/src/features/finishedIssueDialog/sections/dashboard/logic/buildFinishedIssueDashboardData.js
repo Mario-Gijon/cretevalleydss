@@ -2,6 +2,7 @@ import { buildOverviewData } from "../../overview/logic/buildFinishedIssueOvervi
 import { normalizeFinishedIssueRanking } from "../../../shared/logic/normalizeFinishedIssueRanking.js";
 import { selectVikorKeyFindings } from "./selectVikorKeyFindings.js";
 import { selectTopsisKeyFindings } from "./selectTopsisKeyFindings.js";
+import { selectRankingDecoration } from "./selectRankingDecoration.js";
 import { selectVikorFinalRanking } from "./selectVikorFinalRanking.js";
 
 const asArray = (value) => (Array.isArray(value) ? value : []);
@@ -75,6 +76,7 @@ export const buildDashboardData = ({ payload, selectedExecution }) => {
   const rankedAlternatives = execution.standardizedOutput?.rankedAlternatives;
   const ranking = normalizeFinishedIssueRanking(rankedAlternatives, canonicalPayload.alternatives);
   const vikorRanking = selectVikorFinalRanking(execution, ranking);
+  const decoration = selectRankingDecoration(canonicalPayload, execution, ranking);
   const modelName = execution.model?.name || canonicalPayload.models?.base?.name || "—";
 
   return {
@@ -88,7 +90,7 @@ export const buildDashboardData = ({ payload, selectedExecution }) => {
       available: ranking.length > 0 && vikorRanking?.status !== "invalid",
       unavailableReason: vikorRanking?.status === "invalid" ? "The VIKOR ranking evidence is incomplete."
         : ranking.length ? null : "No final result is available.",
-      ranking, ...(vikorRanking ? { vikorRanking } : {}),
+      ranking, ...(decoration ? { decoration } : {}), ...(vikorRanking ? { vikorRanking } : {}),
     },
     findings: selectVikorKeyFindings(canonicalPayload, execution) ?? selectTopsisKeyFindings(canonicalPayload, execution, ranking) ?? buildFindings(ranking),
   };

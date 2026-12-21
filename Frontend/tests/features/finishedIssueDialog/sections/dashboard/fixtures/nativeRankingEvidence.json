@@ -1,0 +1,426 @@
+{
+  "topsisV2": {
+    "raw": {
+      "collective_matrix": [
+        [
+          10.0,
+          2.0
+        ],
+        [
+          10.0,
+          2.0
+        ],
+        [
+          2.0,
+          8.0
+        ]
+      ],
+      "matrix_used": [
+        [
+          0.35007002100700246,
+          0.11785113019775793
+        ],
+        [
+          0.35007002100700246,
+          0.11785113019775793
+        ],
+        [
+          0.0700140042014005,
+          0.47140452079103173
+        ]
+      ],
+      "collective_scores": [
+        1.0,
+        1.0,
+        0.0
+      ],
+      "collective_ranking": [
+        0,
+        1,
+        2
+      ],
+      "ranks": [
+        1,
+        1,
+        3
+      ],
+      "discriminates": true,
+      "numericEvidence": {
+        "version": 1,
+        "base": {
+          "alternativeIds": [
+            "a",
+            "b",
+            "c"
+          ],
+          "criterionIds": [
+            "benefit",
+            "cost"
+          ],
+          "directions": [
+            "max",
+            "min"
+          ],
+          "weights": [
+            0.5,
+            0.5
+          ],
+          "matrix": [
+            [
+              10.0,
+              2.0
+            ],
+            [
+              10.0,
+              2.0
+            ],
+            [
+              2.0,
+              8.0
+            ]
+          ]
+        },
+        "weightedMatrix": [
+          [
+            0.35007002100700246,
+            0.11785113019775793
+          ],
+          [
+            0.35007002100700246,
+            0.11785113019775793
+          ],
+          [
+            0.0700140042014005,
+            0.47140452079103173
+          ]
+        ],
+        "positiveIdeal": [
+          0.35007002100700246,
+          0.11785113019775793
+        ],
+        "negativeIdeal": [
+          0.0700140042014005,
+          0.47140452079103173
+        ],
+        "positiveDistances": [
+          0.0,
+          0.0,
+          0.45103367119209586
+        ],
+        "negativeDistances": [
+          0.45103367119209586,
+          0.45103367119209586,
+          0.0
+        ],
+        "scores": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "ranking": [
+          0,
+          1,
+          2
+        ],
+        "ranks": [
+          1,
+          1,
+          3
+        ],
+        "discriminates": true
+      }
+    },
+    "ranking": [
+      {
+        "id": "a",
+        "name": "a",
+        "position": 1,
+        "score": 1.0
+      },
+      {
+        "id": "b",
+        "name": "b",
+        "position": 1,
+        "score": 1.0
+      },
+      {
+        "id": "c",
+        "name": "c",
+        "position": 3,
+        "score": 0.0
+      }
+    ]
+  },
+  "topsisLegacy": {
+    "raw": {
+      "collective_matrix": [
+        [
+          10.0,
+          2.0
+        ],
+        [
+          10.0,
+          2.0
+        ],
+        [
+          2.0,
+          8.0
+        ]
+      ],
+      "matrix_used": [
+        [
+          10.0,
+          2.0
+        ],
+        [
+          10.0,
+          2.0
+        ],
+        [
+          2.0,
+          8.0
+        ]
+      ],
+      "collective_scores": [
+        1.0,
+        1.0,
+        0.0
+      ],
+      "collective_ranking": [
+        1,
+        0,
+        2
+      ],
+      "ranks": [
+        2,
+        1,
+        3
+      ],
+      "discriminates": true,
+      "numericEvidence": {
+        "version": 1,
+        "base": {
+          "alternativeIds": [
+            "a",
+            "b",
+            "c"
+          ],
+          "criterionIds": [
+            "benefit",
+            "cost"
+          ],
+          "directions": [
+            "max",
+            "min"
+          ],
+          "weights": [
+            0.5,
+            0.5
+          ],
+          "matrix": [
+            [
+              10.0,
+              2.0
+            ],
+            [
+              10.0,
+              2.0
+            ],
+            [
+              2.0,
+              8.0
+            ]
+          ]
+        },
+        "weightedMatrix": [
+          [
+            0.35007002100700246,
+            0.11785113019775793
+          ],
+          [
+            0.35007002100700246,
+            0.11785113019775793
+          ],
+          [
+            0.0700140042014005,
+            0.47140452079103173
+          ]
+        ],
+        "positiveIdeal": [
+          0.35007002100700246,
+          0.11785113019775793
+        ],
+        "negativeIdeal": [
+          0.0700140042014005,
+          0.47140452079103173
+        ],
+        "positiveDistances": [
+          0.0,
+          0.0,
+          0.45103367119209586
+        ],
+        "negativeDistances": [
+          0.45103367119209586,
+          0.45103367119209586,
+          0.0
+        ],
+        "scores": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "ranking": [
+          1,
+          0,
+          2
+        ],
+        "ranks": [
+          2,
+          1,
+          3
+        ],
+        "discriminates": true
+      },
+      "plots_graphic": {}
+    },
+    "ranking": [
+      {
+        "id": "b",
+        "name": "b",
+        "position": 1,
+        "score": 1.0
+      },
+      {
+        "id": "a",
+        "name": "a",
+        "position": 2,
+        "score": 1.0
+      },
+      {
+        "id": "c",
+        "name": "c",
+        "position": 3,
+        "score": 0.0
+      }
+    ]
+  },
+  "vikor": {
+    "raw": {
+      "flow_s": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ],
+        [
+          3.0,
+          1.0
+        ]
+      ],
+      "flow_r": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ],
+        [
+          3.0,
+          0.5
+        ]
+      ],
+      "flow_q": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ],
+        [
+          3.0,
+          1.0
+        ]
+      ],
+      "solution": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ]
+      ],
+      "collective_ranking": [
+        0,
+        1,
+        2
+      ],
+      "collective_scores": [
+        1.0,
+        1.0,
+        0.0
+      ],
+      "v": 0.5,
+      "weights_used": [
+        0.5,
+        0.5
+      ],
+      "vikorRanking": {
+        "version": 1,
+        "status": "shared-lead",
+        "ranks": [
+          1,
+          1,
+          3
+        ],
+        "leaderIndices": [
+          0,
+          1
+        ],
+        "lastIndices": [
+          2
+        ],
+        "alternativeIds": [
+          "a",
+          "b",
+          "c"
+        ],
+        "leaderIds": [
+          "a",
+          "b"
+        ],
+        "lastIds": [
+          "c"
+        ]
+      }
+    },
+    "ranking": [
+      {
+        "id": "a",
+        "name": "a",
+        "position": 1,
+        "score": 1.0
+      },
+      {
+        "id": "b",
+        "name": "b",
+        "position": 1,
+        "score": 1.0
+      },
+      {
+        "id": "c",
+        "name": "c",
+        "position": 3,
+        "score": 0.0
+      }
+    ]
+  }
+}

@@ -34,8 +34,9 @@ describe("new VIKOR Final Result groups", () => {
     const { container } = render(<DashboardView data={data} />);
     const table = screen.getByRole("table", { name: "Final ranking" });
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((r) => r.getAttribute("data-vikor-tone"))).toEqual(tones);
-    expect(container.textContent.includes("There is no unique leader")).toBe(ranks.every((r) => r === 1));
+    expect(rows.map((r) => r.getAttribute("data-ranking-tone"))).toEqual(tones);
+    expect(container.textContent).not.toMatch(/share the leading Q|no unique leader|same Q/);
+    expect(rows[0]).toHaveAccessibleName(/rank 1/);
   });
   it("does not apply the policy to other models or old executions", () => {
     const { execution, ranking } = fixture([1, 1, 3], [1, 1, 0]);
