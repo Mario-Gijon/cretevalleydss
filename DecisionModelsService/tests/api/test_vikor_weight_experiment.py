@@ -1,8 +1,10 @@
 from copy import deepcopy
-from fractions import Fraction
+import asyncio
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
+from app import app
 from models.vikor.experimental_lab import run_slider_grid, run_weight_strategy
 from tests.api.test_vikor_strategy_lab import snapshot
 
@@ -56,3 +58,25 @@ def test_grid_rejects_tampered_snapshot_and_overlarge_batch():
         run_slider_grid({"evidence": payload["evidence"], "variants": variants})
     with pytest.raises(ValueError):
         run_slider_grid({"evidence": snapshot()["evidence"], "variants": variants * 102})
+
+
+def test_weight_routes_preserve_exact_and_near_ties():
+    payload = snapshot([[1, 0], [0, 1], [0, 0]], [.5, .5], ["max", "max"], v=1)
+
+    async def run():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            results = []
+            for weights in ([.5, .5], [.500000000001, .499999999999]):
+                response = await client.post("/experimental-lab/vikor/weights-scenario",
+                                             json={**payload, "v": 1, "weights": weights})
+                assert response.status_code == 200 and response.json()["success"]
+                results.append(response.json()["data"]["rawOutput"]["vikorRanking"]["ranks"])
+            grid = await client.post("/experimental-lab/vikor/slider-grid", json={
+                "evidence": payload["evidence"], "variants": [
+                    {"x": 0, "v": 1, "weights": [.5, .5]},
+                    {"x": 1, "v": 1, "weights": [.500000000001, .499999999999]},
+                ]})
+            assert [s["ranks"] for s in grid.json()["data"]["samples"]] == results
+            return results
+
+    assert asyncio.run(run()) == [[1, 1, 3], [1, 2, 3]]
