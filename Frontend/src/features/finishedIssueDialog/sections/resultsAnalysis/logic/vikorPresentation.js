@@ -68,11 +68,11 @@ export function describeVikorResult(facts, execution) {
   if (verified) {
     const members = ids.map((id) => items.find((x) => x.id === id));
     if (!comp.c1) {
-      compromise = `The gap at the top is too small for one option to stand alone under the method's rule. ${nameList(members)} ${members.length === 1 ? "remains" : "remain"} in the compromise set for consideration.`;
+      compromise = `The gap at the top is too small to recommend one option on its own. ${nameList(members)} ${members.length === 1 ? "remains" : "remain"} in the compromise set for consideration.`;
     } else if (!comp.c2) {
-      compromise = `The lead is large enough, but the leading option has neither the smallest total shortfall nor the smallest worst shortfall. The compromise set includes ${nameList(members)}.`;
+      compromise = `The gap is large enough, but the leading option has neither the lowest overall shortfall nor the lowest worst shortfall. The compromise set includes ${nameList(members)}.`;
     } else {
-      compromise = `The lead is large enough and the leading option also has the smallest total or worst shortfall. ${nameList(members)} ${members.length === 1 ? "is" : "are"} in the compromise set.`;
+      compromise = `The lead is large enough, and the leading option also has the lowest overall or worst shortfall. ${nameList(members)} ${members.length === 1 ? "is" : "are"} in the compromise set.`;
     }
   } else {
     compromise = comp?.reason === "dss_flat_terms_extension"

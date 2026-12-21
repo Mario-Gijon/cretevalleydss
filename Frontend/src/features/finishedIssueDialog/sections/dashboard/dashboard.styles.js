@@ -92,10 +92,12 @@ export const rankingViewportSx = {
 };
 
 const rankingGridColumns = (showBars) => ({
-  xs: "1.75rem minmax(0, 1fr) minmax(4rem, auto)",
+  xs: showBars
+    ? "1.75rem minmax(0, 1fr) minmax(2rem, .45fr) 6.5ch"
+    : "1.75rem minmax(0, 1fr) 6.5ch",
   sm: showBars
-    ? "2rem minmax(0, 1.3fr) minmax(5rem, 0.9fr) minmax(4.5rem, auto)"
-    : "2rem minmax(0, 1fr) minmax(4.5rem, auto)",
+    ? "2rem minmax(0, 1.3fr) minmax(4rem, 0.9fr) 6.5ch"
+    : "2rem minmax(0, 1fr) 6.5ch",
 });
 
 export const rankingHeaderSx = (showBars) => ({
@@ -157,7 +159,7 @@ export const rankingBarSx = (index, width) => ({
   transition: "width 180ms ease",
 });
 
-export const rankingBarCellSx = { display: { xs: "none", sm: "flex" }, alignItems: "center", minWidth: 0 };
+export const rankingBarCellSx = { display: "flex", alignItems: "center", minWidth: 0 };
 
 export const keyFindingsPanelSx = (theme) => ({
   ...summaryPanelSx,

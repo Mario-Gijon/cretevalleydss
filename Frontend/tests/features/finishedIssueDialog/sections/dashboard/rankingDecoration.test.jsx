@@ -14,6 +14,16 @@ function fixture(ranks = [1, 1, 3, 4], scores = [.9, .9, .5, .1]) {
 }
 
 describe("shared final result decoration", () => {
+  it("rounds visible scores without losing the exact accessible value", () => {
+    render(<FinalResultRanking ranking={[
+      { id: "a", name: "A very long alternative name", position: 1, score: .123456789, formattedScore: "0.123456789" },
+      { id: "b", name: "B", position: 2, score: .0000004 },
+    ]} scale="unit" />);
+    const score = screen.getByRole("cell", { name: "Score 0.123456789" });
+    expect(score).toHaveTextContent("0.123");
+    expect(score).toHaveAttribute("title", "0.123456789");
+    expect(screen.getByRole("cell", { name: "Score 4e-7" })).toHaveTextContent("0");
+  });
   it.each([
     [[1, 1, 3, 4], [.9, .9, .5, .1], ["green", "green", "blue", "red"]],
     [[1, 2, 3, 3], [.9, .5, .1, .1], ["green", "blue", "red", "red"]],

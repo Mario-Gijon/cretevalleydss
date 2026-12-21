@@ -5,7 +5,8 @@ import {
   rankingBarTrackSx, rankingBarSx, rankingBarCellSx,
 } from "../dashboard.styles.js";
 
-const compactScore = (score) => Number.isFinite(score) ? String(Number(score.toPrecision(6))) : "—";
+const scoreFormatter = new Intl.NumberFormat("en-US", { useGrouping: false, maximumFractionDigits: 3 });
+const compactScore = (score, fallback) => Number.isFinite(score) ? scoreFormatter.format(Object.is(score, -0) ? 0 : score) : fallback || "—";
 
 function translateY(element) {
   const transform = window.getComputedStyle(element).transform;
@@ -75,9 +76,12 @@ export default function FinalResultRanking({ ranking, scale = "leader", label = 
     ? ranking.length > 0 && ranking.every((entry) => Number.isFinite(entry.score) && entry.score >= 0 && entry.score <= 1)
     : safeToShowScoreBars(ranking);
   const leader = showBars && !fixed ? ranking[0].score : null;
-  const barCell = fixed ? { ...rankingBarCellSx, display: "flex" } : rankingBarCellSx;
+  const barCell = rankingBarCellSx;
   const rowSx = fixed ? {
-    display: "grid", gridTemplateColumns: "2rem minmax(0, 1fr) minmax(3rem, .8fr) minmax(3rem, auto)",
+    display: "grid", gridTemplateColumns: {
+      xs: "1.75rem minmax(0, 1fr) minmax(2rem, .45fr) 6.5ch",
+      sm: "2rem minmax(0, 1.3fr) minmax(4rem, .9fr) 6.5ch",
+    },
     gap: 1, px: 1, py: 0.9, alignItems: "center", borderBottom: "1px solid rgba(255,255,255,.07)",
   } : null;
   const headerSx = fixed ? { ...rowSx, position: "sticky", top: 0, zIndex: 1, bgcolor: "background.paper" } : null;
@@ -111,9 +115,10 @@ export default function FinalResultRanking({ ranking, scale = "leader", label = 
           decorated && { bgcolor: color(tone(entry)) }, fixed && !decorated && { bgcolor: "experimentalLab.main" }]} />
       </Box></Box>}
       <Typography role="cell" variant="body2" textAlign="right"
-        title={(fixed || decorated) && Number.isFinite(entry.score) ? String(entry.score) : undefined}
-        aria-label={(fixed || decorated) && Number.isFinite(entry.score) ? `Score ${String(entry.score)}` : undefined} sx={{ ...(fixed ? { overflowWrap: "anywhere" } : { whiteSpace: "nowrap" }), fontVariantNumeric: "tabular-nums", fontWeight: 500 }}>
-        {fixed ? entry.formattedScore || compactScore(entry.score) : entry.formattedScore || "—"}
+        title={Number.isFinite(entry.score) ? String(entry.score) : undefined}
+        aria-label={Number.isFinite(entry.score) ? `Score ${String(entry.score)}` : undefined}
+        sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontWeight: 500 }}>
+        {compactScore(entry.score, entry.formattedScore)}
       </Typography>
     </Box>)}
   </Box></>;
