@@ -1,3 +1,4 @@
+import { isValidPrometheeViRankingEvidence } from "./validatePrometheeViRankingEvidence.js";
 import { normalizeModelExecutionResult } from "./normalizeModelExecutionResult.js";
 import { createInternalError } from "../../../utils/common/errors.js";
 import { isValidBordaRankingEvidence } from "./validateBordaRankingEvidence.js";
@@ -24,6 +25,10 @@ export const buildIssueModelExecutionResult = ({
   if (hasWaspasRanking && !isValidWaspasRankingEvidence(result)) {
     throw createInternalError("Invalid WASPAS ranking evidence", { field: "result.rawOutput.waspasRanking" });
   }
+  const hasPrometheeViRanking = issue.apiModelKey === "promethee_vi" && result?.rawOutput?.prometheeViRanking != null;
+  if (hasPrometheeViRanking && !isValidPrometheeViRankingEvidence(result)) {
+    throw createInternalError("Invalid PROMETHEE VI ranking evidence", { field: "result.rawOutput.prometheeViRanking" });
+  }
   const hasMarcosRanking = issue.apiModelKey === "marcos" && result?.rawOutput?.marcosRanking != null;
   if (hasMarcosRanking && !isValidMarcosRankingEvidence(result)) {
     throw createInternalError("Invalid MARCOS ranking evidence", { field: "result.rawOutput.marcosRanking" });
@@ -44,7 +49,7 @@ export const buildIssueModelExecutionResult = ({
     throw createInternalError("Invalid Borda ranking evidence", { field: "result.rawOutput.bordaRanking" });
   }
   const normalizedResult = normalizeModelExecutionResult({
-    result, options: { allowTies: issue.inputContractVersion === 2 || hasVikorRanking || hasBordaRanking || hasEdasRanking || hasArasRanking || hasWaspasRanking || hasMarcosRanking },
+    result, options: { allowTies: issue.inputContractVersion === 2 || hasVikorRanking || hasBordaRanking || hasEdasRanking || hasArasRanking || hasWaspasRanking || hasMarcosRanking || hasPrometheeViRanking },
   });
 
   return {

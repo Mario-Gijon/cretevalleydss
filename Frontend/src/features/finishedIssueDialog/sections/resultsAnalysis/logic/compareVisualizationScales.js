@@ -1,6 +1,11 @@
 import { buildAlternativeColors } from "../../../../../components/analyticalGraphs/logic/alternativeColors.js";
 
 const numericBase = (execution) => {
+  const promethee = execution?.rawOutput?.prometheeViRanking;
+  if (promethee?.version === 1 && promethee.variant === "dss-diagonal-midpoint-net-flow-v1") return {
+    alternativeIds: promethee.alternativeIds, criterionIds: promethee.criterionIds, matrix: promethee.matrix,
+    parameters: promethee.parameters, model: "promethee_vi",
+  };
   const marcos = execution?.rawOutput?.marcosRanking;
   if (marcos?.version === 1 && marcos.variant === "observed-ai-aai-continuous-v1") return {
     alternativeIds: marcos.alternativeIds, criterionIds: marcos.criterionIds, directions: marcos.directions,
@@ -17,8 +22,8 @@ export const sameNumericSpace = (executions) => {
   const bases = executions.map(numericBase);
   if (bases.some((base) => !base || !Array.isArray(base.matrix) || !base.matrix.length
     || !Array.isArray(base.alternativeIds) || !base.alternativeIds.length
-    || !Array.isArray(base.criterionIds) || !base.criterionIds.length || !Array.isArray(base.directions))) return false;
-  const signature = (base) => JSON.stringify([base.model ?? "topsis", base.alternativeIds, base.criterionIds, base.directions, base.matrix, base.weights, base.lambda]);
+    || !Array.isArray(base.criterionIds) || !base.criterionIds.length || (base.model !== "promethee_vi" && !Array.isArray(base.directions)))) return false;
+  const signature = (base) => JSON.stringify([base.model ?? "topsis", base.alternativeIds, base.criterionIds, base.directions, base.matrix, base.weights, base.lambda, base.parameters]);
   return bases.every((base) => signature(base) === signature(bases[0]));
 };
 
@@ -43,6 +48,10 @@ export function compareVisualizationScales({ executions, entries }) {
     const values = descriptors.flatMap((d) => (d.data?.series || []).flatMap((s) => (s.points || []).flatMap((p) => [p.x, p.y]))).filter(Number.isFinite);
     const max = Math.max(0, ...values) || 1;
     scale = { xAxis: { min: 0, max }, yAxis: { min: 0, max } };
+  } else if (key === "promethee-vi-criterion-flows") {
+    scale = { scale: { min: -1, max: 1, center: 0 } };
+  } else if (key === "promethee-vi-pairwise") {
+    scale = { scale: { min: 0, max: 1 } };
   } else if (["waspas-components", "waspas-normalized-profile"].includes(key)) {
     if (key === "waspas-normalized-profile") scale = { scale: { min: 1, max: 2 } };
     else {

@@ -69,6 +69,14 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
     "Range-normalized profiles",
     "Each cell shows where an alternative falls between the worst and best observed values for that criterion. One marks the less favorable end and two the more favorable end. Each criterion uses its own observed range.",
   ),
+  "promethee-vi-criterion-flows": guide(
+    "Net preference by criterion",
+    "Rows are alternatives and columns are criteria. Positive cells favor an alternative over the others on that criterion, while negative cells favor the others. Each cell includes the reference weight. Compare rows to see which criteria offset one another.",
+  ),
+  "promethee-vi-pairwise": guide(
+    "Reference pairwise preferences",
+    "Each row is compared with each column. A larger value means stronger weighted preference for the row over the column. Compare opposite cells to see the two directions of a pair.",
+  ),
   "marcos-weighted-contributions": guide(
     "Weighted reference contributions",
     "Each segment shows a criterion's normalized contribution after weighting. Compare the alternatives with the observed ideal and anti-ideal bars to see which criteria account for their differences. The references combine the best and worst observed values and may not be attainable.",

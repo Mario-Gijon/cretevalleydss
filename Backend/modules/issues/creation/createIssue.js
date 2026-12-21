@@ -1,3 +1,4 @@
+import { remapPrometheeViParameters } from "./remapPrometheeViParameters.js";
 import { Issue } from "../../../models/Issues.js";
 import { normalizeCreateIssueInput } from "./normalizeCreateIssueInput.js";
 import { loadCreateIssueActorsAndModel } from "./loadCreateIssueData.js";
@@ -400,6 +401,11 @@ export const persistPreparedIssueCreation = async ({
     criterionByDraftId: criterionIdByDraftId,
     session,
   });
+
+  if (apiModelKey === "promethee_vi") {
+    issue.modelParameters = remapPrometheeViParameters(issue.modelParameters, orderedLeafCriteria, criterionIdByDraftId);
+    issue.markModified("modelParameters");
+  }
 
   if (preparedGisIntegration) {
     const alternativeIdByDraftId = new Map(input.normalizedAlternatives.map((item, index) => [item.draftId, alternativeDocs[index]?._id]));

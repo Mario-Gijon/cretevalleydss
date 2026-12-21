@@ -1,3 +1,4 @@
+import { selectPrometheeViDecoration } from "./selectPrometheeViEvidence.js";
 import { selectWaspasDecoration } from "./selectWaspasEvidence.js";
 import { selectMarcosDecoration } from "./selectMarcosEvidence.js";
 import { selectArasDecoration } from "./selectArasEvidence.js";
@@ -57,6 +58,10 @@ export function selectRankingDecoration(payload, execution, ranking) {
   if (!Array.isArray(ranking)) return null;
   const key = execution?.requestSnapshot?.apiModelKey ?? execution?.modelSpecificOutput?.apiModelKey
     ?? execution?.model?.technical?.apiModelKey;
+  if (key === "promethee_vi") {
+    const ranks = selectPrometheeViDecoration(execution, ranking);
+    return (ranks && makeRankingDecoration(ranking, ranks)) || { neutral: true, leaderIds: [], lastIds: [] };
+  }
   if (key === "waspas") {
     const ranks = selectWaspasDecoration(execution, ranking);
     return (ranks && makeRankingDecoration(ranking, ranks)) || { neutral: true, leaderIds: [], lastIds: [] };

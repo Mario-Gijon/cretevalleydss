@@ -2,6 +2,7 @@ import { executeTrackedDecisionModelRequest } from "./executionEvidence.js";
 import { isValidBordaRankingEvidence } from "./validateBordaRankingEvidence.js";
 import { isValidEdasRankingEvidence } from "./validateEdasRankingEvidence.js";
 import { isValidWaspasRankingEvidence } from "./validateWaspasRankingEvidence.js";
+import { isValidPrometheeViRankingEvidence } from "./validatePrometheeViRankingEvidence.js";
 import { isValidMarcosRankingEvidence } from "./validateMarcosRankingEvidence.js";
 import { isValidArasRankingEvidence } from "./validateArasRankingEvidence.js";
 import { createInternalError } from "../../../utils/common/errors.js";
@@ -49,6 +50,10 @@ export const executeScenarioModel = async ({
       if (waspas && !isValidWaspasRankingEvidence(modelOutput)) {
         throw createInternalError("Invalid WASPAS ranking evidence", { field: "result.rawOutput.waspasRanking" });
       }
+      const promethee = targetRuntimeSnapshot.targetApiModelKey === "promethee_vi" && modelOutput?.rawOutput?.prometheeViRanking != null;
+      if (promethee && !isValidPrometheeViRankingEvidence(modelOutput)) {
+        throw createInternalError("Invalid PROMETHEE VI ranking evidence", { field: "result.rawOutput.prometheeViRanking" });
+      }
       const marcos = targetRuntimeSnapshot.targetApiModelKey === "marcos" && modelOutput?.rawOutput?.marcosRanking != null;
       if (marcos && !isValidMarcosRankingEvidence(modelOutput)) {
         throw createInternalError("Invalid MARCOS ranking evidence", { field: "result.rawOutput.marcosRanking" });
@@ -70,8 +75,8 @@ export const executeScenarioModel = async ({
         options: {
           requireResultObject: false,
           validateAlternativeIdType: false,
-          enforceRankOrdering: bordaV2 || edas || aras || waspas || marcos,
-          allowTies: bordaV2 || edas || aras || waspas || marcos,
+          enforceRankOrdering: bordaV2 || edas || aras || waspas || marcos || promethee,
+          allowTies: bordaV2 || edas || aras || waspas || marcos || promethee,
         },
       });
     },

@@ -108,7 +108,7 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
   const shortLabel = type === "base" ? baseLabel(modelName) : name;
   const fullLabel = type === "base" ? shortLabel : `${name} · ${modelName}`;
   const stageAnalyses = selectExecutionStageAnalyses(payload, option.key);
-  const modelApiKey = (["borda", "edas", "aras", "waspas", "marcos"].includes(execution?.requestSnapshot?.apiModelKey) ? execution.requestSnapshot.apiModelKey : null)
+  const modelApiKey = (["borda", "edas", "aras", "waspas", "marcos", "promethee_vi"].includes(execution?.requestSnapshot?.apiModelKey) ? execution.requestSnapshot.apiModelKey : null)
     ?? execution?.model?.technical?.apiModelKey
     ?? (execution?.model?.id && execution.model.id === payload?.models?.base?.id
       ? payload.models.base.technical?.apiModelKey : null)

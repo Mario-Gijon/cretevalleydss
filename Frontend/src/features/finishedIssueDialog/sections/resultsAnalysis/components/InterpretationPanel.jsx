@@ -289,7 +289,14 @@ const InterpretationPanel = ({ executions = [] }) => {
                   && (entry?.apiModelKey ?? execution.modelApiKey) === "edas";
                 const waspas = stage.key === "alternativeEvaluation"
                   && (entry?.apiModelKey ?? execution.modelApiKey) === "waspas";
-                const interpretation = waspas
+                const promethee = stage.key === "alternativeEvaluation"
+                  && (entry?.apiModelKey ?? execution.modelApiKey) === "promethee_vi";
+                const interpretation = promethee
+                  ? entry?.analysis?.facts?.interpretationFormat === "promethee_vi-report-v1"
+                    && (entry.analysis.facts.available === false || entry.analysis.facts.sourcePhase === execution.sourcePhase)
+                    ? entry.analysis.interpretation
+                    : "The saved execution does not verify the reference flows. Its recorded ranking remains available."
+                  : waspas
                   ? entry?.analysis?.facts?.interpretationFormat === "waspas-report-v1"
                     && (entry.analysis.facts.available === false || entry.analysis.facts.sourcePhase === execution.sourcePhase)
                     ? entry.analysis.interpretation
@@ -323,7 +330,7 @@ const InterpretationPanel = ({ executions = [] }) => {
                     </Box>
 
                     {vikor ? <VikorInterpretation execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
-                      {...((report || edas || waspas) && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
+                      {...((report || edas || waspas || promethee) && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
                       remarkPlugins={[remarkGfm]}
                       components={markdownComponents}
                     >
