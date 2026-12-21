@@ -1,15 +1,17 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Slider, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Box, Button, Slider, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { waspasExperimentClient } from "../../../../services/experimentalLab.service.js";
 import { FinishedIssueDialogContext } from "../../context/finishedIssueDialog.context";
 import FinalResultRanking from "../dashboard/components/FinalResultRanking.jsx";
 import ExperimentalLabPanel from "./ExperimentalLabPanel.jsx";
 import { useLabSliderPreview } from "./useLabSliderPreview.js";
 import { parseLabWeight, parseLabWeights } from "./labWeights.js";
+import WaspasScenarioSave from "./WaspasScenarioSave.jsx";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-function Editor({ issueId, lab, names }) {
+function Editor({ issue, lab, names, labContext }) {
+  const issueId = issue.id;
   const [lambda, setLambda] = useState(String(lab.lambda));
   const [mode, setMode] = useState("single");
   const [index, setIndex] = useState(0);
@@ -17,6 +19,7 @@ function Editor({ issueId, lab, names }) {
   const [values, setValues] = useState(lab.weights.map(String));
   const [confirmed, setConfirmed] = useState(null);
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
   const l = parseLabWeight(lambda), parsed = values.map(parseLabWeight), s = parseLabWeight(single);
   const weights = mode === "single" ? { criterionId: lab.criterionIds[index], weight: s }
     : { weights: lab.criterionIds.map((criterionId, i) => ({ criterionId, weight: parsed[i] })) };
@@ -51,7 +54,8 @@ function Editor({ issueId, lab, names }) {
     const response = await waspasExperimentClient.confirm(issueId, lab.base, input, preview.confirmed.hash,
       preview.confirmed.previewToken).catch(() => null);
     if (latestKey.current !== key) return;
-    if (response?.success && rowsValid(response.data) && response.data.confirmed && response.data.hash === preview.confirmed.hash)
+    if (response?.success && rowsValid(response.data) && response.data.confirmed && response.data.hash === preview.confirmed.hash
+      && typeof response.data.confirmationToken === "string" && response.data.confirmationToken.length > 0)
       setConfirmed({ key, data: response.data });
     else setMessage("Confirmation is unavailable. Reload the issue if its execution changed.");
   };
@@ -65,40 +69,44 @@ function Editor({ issueId, lab, names }) {
     <Stack component="section" aria-label="Inputs" spacing={1.5} sx={{ borderTop: 1, borderColor: "divider", pt: 2 }}>
     <Typography variant="h6" component="h3">Inputs</Typography>
     <Typography>Balance λ</Typography>
-    <TextField label="Balance λ" type="number" value={lambda} onChange={e => setLambda(e.target.value)} />
-    <Slider color="experimentalLab" aria-label="Balance λ" min={0} max={1} step={.01} value={l ?? lab.lambda}
+    <TextField label="Balance λ" type="number" value={lambda} disabled={saving} onChange={e => setLambda(e.target.value)} />
+    <Slider color="experimentalLab" aria-label="Balance λ" min={0} max={1} step={.01} value={l ?? lab.lambda} disabled={saving}
       onChange={(_,v) => setLambda(String(v))} {...preview.sliderProps} />
-    <ToggleButtonGroup exclusive size="small" color="experimentalLab" value={mode} aria-label="Weight editing mode"
+    <ToggleButtonGroup exclusive size="small" color="experimentalLab" value={mode} aria-label="Weight editing mode" disabled={saving}
       onChange={(_, next) => { if (next) setMode(next); }}>
       <ToggleButton value="single">One criterion</ToggleButton><ToggleButton value="full">Full vector</ToggleButton>
     </ToggleButtonGroup>
     {mode === "single" ? <>
-      <TextField select label="Criterion" value={index} onChange={e => { const i = Number(e.target.value); setIndex(i); setSingle(String(lab.weights[i])); }}
+      <TextField select label="Criterion" value={index} disabled={saving} onChange={e => { const i = Number(e.target.value); setIndex(i); setSingle(String(lab.weights[i])); }}
         slotProps={{ select: { native: true } }}>
         {lab.criterionIds.map((id,i) => <option key={id} value={i}>{names.get(id) || id}</option>)}
       </TextField>
-      <TextField label="Criterion weight" type="number" value={single} onChange={e => setSingle(e.target.value)} />
-      <Slider color="experimentalLab" aria-label="Criterion weight" min={0} max={1} step={.01} value={s ?? 0}
+      <TextField label="Criterion weight" type="number" value={single} disabled={saving} onChange={e => setSingle(e.target.value)} />
+      <Slider color="experimentalLab" aria-label="Criterion weight" min={0} max={1} step={.01} value={s ?? 0} disabled={saving}
         onChange={(_,v) => setSingle(String(v))} {...preview.sliderProps} />
       <Typography variant="caption">Other weights retain their relative proportions.</Typography>
     </> : lab.criterionIds.map((id,i) => <Stack key={id} spacing={1}>
-      <TextField label={names.get(id) || id} type="number" value={values[i]}
+      <TextField label={names.get(id) || id} type="number" value={values[i]} disabled={saving}
         onChange={e => setValues(old => old.map((v,j) => i === j ? e.target.value : v))} />
-      <Slider color="experimentalLab" aria-label={`${names.get(id) || id} weight`} min={0} max={1} step={.01} value={parsed[i] ?? 0}
+      <Slider color="experimentalLab" aria-label={`${names.get(id) || id} weight`} min={0} max={1} step={.01} value={parsed[i] ?? 0} disabled={saving}
         onChange={(_,v) => setValues(old => old.map((w,j) => i === j ? String(v) : w))} {...preview.sliderProps} />
     </Stack>)}
-    <Button color="experimentalLab" onClick={() => { setLambda(String(lab.lambda)); setValues(lab.weights.map(String)); setSingle(String(lab.weights[index])); }}>Reset inputs</Button>
+    <Button color="experimentalLab" disabled={saving} onClick={() => { setLambda(String(lab.lambda)); setValues(lab.weights.map(String)); setSingle(String(lab.weights[index])); }}>Reset inputs</Button>
     {!valid && <Alert severity="warning">Enter valid weights summing to one and a balance between zero and one.</Alert>}
     </Stack>
     <Stack component="section" aria-label="Experimental result" spacing={1} sx={{ borderTop: 1, borderColor: "divider", pt: 2 }}>
     <Typography variant="h6" component="h3">Experimental Result</Typography>
-    {ranking.length > 0 && <FinalResultRanking ranking={ranking} decoration={decoration} animate label="Experimental ranking" unitLabel="Score" />}
+    {ranking.length > 0 && <Box sx={{ "& [role=table] > [role=row]:first-child": { bgcolor: "background.paper", borderColor: "divider" } }}>
+      <FinalResultRanking ranking={ranking} decoration={decoration} animate label="Experimental ranking" unitLabel="Score" />
+    </Box>}
     {display?.status === "no-discrimination" && <Typography variant="body2">The recorded criteria do not distinguish these alternatives.</Typography>}
     <Typography variant="caption">{confirmed?.key === key ? "Server confirmation complete." : preview.status === "ready" ? "Server preview ready." : "Preview awaiting confirmation."}</Typography>
     <Button color="experimentalLab" disabled={!preview.confirmed || !valid || confirmed?.key === key} onClick={confirm}>Confirm on server</Button>
     {(message || ["error","stale"].includes(preview.status)) && <Alert severity="warning">{message || "The snapshot is unavailable or changed."}</Alert>}
-    <Typography variant="caption" color="text.secondary">Results cannot be saved from this experiment.</Typography>
     </Stack>
+    <WaspasScenarioSave issue={issue} base={lab.base} input={input} confirmed={confirmed?.key === key ? confirmed.data : null}
+      onSavingChange={setSaving} onConfirmationExpired={() => setConfirmed(null)}
+      refreshPayload={labContext?.refreshPayload} showSnackbarAlert={labContext?.showSnackbarAlert} />
   </ExperimentalLabPanel>;
 }
 
@@ -122,6 +130,6 @@ export default function WaspasExperiments() {
     return () => { active = false; controller.abort(); };
   }, [issueId]);
   return error ? <Alert severity="warning">WASPAS experiments are unavailable.</Alert> : lab
-    ? <Editor key={lab.base.snapshotHash} issueId={issueId} lab={lab} names={names} />
+    ? <Editor key={lab.base.snapshotHash} issue={payload.issue} lab={lab} names={names} labContext={dialog?.lab} />
     : <Typography>Loading experiments…</Typography>;
 }

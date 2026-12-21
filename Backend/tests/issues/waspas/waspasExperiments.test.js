@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { resolveWaspasExperiment, waspasGridPlan, prepareWaspasGrid } from "../../../modules/issues/experimentalLab/waspasExperiments.js";
 import { makeVector } from "../../../modules/issues/experimentalLab/weightContract.js";
 import { hasWaspasExperiments, normalizeExperimentalLabCapability } from "../../../modules/decisionPlugins/experimentalLabCapability.js";
-import { signWaspasPreview, verifyWaspasPreview, waspasOutcomeHash } from "../../../modules/issues/experimentalLab/waspasPreviewContract.js";
+import { signWaspasPreview, verifyWaspasPreview, signWaspasConfirmation, verifyWaspasConfirmation,
+  waspasOutcomeHash } from "../../../modules/issues/experimentalLab/waspasPreviewContract.js";
 
 const ids = ["a","b","c"], weights = [.45,.35,.2];
 const base = { token: { snapshotHash: "a".repeat(64) }, criterionIds: ids, baseWeights: weights,
@@ -39,6 +40,11 @@ describe("WASPAS experiment contract", () => {
       const token = signWaspasPreview({ base, variant, userId: "owner", outcome, now: 100 });
       const args = { base, variant, userId: "owner", now: 101 };
       expect(verifyWaspasPreview(token, args)).toBe(waspasOutcomeHash(outcome));
+      const confirmation = signWaspasConfirmation({ base, variant, userId: "owner", outcome, now: 100 });
+      expect(verifyWaspasConfirmation(confirmation, args)).toBe(waspasOutcomeHash(outcome));
+      expect(() => verifyWaspasConfirmation(token, args)).toThrow();
+      expect(() => verifyWaspasPreview(confirmation, args)).toThrow();
+      expect(() => verifyWaspasConfirmation(confirmation, { ...args, now: 900100 })).toThrow();
       for (const changed of [{ userId: "other" }, { base: { token: { snapshotHash: "b".repeat(64) } } },
         { variant: { hash: "c".repeat(64) } }, { now: 900100 }])
         expect(() => verifyWaspasPreview(token, { ...args, ...changed })).toThrow();

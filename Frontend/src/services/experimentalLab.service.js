@@ -28,6 +28,7 @@ export const waspasExperimentClient = Object.freeze({
     { ...jsonRequest("POST", { base: token(base), input }), signal }),
   confirm: (id, base, input, hash, previewToken, signal) => request(`${path(id)}/waspas/confirm`,
     { ...jsonRequest("POST", { base: token(base), input, hash, previewToken }), signal }),
+  save: (id, body) => request(`${path(id)}/waspas/scenario`, jsonRequest("POST", body)),
 });
 
 // Requests carry only the official token and user-selected weights or criterion.

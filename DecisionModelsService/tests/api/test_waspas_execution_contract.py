@@ -1,4 +1,5 @@
 import asyncio
+import json
 from copy import deepcopy
 import httpx
 from core.application import create_application
@@ -36,6 +37,34 @@ def test_waspas_user_entry_points():
             response = await client.post("/experimental-lab/waspas/variants",json={"evidence":e,"variants":[variant,variant]})
             assert response.status_code == 422
             response = await client.post("/experimental-lab/waspas/variants",content=b"x"*(4*1024*1024+1))
+            assert response.status_code == 413
+            scenario = {"version":1,"evidence":e,"variant":{"hash":"b"*64,"weights":e["weights"],"lambda":e["lambda"]}}
+            response = await client.post("/experimental-lab/waspas/scenario-v1",json=scenario)
+            assert response.status_code == 200 and response.json()["success"], response.text
+            raw = response.json()["data"]["rawOutput"]
+            assert raw["waspasRanking"] == e
+            assert raw["collective_scores"] == result["rawOutput"]["collective_scores"]
+            edited = deepcopy(scenario)
+            edited["variant"].update({"weights":[.25,.25,.5],"lambda":0})
+            response = await client.post("/experimental-lab/waspas/scenario-v1",json=edited)
+            assert response.status_code == 200 and response.json()["success"], response.text
+            raw = response.json()["data"]["rawOutput"]
+            assert raw["collective_matrix"] == result["rawOutput"]["collective_matrix"]
+            assert raw["waspasRanking"]["weights"] == [.25,.25,.5]
+            assert raw["collective_scores"] == raw["wpm_scores"]
+            for change in (
+                lambda p: p["evidence"]["scoreDecimals"].__setitem__(0,"0"),
+                lambda p: p["variant"].update(weights=[.2,.2,.2]),
+                lambda p: p["variant"].update(lambda_value=1),
+                lambda p: p["variant"].update({"lambda":2}),
+                lambda p: p["variant"].update(weights=[float("nan"),.5,.5]),
+            ):
+                bad = deepcopy(scenario)
+                change(bad)
+                response = await client.post("/experimental-lab/waspas/scenario-v1",content=json.dumps(bad),
+                    headers={"Content-Type":"application/json"})
+                assert response.status_code == 422, response.text
+            response = await client.post("/experimental-lab/waspas/scenario-v1",content=b"x"*(4*1024*1024+1))
             assert response.status_code == 413
             assert request == before
     asyncio.run(check())

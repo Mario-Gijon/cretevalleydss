@@ -71,3 +71,10 @@ npm test -- --maxWorkers=1 tests/features/finishedIssueDialog/sections/{waspas,a
   tests/features/finishedIssueDialog/sections/resultsAnalysis/{compareVisualizationScales.test.js,modelVisualizationLayout.test.js,VisualizationReadingGuides.test.jsx,visualizationReadingGuides.test.js,vikorSensitivity.test.jsx,vikorScenarioComparison.test.js,resultsAnalysisWorkspace.test.jsx,InterpretationPanel.test.jsx}
 npm run build
 ```
+
+## Later P0 and save authorization
+
+The subsequent [P0 and WASPAS evidence](DSS-4-p0-waspas-evidence.md)
+documents the separately authorized WASPAS-only save contract, its tests,
+and the isolated synthetic runtime review. The calculation and historical
+results described above remain unchanged.

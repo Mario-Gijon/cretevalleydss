@@ -43,6 +43,7 @@ import { readMarcosWeightSensitivity } from "../modules/issues/marcos/marcosSens
 import { readArasWeightSensitivity } from "../modules/issues/aras/arasSensitivity.js";
 import { readEdasWeightSensitivity } from "../modules/issues/edas/edasSensitivity.js";
 import { createVikorLabIssueScenario } from "../modules/issues/scenarios/createLabIssueScenario.js";
+import { createWaspasLabScenario } from "../modules/issues/scenarios/createWaspasLabScenario.js";
 
 const router = Router();
 
@@ -97,6 +98,11 @@ router.post("/finished/:id/experimental-lab/waspas/preview", asyncHandler(async 
   sendSuccess(res, "WASPAS preview calculated", await previewWaspasExperiment({ issueId: req.params.id, userId: req.uid, body: req.body }))));
 router.post("/finished/:id/experimental-lab/waspas/confirm", asyncHandler(async (req, res) =>
   sendSuccess(res, "WASPAS preview confirmed", await previewWaspasExperiment({ issueId: req.params.id, userId: req.uid, body: req.body, confirm: true }))));
+router.post("/finished/:id/experimental-lab/waspas/scenario", asyncHandler(async (req, res) => {
+  const result = await createWaspasLabScenario({ issueId: req.params.id, userId: req.uid, body: req.body });
+  if (result.status === "pending") res.set("Retry-After", "2");
+  return sendSuccess(res, "WASPAS scenario", result, result.status === "pending" ? 202 : 201);
+}));
 router.get("/finished/:id/experimental-lab/vikor", asyncHandler(async (req, res) =>
   sendSuccess(res, "VIKOR Lab fetched", await readVikorStrategyLab({ issueId: req.params.id, userId: req.uid }))));
 router.get("/finished/:id/experimental-lab/vikor/weights", asyncHandler(async (req, res) =>

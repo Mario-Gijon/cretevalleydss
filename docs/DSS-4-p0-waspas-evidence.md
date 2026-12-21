@@ -99,77 +99,100 @@ Cartesian product is used. Tests exercise reduced-work behavior and stale
 responses. Grid metrics record measured elapsed time and point count when
 available. No full runtime quota or latency guarantee is inferred.
 
-### Save boundary
+### WASPAS save boundary
 
-Ordinary v1 scenarios remain compatible with their existing flow. They do
-not bind an input to an authenticated Lab preview or provide its idempotent
-save contract. `createIssueScenario.js` and
-`buildScenarioExecutionContext.js` execute the ordinary scenario from
-parameter overrides. `resolveScenarioModelParameters.js` validates those
-parameters. `createLabIssueScenario.js` restricts the existing Lab save
-strategies to TOPSIS and VIKOR.
+The ordinary scenario flow does not bind input to a confirmed Lab result.
+The separately authorized WASPAS route is
+`POST /issues/finished/:id/experimental-lab/waspas/scenario`. It accepts
+the version 1 `waspasScenario` contract, an exact input, the base token,
+the confirmation proof and a request ID. Client scores are rejected.
+The existing generic Lab save route and its TOPSIS and VIKOR guards are
+unchanged.
 
-Saving WASPAS from the Lab would require separate authorization for a
-WASPAS-only strategy in that guarded path. It would need to require the
-same issue and model, authorized user, official phase and attempt,
-snapshot and expert weights, exact balance and vector, signed authoritative
-result, and a request ID bound to a fingerprint. Persistence would need
-idempotent attempt and scenario provenance and rejection of changed inputs.
-No exception, save action or simulated save is included here.
+The owner must have access to a finished numeric WASPAS issue with the
+declared Lab capability enabled. Accepted experts can preview and confirm
+but cannot save. The server verifies the applied official stage and attempt,
+the snapshot and recorded expert weights. A distinct, user-bound confirmation
+proof covers the effective vector, balance and server outcome for 15 minutes.
+The model service recalculates the complete result from the frozen matrix.
+The server validates the result and rechecks the base before persistence.
+
+The scenario and execution attempt retain the original expert evaluations,
+expert weights and source phase. The official stage and attempt remain
+unchanged. A request ID is bound to the issue, owner, configuration and
+scenario metadata. Concurrent identical requests share one attempt and
+scenario. A changed configuration with the same ID is rejected. Pending
+requests can be retried with the same ID. Failed attempts require a new
+request. Saved executions use the existing comparison flow.
 
 ## Verification
 
-Focused checks run in a complete temporary copy with synthetic fixtures.
-The backend integration suite uses a disposable MongoDB replica set and
-synthetic sessions. It checks owner, accepted expert and stranger access,
-invalid and stale tokens, preview confirmation, unchanged official snapshots,
-no scenario writes, and grid behavior with Lab on and off. DMS tests cover
-the native calculation and descriptor contract. Frontend tests exercise the
-real shared panels, controls, slider interactions and scale guards.
-The final focused runs passed 55 DMS tests in 9.64 s, 11 backend tests
-in 6.10 s and 15 frontend tests in 7.83 s. The frontend build completed
-in 19.96 s. These are observed local test and build times.
+The final regression checkpoint used a temporary source copy and a disposable
+MongoDB replica set for integration tests. It passed 196 DMS tests in 11.24 s,
+58 backend tests in 17.39 s and 177 frontend tests in 92.62 s. The frontend
+build completed in 22.32 s with existing large-chunk warnings. The final
+focused frontend rerun passed five tests in 8.53 s and the build completed
+again in 23.58 s. That rerun checks changing configuration after saving.
 
-From the project directories, with dependencies installed
+The DMS run covered WASPAS, ARAS, EDAS, Borda, TOPSIS, VIKOR, MARCOS and
+PROMETHEE VI. Backend tests cover authorization, stale tokens, invalid
+evidence, concurrent retries, configuration collisions, unchanged official
+evidence and Lab-off behavior. Frontend tests cover confirmation, owner-only
+saving, retry IDs, input changes and comparison scales.
 
-```sh
+Principal commands, run from their respective project directories with
+dependencies installed. The backend tests used a local MongoDB binary and
+disabled runtime downloads.
+
+~~~sh
 cd DecisionModelsService
-python -m pytest -p no:cacheprovider -q --disable-warnings \
-  tests/results_analysis/test_visualization_contract.py \
-  tests/models/test_waspas_experiments.py \
-  tests/models/test_waspas_numeric_contract.py \
-  tests/api/test_waspas_execution_contract.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -p no:cacheprovider -q --disable-warnings \
+  tests/models/test_waspas_numeric_contract.py tests/models/test_waspas_experiments.py \
+  tests/api/test_waspas_execution_contract.py tests/results_analysis/test_visualization_contract.py \
+  tests/models/test_{aras_numeric_contract,edas_numeric_contract,borda_evidence,topsis_numeric_contract,vikor_numeric_contract,marcos_numeric_contract,promethee_vi_numeric_contract}.py
 
 cd ../Backend
-./node_modules/.bin/vitest run \
-  tests/issues/waspas/waspasEvidence.integration.test.js \
-  tests/issues/waspas/waspasExperiments.test.js
+MONGOMS_SYSTEM_BINARY=/path/to/local/mongod MONGOMS_RUNTIME_DOWNLOAD=false \
+  ./node_modules/.bin/vitest run --maxWorkers=1 \
+  tests/issues/waspas/{waspasEvidence.integration.test.js,waspasExperiments.test.js} \
+  tests/issues/{aras/arasEvidence.integration.test.js,edas/edasEvidence.integration.test.js,modelExecution/bordaRanking.integration.test.js,scenarios/vikorRankingPersistence.test.js,scenarios/bordaScenarioCompatibility.test.js,scenarios/vikorScenarioCompatibility.test.js,modelExecution/normalizeModelExecutionResult.test.js}
 
 cd ../Frontend
-./node_modules/.bin/vitest run \
-  tests/features/finishedIssueDialog/sections/waspas/waspasArchitecture.test.jsx \
-  tests/features/finishedIssueDialog/sections/waspas/waspasExperiments.test.jsx \
-  tests/features/finishedIssueDialog/sections/waspas/declaredGraphControls.test.jsx \
-  tests/features/finishedIssueDialog/sections/resultsAnalysis/compareVisualizationScales.test.js
+./node_modules/.bin/vitest run --maxWorkers=1 \
+  tests/features/finishedIssueDialog/sections/{waspas,aras,edas} \
+  tests/features/finishedIssueDialog/sections/dashboard/{bordaEvidence.test.jsx,bordaRankingV2.test.jsx,rankingDecoration.test.jsx,vikorFinalRanking.test.jsx,vikorFindings.test.js,buildFinishedIssueDashboardData.test.js} \
+  tests/features/finishedIssueDialog/sections/resultsAnalysis/{compareVisualizationScales.test.js,modelVisualizationLayout.test.js,VisualizationReadingGuides.test.jsx,visualizationReadingGuides.test.js,vikorSensitivity.test.jsx,vikorScenarioComparison.test.jsx,resultsAnalysisWorkspace.test.jsx,InterpretationPanel.test.jsx}
 npm run build
-```
+~~~
 
-The focused regression checkpoint also covered ARAS, EDAS, Borda, TOPSIS,
-VIKOR, MARCOS and PROMETHEE VI. Earlier runs passed 169 DMS, 46 backend and
-97 frontend tests. The production frontend build completed with existing
-large-chunk warnings.
+The final focused rerun used
+`./node_modules/.bin/vitest run --maxWorkers=1 tests/features/finishedIssueDialog/sections/waspas/waspasExperiments.test.jsx`
+from Frontend.
 
-### Runtime and remaining review
+### Dedicated synthetic runtime
 
-The dedicated synthetic Docker project and its overrides were verified before
-read-only runtime checks. The backend points to
-`cretevalley_dss2_synthetic` on the dedicated `dss2rs` replica set.
-An authenticated read of the existing WASPAS execution returned 101 valid
-weight samples and rejected a stale snapshot with 409. The official stage
-and attempt remained unchanged. No demo data was created or modified.
+The backend mount and override were checked against this checkout and
+cretevalley_dss2_synthetic on the writable dss2rs replica set. Only the
+existing synthetic WASPAS issue was temporarily opted into Lab. Its original
+Lab settings were restored after testing. No official stage or attempt was
+rewritten.
 
-The existing synthetic issue has not opted into the new Lab. It was left
-unchanged. A browser surface was unavailable, so real 1440/390 px light/dark
-review, keyboard navigation and comparison of one to three executions remain
-pending. A live opted-in Lab smoke requires an authorized synthetic issue.
-The save extension remains pending separate approval.
+The authenticated API saved one scenario with two simultaneous requests
+returning 201 and 202. An identical retry returned the same scenario with
+201. The accepted expert received 403. A stale base and a request-ID
+collision each returned 409. The official stage and attempt hashes matched
+before and after, and all five expert weights remained 0.2.
+The owner interface saved a second scenario. Its recorded balance was 0.51
+because the browser automation appended to the existing input. Its test
+description says sum-only, but the persisted configuration is 0.51.
+The API scenario `97ada79fd24878f2ed7eb959` and interface scenario
+`ee2e40900e7b45f903a6f726` both have stored analyses and remain available
+for comparison.
+
+Chromium reviewed 1440 and 390 px, Lab confirmation and save controls,
+keyboard Home and End on the balance slider, and one to three selected
+executions. Three executions used the carousel at both widths under the
+existing layout threshold. The navigation component forces dark mode, so
+light mode was reviewed with a browser-only override of that effect. The
+override changed no application files. No captures or credentials are
+committed.

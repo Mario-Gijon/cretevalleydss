@@ -200,6 +200,96 @@ describe("WASPAS native evidence", () => {
       expect(await IssueLabSliderGrid.countDocuments()).toBe(0);
     } finally { post.mockRestore(); }
   });
+  it("saves only an owner-confirmed frozen WASPAS result, once per request", async () => {
+    const f = await setup(), expert = await createConfirmedUser(), stranger = await createConfirmedUser();
+    f.issue.enableExperimentalLab = true;
+    f.issue.experimentalLabCapability = { version: 1, contract: "waspasNumericExperimentsV1" };
+    await f.issue.save();
+    await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });
+    const owner = await User.findById(f.auth.userId);
+    const session = user => createAuthenticatedSession({ userId: user._id, role: user.role, authVersion: 0 });
+    const [a, b, c] = await Promise.all([session(owner), session(expert), session(stranger)]);
+    const stage = await IssueStageResult.findById(f.stageId).lean();
+    const official = await IssueExecutionAttempt.findById(f.attemptId).lean();
+    const raw = fixture("scenarioFixture"), e = raw.waspasRanking;
+    const post = vi.spyOn(axios, "post").mockImplementation(async (url, payload) => {
+      if (url.endsWith("/variants")) {
+        const output = payload.variants[0].lambda === .5 ? stage.result.rawOutput : raw, ranking = output.waspasRanking;
+        return { data: { success: true, data: { version: 1, variants: [
+          { hash: payload.variants[0].hash, scores: output.collective_scores, ranks: ranking.ranks,
+            ranking: output.collective_ranking, status: ranking.status },
+        ] } } };
+      }
+      expect(url).toMatch(/\/waspas\/scenario-v1$/);
+      expect(payload.variant.weights).toEqual([.25,.75]);
+      expect(payload.variant.lambda).toBe(.75);
+      await new Promise(resolve => setTimeout(resolve, 40));
+      return { data: { success: true, data: { version: 1, hash: payload.variant.hash, rawOutput: raw } } };
+    });
+    const root = `/api/issues/finished/${f.auth.issueId}/experimental-lab/waspas`;
+    const auth = token => `Bearer ${token}`;
+    const send = (path, token, body) => request(app).post(root + path).set("Authorization", auth(token)).send(body);
+    const input = { lambda: .75, weights: { weights: [{ criterionId: "x", weight: .25 }, { criterionId: "y", weight: .75 }] } };
+    try {
+      const read = await request(app).get(root).set("Authorization", auth(a.accessToken)).expect(200);
+      const base = read.body.data.base;
+      const preview = await send("/preview", a.accessToken, { base, input }).expect(200);
+      const { hash, previewToken } = preview.body.data;
+      const confirmed = await send("/confirm", a.accessToken, { base, input, hash, previewToken }).expect(200);
+      const confirmationToken = confirmed.body.data.confirmationToken;
+      const body = { targetModelId: base.modelId, scenarioName: "Synthetic scenario", scenarioDescription: "Test",
+        waspasScenario: { version: 1, base, input, hash, confirmationToken, requestId: randomUUID() } };
+      await request(app).post(root + "/scenario").send(body).expect(401);
+      for (const token of [b.accessToken, c.accessToken]) await send("/scenario", token, body).expect(403);
+      await send("/scenario", a.accessToken, { ...body, scores: [1,2,3] }).expect(400);
+      await send("/scenario", a.accessToken, { ...body, waspasScenario: { ...body.waspasScenario, confirmationToken: previewToken } }).expect(409);
+      await send("/scenario", a.accessToken, { ...body, waspasScenario: { ...body.waspasScenario,
+        base: { ...base, snapshotHash: "0".repeat(64) } } }).expect(409);
+      f.issue.enableExperimentalLab = false; await f.issue.save();
+      const calls = post.mock.calls.length;
+      await send("/scenario", a.accessToken, body).expect(409);
+      expect(post).toHaveBeenCalledTimes(calls);
+      expect(await IssueScenario.countDocuments()).toBe(0);
+      f.issue.enableExperimentalLab = true; await f.issue.save();
+      const results = await Promise.all([send("/scenario", a.accessToken, body), send("/scenario", a.accessToken, body)]);
+      expect(results.map(r => r.status).every(s => [201,202].includes(s))).toBe(true);
+      const ready = results.find(r => r.status === 201);
+      expect(ready).toBeTruthy();
+      const scenarioId = ready.body.data.scenarioId;
+      const retry = await send("/scenario", a.accessToken, body).expect(201);
+      expect(retry.body.data.scenarioId).toBe(scenarioId);
+      await send("/scenario", a.accessToken, { ...body, scenarioName: "Different configuration" }).expect(409);
+      const otherInput = { lambda: .5, weights: { weights: [{ criterionId: "x", weight: .6 }, { criterionId: "y", weight: .4 }] } };
+      const otherPreview = await send("/preview", a.accessToken, { base, input: otherInput }).expect(200);
+      const other = await send("/confirm", a.accessToken, { base, input: otherInput,
+        hash: otherPreview.body.data.hash, previewToken: otherPreview.body.data.previewToken }).expect(200);
+      await send("/scenario", a.accessToken, { ...body, waspasScenario: { ...body.waspasScenario,
+        input: otherInput, hash: other.body.data.hash, confirmationToken: other.body.data.confirmationToken } }).expect(409);
+      const scenario = await IssueScenario.findById(scenarioId).lean();
+      expect(scenario.config.parameterOverrides).toEqual({ weights: { x: .25, y: .75 }, lambda: .75 });
+      expect(scenario.phaseResults[0].requestSnapshot.evaluations).toEqual(official.request.body.evaluations);
+      expect(scenario.phaseResults[0].result.rawOutput.expert_weights_used).toEqual([1]);
+      expect(scenario.phaseResults[0].result.rawOutput.collective_scores).toEqual(raw.collective_scores);
+      expect(await IssueScenario.countDocuments()).toBe(1);
+      expect(await IssueExecutionAttempt.countDocuments({ issue: f.issue._id, scope: "scenario" })).toBe(1);
+      expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(stage);
+      expect(await IssueExecutionAttempt.findById(f.attemptId).lean()).toEqual(official);
+      expect(post.mock.calls.filter(([url]) => url.endsWith("/waspas/scenario-v1"))).toHaveLength(1);
+      const validPost = post.getMockImplementation();
+      post.mockImplementationOnce(async (_url, payload) => {
+        const corrupted = structuredClone(raw);
+        corrupted.waspasRanking.exactMatrix[0][0] = "999/1";
+        return { data: { success: true, data: { version: 1, hash: payload.variant.hash, rawOutput: corrupted } } };
+      });
+      await send("/scenario", a.accessToken, { ...body, waspasScenario: { ...body.waspasScenario, requestId: randomUUID() } }).expect(503);
+      expect(await IssueScenario.countDocuments()).toBe(1);
+      expect(await IssueExecutionAttempt.countDocuments({ issue: f.issue._id, scope: "scenario", status: "failed" })).toBe(1);
+      post.mockImplementation(validPost);
+      await IssueExecutionAttempt.updateOne({ _id: f.attemptId }, { $set: { "request.body.evaluations": [{ weight: .5 }] } });
+      await send("/scenario", a.accessToken, body).expect(409);
+      expect(await IssueScenario.countDocuments()).toBe(1);
+    } finally { post.mockRestore(); }
+  });
   it("does no grid work when disabled and records only a derived grid when enabled", async () => {
     const f = await setup();
     const update = vi.spyOn(IssueLabSliderGrid, "updateOne");

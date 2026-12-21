@@ -2,13 +2,13 @@ import axios from "axios";
 import { createHash } from "node:crypto";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
-import { AppError, createConflictError, createBadRequestError } from "../../../utils/common/errors.js";
+import { AppError, createConflictError, createBadRequestError, createForbiddenError } from "../../../utils/common/errors.js";
 import { hasWaspasExperiments } from "../../decisionPlugins/experimentalLabCapability.js";
 import { getIssueByIdOrThrow, assertUserCanAccessIssue } from "../shared/queries.js";
 import { makeWaspasSensitivityBase } from "../waspas/waspasSensitivity.js";
 import { makeVector, resolveLabVector, assertBaseToken } from "./weightContract.js";
 import { claimSliderGrid, finishSliderGrid, readSliderGrid } from "./sliderGridRepository.js";
-import { signWaspasPreview, verifyWaspasPreview, waspasOutcomeHash } from "./waspasPreviewContract.js";
+import { signWaspasPreview, verifyWaspasPreview, signWaspasConfirmation, waspasOutcomeHash } from "./waspasPreviewContract.js";
 import { scoreWithinWaspasScale } from "../shared/numericWeightSensitivity.js";
 
 const hash = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -17,9 +17,12 @@ const unavailable = () => new AppError("WASPAS experiment is unavailable.", { st
 const unit = x => Number.isFinite(x) && x >= 0 && x <= 1;
 let activeRequests = 0;
 
-export async function loadWaspasExperiment({ issueId, userId }) {
+export async function loadWaspasExperiment({ issueId, userId, ownerOnly = false }) {
   const issue = await getIssueByIdOrThrow(issueId);
   await assertUserCanAccessIssue({ issue, userId });
+  if (ownerOnly && String(issue.ownerId) !== String(userId)) {
+    throw createForbiddenError("Only the owner can save a WASPAS scenario.");
+  }
   if (!issue.enableExperimentalLab || !hasWaspasExperiments(issue.experimentalLabCapability)
     || issue.apiModelKey !== "waspas" || issue.active !== false || issue.currentStage !== "finished") throw conflict();
   const stage = await IssueStageResult.findOne({ issue: issue._id, stage: "alternativeEvaluation",
@@ -31,11 +34,21 @@ export async function loadWaspasExperiment({ issueId, userId }) {
   }).lean();
   let verified;
   try { verified = makeWaspasSensitivityBase({ issue, stage, attempt }); } catch { throw conflict(); }
+  // The recorded expert weights are normalized by the model before aggregation.
+  // Bind them to the frozen request as well as to the applied result.
+  const evaluations = attempt.request.body.evaluations ?? [];
+  if (!Array.isArray(evaluations)) throw conflict();
+  const weights = evaluations.length ? evaluations.map(e => e?.weight) : [1];
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  const recorded = stage.result.rawOutput.expert_weights_used;
+  if (!weights.every(unit) || total <= 0 || Math.abs(total - 1) > .0015
+    || !Array.isArray(recorded) || recorded.length !== weights.length
+    || recorded.some((w, i) => !unit(w) || Math.abs(w - weights[i] / total) > 1e-12)) throw conflict();
   const e = verified.evidence, criterionIds = [...e.criterionIds].sort();
   const baseWeights = criterionIds.map(id => e.weights[e.criterionIds.indexOf(id)]);
   const token = { version: 1, stageResultId: String(stage._id), executionAttemptId: String(attempt._id),
     modelId: String(issue.model), snapshotHash: verified.token.snapshotHash };
-  return { issueId: String(issue._id), token, evidence: e, criterionIds, baseWeights,
+  return { issueId: String(issue._id), issue, officialStage: stage, officialAttempt: attempt, token, evidence: e, criterionIds, baseWeights,
     vector: makeVector(criterionIds, baseWeights, true), alternativeIds: e.alternativeIds };
 }
 
@@ -149,5 +162,6 @@ export async function previewWaspasExperiment({ body, confirm = false, ...args }
   const outcome = { scores, ranks, ranking, status };
   if (confirm && waspasOutcomeHash(outcome) !== expected) throw conflict();
   const previewToken = confirm ? body.previewToken : signWaspasPreview({ base, variant, userId: args.userId, outcome });
-  return { base: base.token, ...variant, ...outcome, previewToken, confirmed: confirm };
+  const confirmationToken = confirm ? signWaspasConfirmation({ base, variant, userId: args.userId, outcome }) : undefined;
+  return { base: base.token, ...variant, ...outcome, previewToken, ...(confirmationToken ? { confirmationToken } : {}), confirmed: confirm };
 }
