@@ -26,6 +26,8 @@ const request = (url, options) => requestJson(url, options, {
 export const experimentalLabClient = Object.freeze({
   preview: (issueId, base, input, signal) => request(`${path(issueId)}/preview`,
     { ...jsonRequest("POST", { base: token(base), input: inputDto(input) }), signal }),
+  sliderCurve: (issueId, base, criterionId, signal) => request(`${path(issueId)}/slider-curve`,
+    { ...jsonRequest("POST", { base: token(base), criterionId }), signal }),
   sensitivity: (issueId, base, criterionId) => request(`${path(issueId)}/sensitivity`,
     jsonRequest("POST", { base: token(base), criterionId })),
   read: (issueId) => request(path(issueId), { method: "GET" }),

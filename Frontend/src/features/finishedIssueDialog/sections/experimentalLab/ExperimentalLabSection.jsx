@@ -10,6 +10,9 @@ import { useFinishedIssueDialogContext } from "../../context/finishedIssueDialog
 import { previewCriterionWeights, readSensitivityContract, validSensitivityEntry } from "../resultsAnalysis/logic/sensitivityWeights.js";
 import { parseLabWeight, parseLabWeights } from "./labWeights.js";
 import ExperimentalLabPanel from "./ExperimentalLabPanel.jsx";
+import { useLabSliderPreview } from "./useLabSliderPreview.js";
+import { readTopsisCurve, sameLabBase, trustedTopsisDecoration } from "./topsisSliderPreview.js";
+import { formatLabScore } from "./labPresentation.js";
 
 const tableSx = { borderCollapse: "collapse", width: "100%", tableLayout: "fixed",
   "& th, & td": { textAlign: "left", p: 0.75, borderBottom: "1px solid", borderColor: "divider", overflowWrap: "anywhere" } };
@@ -43,15 +46,6 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
   const [index, setIndex] = useState(0);
   const [single, setSingle] = useState("");
   const [values, setValues] = useState([]);
-  const [result, setResult] = useState(null);
-  const [confirmedKey, setConfirmedKey] = useState(null);
-  const [retry, setRetry] = useState(0);
-  const [completion, setCompletion] = useState(0);
-  const inFlight = useRef(false);
-  const previewCache = useRef(new Map());
-  const latestKey = useRef(null);
-  const [status, setStatus] = useState("ready");
-  const [message, setMessage] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
@@ -66,10 +60,6 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     if (!contract) return;
     setSingle(String(contract.base.weights[0]));
     setValues(contract.base.weights.map(String));
-    setResult(contract.base);
-    setConfirmedKey(null);
-    previewCache.current.clear();
-    setStatus("ready");
     setIndex(0);
     setMode("single");
     request.current = null;
@@ -88,65 +78,50 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     return { input, vector, key: JSON.stringify([contract.token.snapshotHash, input]) };
   }, [contract, mode, index, single, values]);
   const vector = spec?.vector ?? null;
-  latestKey.current = spec?.key ?? null;
-
-  useEffect(() => {
-    if (!contract) return;
-    if (!spec) { setStatus("invalid"); setConfirmedKey(null); return; }
-    const matches = (entry) => validSensitivityEntry(entry, contract.count)
-      && entry.weights.every((w, i) => Math.abs(w - spec.vector[i]) <= 1e-12);
-    const cached = previewCache.current.get(spec.key)
-      || (spec.vector.every((w, i) => w === contract.base.weights[i]) ? contract.base : null)
-      || contract.sampled.find((e) => mode === "single"
-        ? e.weights[index] === weight && matches(e)
-        : e.weights.every((w, i) => w === spec.vector[i]));
-    if (cached) { setResult(cached); setConfirmedKey(spec.key); setStatus("ready"); return; }
-    setConfirmedKey(null); setStatus("loading");
-    let active = true;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      if (!active || inFlight.current) return;
-      inFlight.current = true;
-      try {
-        const response = await experimentalLabClient.preview(issue.id, contract.token, spec.input, controller.signal);
-        if (!active || latestKey.current !== spec.key) return;
-        const entry = response?.data?.entry;
-        const sameBase = ["version", "stageResultId", "executionAttemptId", "modelId", "snapshotHash"]
-          .every((key) => response?.data?.base?.[key] === contract.token[key]);
-        const sameInput = JSON.stringify(response?.data?.input) === JSON.stringify(spec.input);
-        if (!response?.success || response.data?.status !== "ready" || !sameBase || !sameInput
-          || response.data.hash !== entry?.hash || !matches(entry)) {
-          setStatus(response?.status === 409 ? "stale" : "error");
-          setMessage(response?.message || "The calculation could not be confirmed."); return;
-        }
-        previewCache.current.set(spec.key, entry);
-        if (previewCache.current.size > 32) previewCache.current.delete(previewCache.current.keys().next().value);
-        setResult(entry); setConfirmedKey(spec.key); setStatus("ready"); setMessage("");
-      } catch {
-        if (active && latestKey.current === spec.key) { setStatus("error"); setMessage("The calculation failed."); }
-      } finally {
-        inFlight.current = false;
-        if (alive.current && !active) setCompletion((n) => n + 1);
-      }
-    }, 250);
-    return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [contract, spec, completion, retry, issue.id, mode, index, weight]);
+  const preview = useLabSliderPreview({
+    scope: contract ? JSON.stringify(contract.token) : null,
+    inputKey: spec?.key ?? null, input: spec?.input, enabled: !!spec,
+    initialConfirmed: spec && spec.vector.every((w, i) => w === contract.base.weights[i]) ? contract.base : null,
+    curveKey: mode === "single" && contract && spec ? contract.criterionIds[index] : null,
+    loadCurve: async (criterionId, signal) => {
+      const response = await experimentalLabClient.sliderCurve(issue.id, contract.token, criterionId, signal);
+      if (response?.status === 409) return { status: "stale", message: response.message };
+      return response?.success ? readTopsisCurve(response.data, contract, index) : null;
+    },
+    readCurve: (grid, input) => grid.get(input?.weight) ?? null,
+    confirm: async (input, signal) => {
+      const response = await experimentalLabClient.preview(issue.id, contract.token, input, signal);
+      const entry = response?.data?.entry;
+      const expected = input.criterionId
+        ? previewCriterionWeights(contract.base.weights, contract.criterionIds.indexOf(input.criterionId), input.weight)
+        : input.weights?.map((w) => w.weight);
+      const matches = validSensitivityEntry(entry, contract.count) && expected
+        && entry.weights.every((w, i) => Math.abs(w - expected[i]) <= 1e-12);
+      if (!response?.success || response.data?.status !== "ready" || !sameLabBase(response.data?.base, contract.token)
+        || JSON.stringify(response.data?.input) !== JSON.stringify(input) || response.data.hash !== entry?.hash || !matches)
+        return { status: response?.status === 409 ? "stale" : "error", message: response?.message };
+      return { status: "ready", value: entry };
+    },
+  });
+  const result = preview.display || contract?.base;
+  const status = preview.status;
+  const message = preview.message;
 
   if (!contract) return <Alert severity="warning">The official Lab contract is unavailable.</Alert>;
 
   const dirty = () => {
-    setSaveMessage(""); setSaveRestart(false); request.current = null; setMessage("");
+    setSaveMessage(""); setSaveRestart(false); request.current = null;
   };
   const reset = (nextIndex = index, nextMode = mode) => {
     dirty(); setIndex(nextIndex); setMode(nextMode);
     setSingle(String(contract.base.weights[nextIndex])); setValues(contract.base.weights.map(String));
   };
   const save = async () => {
-    if (saveLock.current || status !== "ready" || !result || !spec || confirmedKey !== spec.key || !name.trim()) return;
+    if (saveLock.current || status !== "ready" || !preview.confirmed || !spec || !name.trim()) return;
     const payload = {
       targetModelId: contract.token.modelId, scenarioName: name.trim(), scenarioDescription: description.trim(),
-      experimentalLab: { version: 1, base: contract.token, hash: result.hash,
-        input: { weights: contract.criterionIds.map((criterionId, i) => ({ criterionId, weight: result.weights[i] })) } },
+      experimentalLab: { version: 1, base: contract.token, hash: preview.confirmed.hash,
+        input: { weights: contract.criterionIds.map((criterionId, i) => ({ criterionId, weight: preview.confirmed.weights[i] })) } },
     };
     const fingerprint = JSON.stringify(payload);
     if (request.current?.fingerprint !== fingerprint) {
@@ -197,7 +172,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
           </Select></FormControl>
         <WeightField label="Weight (0–1)" value={single} disabled={saving} onChange={(e) => { dirty(); setSingle(e.target.value); }} />
         <Slider color="experimentalLab" aria-label="Criterion weight" min={0} max={1} step={0.01} value={weight ?? 0} disabled={saving}
-          onChange={(_, value) => { dirty(); setSingle(String(value)); }} />
+          onChange={(_, value) => { dirty(); setSingle(String(value)); }} {...preview.sliderProps} />
         <Typography variant="body2" color="text.secondary">Other weights are redistributed proportionally to their base values.</Typography>
       </Stack> : <Stack spacing={1}>
         <Typography variant="body2" color="text.secondary">Edit each weight directly. The full vector must sum to 1.</Typography>
@@ -206,7 +181,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
           <Slider color="experimentalLab" aria-label={`${label} weight`} min={0} max={1} step={0.01}
             value={parseLabWeight(values[i]) ?? 0} disabled={saving} onChange={(_, value) => {
               dirty(); setValues((old) => old.map((v, j) => i === j ? String(value) : v));
-            }} />
+            }} {...preview.sliderProps} />
         </Box>)}
       </Stack>}
       {!vector && <Alert severity="warning">Enter valid weights between 0 and 1. A full vector must sum to 1.
@@ -228,15 +203,21 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     <Stack component="section" aria-label="Experimental result" spacing={1} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Experimental Result</Typography>
       <Box aria-live="polite">
-        {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>}
-        {(status !== "ready" || confirmedKey !== spec?.key) && ranking && <Typography color="text.secondary">Previous confirmed ranking. It does not reflect the current weights.</Typography>}
+        {status === "loading" && (preview.interacting
+          ? <Typography color="text.secondary">Release to confirm these weights.</Typography>
+          : <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>)}
+        {status !== "ready" && ranking && <Typography color="text.secondary">{preview.isLive
+          ? "Live preview. Saving requires confirmation."
+          : preview.previousKey === spec?.key ? "Last confirmed ranking for these weights."
+            : "Previous confirmed ranking. It does not reflect the current weights."}</Typography>}
         {["error", "stale"].includes(status) && <Alert severity="error"
           action={status === "stale" ? <Button color="experimentalLab" onClick={onReload}>Reload</Button> :
-            <Button color="experimentalLab" onClick={() => setRetry((n) => n + 1)}>Retry</Button>}>{message || "The calculation failed."}</Alert>}
+            <Button color="experimentalLab" onClick={preview.retry}>Retry</Button>}>{message || "The calculation failed."}</Alert>}
       </Box>
       {ranking && <Box>
         {!result.discriminates && <Alert severity="info">These weights do not distinguish the alternatives.</Alert>}
-        <FinalResultRanking ranking={ranking} scale="unit" label="Experimental result ranking" />
+        <FinalResultRanking ranking={ranking.map((r) => ({ ...r, formattedScore: formatLabScore(r.score) }))}
+          scale="unit" unitLabel="C" decoration={trustedTopsisDecoration(ranking)} label="Experimental result ranking" />
       </Box>}
     </Stack>
     {canSave && <Stack spacing={1.25} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
@@ -245,7 +226,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
         onChange={(e) => { setName(e.target.value); request.current = null; setSaveMessage(""); setSaveRestart(false); }} />
       <TextField color="experimentalLab" label="Description" value={description} disabled={saving} multiline inputProps={{ maxLength: 320 }}
         onChange={(e) => { setDescription(e.target.value); request.current = null; setSaveMessage(""); setSaveRestart(false); }} />
-      <Button color="experimentalLab" variant="outlined" startIcon={<SaveOutlinedIcon />} onClick={save} disabled={saving || saveRestart || status !== "ready" || !result || !spec || confirmedKey !== spec.key || !name.trim() || saveMessage === "Scenario saved."}>
+      <Button color="experimentalLab" variant="outlined" startIcon={<SaveOutlinedIcon />} onClick={save} disabled={saving || saveRestart || status !== "ready" || !preview.confirmed || !spec || !name.trim() || saveMessage === "Scenario saved."}>
         {saving ? "Saving…" : "Save scenario"}
       </Button>
       {saveMessage && <Typography role="status">{saveMessage}</Typography>}

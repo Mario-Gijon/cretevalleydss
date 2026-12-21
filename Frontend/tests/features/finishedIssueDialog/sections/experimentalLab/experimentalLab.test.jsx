@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 
 const mocks = vi.hoisted(() => ({ preview: vi.fn(), run: vi.fn(), read: vi.fn(), save: vi.fn() }));
 vi.mock("../../../../../src/services/experimentalLab.service.js", () => ({ experimentalLabClient: { read: mocks.read, run: mocks.run, preview: mocks.preview } }));
@@ -130,6 +131,45 @@ describe("Experimental Lab in Analysis", () => {
     expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
     fireEvent.focus(cost);
     expect(cost).toHaveValue(.60000001);
+  });
+
+  it("disables saving and sends no confirmation while a pointer is held", async () => {
+    mocks.preview.mockImplementation(async (_id, _base, input) =>
+      previewResponse({ ...entry, hash: "held", weights: [input.weight, 1 - input.weight] }, input));
+    renderEditor();
+    fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "Held" } });
+    const save = screen.getByRole("button", { name: "Save scenario" });
+    expect(save).toBeEnabled();
+    fireEvent(screen.getByRole("slider", { name: "Criterion weight" }).closest(".MuiSlider-root"), new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Weight/ }), { target: { value: ".7" } });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    expect(mocks.preview).not.toHaveBeenCalled();
+    expect(save).toBeDisabled();
+    fireEvent(window, new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledOnce());
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it.each([390, 1760])("keeps the slider keyboard accessible at %i px", async (width) => {
+    const original = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    mocks.preview.mockImplementation(async (_id, _base, input) =>
+      previewResponse({ ...entry, hash: "end", weights: [input.weight, 1 - input.weight] }, input));
+    try {
+      const user = userEvent.setup();
+      renderEditor();
+      const slider = screen.getByRole("slider", { name: "Criterion weight" });
+      slider.focus();
+      await user.keyboard("{End}");
+      expect(slider).toHaveAttribute("aria-valuenow", "1");
+      await waitFor(() => expect(mocks.preview).toHaveBeenCalledOnce());
+      expect(mocks.preview.mock.calls[0][2]).toEqual({ criterionId: "x", weight: 1 });
+      expect(mocks.save).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(window, "innerWidth", original);
+    }
   });
 
   it("retains tied ranks and a fixed score scale", () => {

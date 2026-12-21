@@ -12,6 +12,8 @@ import {
   resolveLabVector, toEvidenceOrder, validateOutcome,
 } from "./weightContract.js";
 import { collectCriterionSamples } from "./criterionSensitivity.js";
+import { createSliderCurveCache } from "./sliderCurveCache.js";
+import { buildTopsisSliderCurve, topsisSliderCurveKey, validateTopsisSlider } from "./topsisSliderCurve.js";
 import {
   baseEntry, claimVariants, finishClaim, initializeLab, readLab, releaseClaim, renewClaim, setLabStatus,
 } from "./labRepository.js";
@@ -313,6 +315,25 @@ export async function getCriterionSensitivity({ issueId, userId, body, dependenc
     runTransientBatch: (source, variants) => runTransientBatch(source, variants, dependencies),
   });
   return { version: 1, base: base.token, entries: result.entries.map(publicEntry), samples: result.samples };
+}
+
+const sliderCurves = createSliderCurveCache({ busy: () => new AppError("Experimental lab is busy. Retry later.", {
+  statusCode: 429, code: "LAB_BUSY",
+}) });
+
+// A single bounded native batch for one criterion. No Lab documents are
+// initialized or updated. Saving still uses the ordinary verified preview.
+export async function getTopsisSliderCurve({ issueId, userId, body, dependencies = {} }) {
+  if (!body || Object.keys(body).length !== 2 || !Object.hasOwn(body, "criterionId")) {
+    throw createBadRequestError("A base token and criterion are required.");
+  }
+  parseRunRequest({ base: body.base, input: {} });
+  const { base } = await authorizedBase({ issueId, userId });
+  assertBaseToken(base.token, body.base);
+  validateTopsisSlider(base, body.criterionId);
+  return sliderCurves(topsisSliderCurveKey(base, body.criterionId), () =>
+    buildTopsisSliderCurve(base, body.criterionId, baseEntry(base),
+      (variants) => requestLabVariants(base, variants, dependencies)));
 }
 
 export async function runExperimentalLab({ issueId, userId, body, dependencies = {} }) {

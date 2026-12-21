@@ -58,6 +58,44 @@ describe("shared final result decoration", () => {
       else delete window.matchMedia;
     }
   });
+  it("retargets an interrupted row move from its current visual position", () => {
+    const originalAnimate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
+    const originalMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    const originalStyle = window.getComputedStyle;
+    let moving = false;
+    const moves = [];
+    const animate = vi.fn((frames) => {
+      const move = { cancel: vi.fn(), frames }; moves.push(move); return move;
+    });
+    Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
+    Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false }) });
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const index = Array.from(this.parentElement?.children || []).indexOf(this);
+      return { top: index * 30 + (moving && this.getAttribute("role") === "row" ? -12 : 0) };
+    });
+    const style = vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) =>
+      moving && element?.getAttribute("role") === "row" ? { transform: "matrix(1, 0, 0, 1, 0, -12)" } : originalStyle(element, ...args));
+    try {
+      const a = { id: "a", name: "A", position: 1, score: .9 };
+      const b = { id: "b", name: "B", position: 2, score: .1 };
+      const { rerender } = render(<FinalResultRanking ranking={[a, b]} scale="unit" />);
+      rerender(<FinalResultRanking ranking={[{ ...b, position: 1 }, { ...a, position: 2 }]} scale="unit" />);
+      expect(moves).toHaveLength(2);
+      moving = true;
+      rerender(<FinalResultRanking ranking={[a, b]} scale="unit" />);
+      expect(moves[0].cancel).toHaveBeenCalledOnce();
+      expect(moves[1].cancel).toHaveBeenCalledOnce();
+      expect(moves.slice(2).map((m) => m.frames[0].transform)).toEqual([
+        "translateY(18px)", "translateY(-42px)",
+      ]);
+    } finally {
+      style.mockRestore(); bounds.mockRestore();
+      if (originalAnimate) Object.defineProperty(HTMLElement.prototype, "animate", originalAnimate);
+      else delete HTMLElement.prototype.animate;
+      if (originalMedia) Object.defineProperty(window, "matchMedia", originalMedia);
+      else delete window.matchMedia;
+    }
+  });
   it("checks native solver evidence for VIKOR and both TOPSIS contracts", () => {
     const topsis = (entry) => ({ model: { technical: { apiModelKey: "topsis" } }, rawOutput: entry.raw });
     expect(selectRankingDecoration({ issue: { inputContractVersion: 2 } }, topsis(native.topsisV2), native.topsisV2.ranking))

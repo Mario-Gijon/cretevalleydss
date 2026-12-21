@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useLabSliderPreview } from "../../experimentalLab/useLabSliderPreview.js";
+import { formatLabScore } from "../../experimentalLab/labPresentation.js";
 import { Alert, Button, CircularProgress, Stack, TextField, Typography } from "@mui/material";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import FinalResultRanking from "../../dashboard/components/FinalResultRanking.jsx";
@@ -23,7 +25,7 @@ const sameBase = (a, b) => validBase(a) && validBase(b) && ["version", ...baseKe
   .every((key) => a[key] === b[key]);
 const previewRows = (data) => data.ranking.map((r) => ({
   id: r.id, name: r.name, position: r.rank, score: r.score,
-  formattedScore: Number(r.score.toPrecision(8)).toString(),
+  formattedScore: formatLabScore(r.score),
 }));
 const previewEvidence = (data) => selectVikorFinalRanking(
   { model: { technical: { apiModelKey: "vikor" } }, rawOutput: { vikorRanking: data.vikorRanking } }, previewRows(data));
@@ -39,11 +41,11 @@ const validPreview = (data, base, v) => sameBase(data?.base, base) && data.v ===
   && data.solution.every((id) => data.ranking.some((r) => r.id === id))
   && previewEvidence(data) != null && previewEvidence(data).status !== "invalid";
 
-export default function VikorScenarioPreview({ issueId, attemptId, v, valid, refreshPayload, showSnackbarAlert, onSavingChange }) {
+export default function VikorScenarioPreview({ issueId, attemptId, v, valid, local, contract, children, refreshPayload, showSnackbarAlert, onSavingChange }) {
   const [base, setBase] = useState(null);
-  const [confirmed, setConfirmed] = useState(null);
-  const [status, setStatus] = useState("loading");
-  const [message, setMessage] = useState("");
+  const [officialV, setOfficialV] = useState(null);
+  const [readStatus, setReadStatus] = useState("loading");
+  const [readMessage, setReadMessage] = useState("");
   const [revision, setRevision] = useState(0);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -59,39 +61,36 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, ref
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    setBase(null); setConfirmed(null); setStatus("loading"); setMessage("");
+    setBase(null); setOfficialV(null); setReadStatus("loading"); setReadMessage("");
     vikorStrategyClient.read(issueId, controller.signal).then((response) => {
       if (!active) return;
       if (!response?.success || !validBase(response.data?.base) || response.data.base.executionAttemptId !== attemptId) {
-        setStatus(response?.status === 409 || response?.success ? "stale" : "error");
-        setMessage(response?.message || "The official VIKOR snapshot could not be confirmed.");
+        setReadStatus(response?.status === 409 || response?.success ? "stale" : "error");
+        setReadMessage(response?.message || "The official VIKOR snapshot could not be confirmed.");
         return;
       }
-      setBase(response.data.base);
-    }).catch(() => { if (active) { setStatus("error"); setMessage("The official VIKOR snapshot could not be loaded."); } });
+      setReadStatus("ready"); setOfficialV(response.data.v); setBase(response.data.base);
+    }).catch(() => { if (active) { setReadStatus("error"); setReadMessage("The official VIKOR snapshot could not be loaded."); } });
     return () => { active = false; controller.abort(); };
   }, [issueId, attemptId, revision]);
 
-  useEffect(() => {
-    if (!base || !valid) { if (base) setStatus("invalid"); return undefined; }
-    let active = true;
-    const controller = new AbortController();
-    setStatus("loading"); setMessage("");
-    const timer = setTimeout(() => {
-      vikorStrategyClient.preview(issueId, base, v, controller.signal).then((response) => {
-        if (!active) return;
-        if (!response?.success || !validPreview(response.data, base, v)) {
-          setStatus(response?.status === 409 ? "stale" : "error");
-          setMessage(response?.message || "The VIKOR preview could not be confirmed.");
-          return;
-        }
-        setConfirmed(response.data); setStatus("ready");
-      }).catch(() => { if (active) { setStatus("error"); setMessage("The VIKOR calculation failed."); } });
-    }, 250);
-    return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [base, valid, v, issueId, revision]);
-
+  const preview = useLabSliderPreview({
+    scope: base ? JSON.stringify(base) : null, inputKey: valid ? String(v) : null, input: v,
+    enabled: !!base && valid,
+    localPreview: contract?.attemptId === base?.executionAttemptId && contract?.v === officialV ? local : null,
+    confirm: async (value, signal) => {
+      const response = await vikorStrategyClient.preview(issueId, base, value, signal);
+      if (!response?.success || !validPreview(response.data, base, value))
+        return { status: response?.status === 409 ? "stale" : "error",
+          message: response?.message || "The VIKOR preview could not be confirmed." };
+      return { status: "ready", value: response.data };
+    },
+  });
+  const confirmed = preview.confirmed;
+  const status = !base ? readStatus : !valid ? "invalid" : preview.status;
+  const message = !base ? readMessage : preview.message || "The VIKOR calculation failed.";
   const ready = valid && status === "ready" && confirmed?.v === v && sameBase(confirmed?.base, base);
+  const display = preview.display;
   const clearSave = () => { request.current = null; setSaveMessage(""); setRestart(false); };
   const save = async () => {
     if (!ready || !name.trim() || saveLock.current || restart || saveMessage === "Scenario saved.") return;
@@ -120,21 +119,24 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, ref
     } catch { if (alive.current) setSaveMessage("The save could not be confirmed. Retry the same request."); }
     finally { saveLock.current = false; if (alive.current) setSaving(false); onSavingChange?.(false); }
   };
-  return <Stack spacing={1.5}>
+  return <>{children?.(preview.sliderProps)}<Stack spacing={1.5}>
     <Stack component="section" aria-label="Experimental result" aria-live="polite" spacing={1}
       sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Experimental Result</Typography>
-      {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>}
+      {status === "loading" && (preview.interacting
+        ? <Typography color="text.secondary">Release to confirm this setting.</Typography>
+        : <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>)}
       {["error", "stale"].includes(status) && <Alert severity="error" action={<Button color="experimentalLab" onClick={() => {
-        if (status === "stale") refreshPayload?.();
-        setRevision((n) => n + 1);
+        if (status === "stale") { setBase(null); refreshPayload?.(); }
+        preview.retry(); setRevision((n) => n + 1);
       }}>{status === "stale" ? "Reload" : "Retry"}</Button>}>{message}</Alert>}
       {status === "invalid" && <Alert severity="warning">Enter a strategy coefficient between 0 and 1.</Alert>}
-      {confirmed && sameBase(confirmed.base, base) && <>
+      {display && <>
         {!ready && <Typography variant="body2" color="text.secondary">
-          Showing the last confirmed result for v = {String(confirmed.v)}.
+          {preview.isLive ? `Live preview for v = ${String(display.v)}. Saving requires confirmation.`
+            : `Showing the last confirmed result for v = ${String(display.v)}.`}
         </Typography>}
-        <FinalResultRanking ranking={previewRows(confirmed)} decoration={makeRankingDecoration(previewRows(confirmed), confirmed.ranking.map((r) => r.rank))}
+        <FinalResultRanking ranking={previewRows(display)} scale="unit" unitLabel="Score" decoration={makeRankingDecoration(previewRows(display), display.ranking.map((r) => r.rank))}
           label="Experimental result ranking" animate />
       </>}
     </Stack>
@@ -150,5 +152,5 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, ref
       {saveMessage && <Typography role="status">{saveMessage}</Typography>}
       {restart && <Button color="experimentalLab" onClick={() => { clearSave(); setRevision((n) => n + 1); }}>Start a new save request</Button>}
     </Stack>
-  </Stack>;
+  </Stack></>;
 }

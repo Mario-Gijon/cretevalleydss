@@ -34,7 +34,7 @@ import {
 } from "../controllers/issue.controller.js";
 
 import { requireToken } from "../middlewares/requireToken.js";
-import { getExperimentalLab, runExperimentalLab, previewExperimentalLab, getCriterionSensitivity } from "../modules/issues/experimentalLab/experimentalLabService.js";
+import { getExperimentalLab, runExperimentalLab, previewExperimentalLab, getCriterionSensitivity, getTopsisSliderCurve } from "../modules/issues/experimentalLab/experimentalLabService.js";
 import { sendSuccess } from "../utils/common/responses.js";
 import { readVikorStrategyLab, previewVikorStrategy, readVikorWeightSensitivity } from "../modules/issues/experimentalLab/vikorStrategyService.js";
 import { createVikorLabIssueScenario } from "../modules/issues/scenarios/createLabIssueScenario.js";
@@ -87,6 +87,8 @@ router.get("/finished/:id/experimental-lab", asyncHandler(async (req, res) =>
   sendSuccess(res, "Experimental lab fetched", await getExperimentalLab({ issueId: req.params.id, userId: req.uid }))));
 router.post("/finished/:id/experimental-lab/preview", asyncHandler(async (req, res) =>
   sendSuccess(res, "Experimental preview calculated", await previewExperimentalLab({ issueId: req.params.id, userId: req.uid, body: req.body }))));
+router.post("/finished/:id/experimental-lab/slider-curve", asyncHandler(async (req, res) =>
+  sendSuccess(res, "Slider curve calculated", await getTopsisSliderCurve({ issueId: req.params.id, userId: req.uid, body: req.body }))));
 router.post("/finished/:id/experimental-lab/sensitivity", asyncHandler(async (req, res) =>
   sendSuccess(res, "Criterion sensitivity calculated", await getCriterionSensitivity({ issueId: req.params.id, userId: req.uid, body: req.body }))));
 router.post("/finished/:id/experimental-lab/run", asyncHandler(async (req, res) => {

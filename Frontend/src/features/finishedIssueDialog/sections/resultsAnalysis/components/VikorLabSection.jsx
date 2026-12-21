@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, Slider, Stack, TextField, Typography } from "@mui/material";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import { AuthContext } from "../../../../../context/auth/auth.context";
@@ -9,16 +9,30 @@ import ExperimentalLabPanel from "../../experimentalLab/ExperimentalLabPanel.jsx
 import FinalResultRanking from "../../dashboard/components/FinalResultRanking.jsx";
 import { makeRankingDecoration } from "../../dashboard/logic/selectRankingDecoration.js";
 import { readOnlyVikorSummary } from "../logic/vikorPreviewSummary.js";
+import { buildVikorSliderPreview } from "../logic/vikorSliderPreview.js";
+import { useLabSliderPreview } from "../../experimentalLab/useLabSliderPreview.js";
+import { formatLabScore } from "../../experimentalLab/labPresentation.js";
 
 function VikorEditor({ contract, execution, saveContext }) {
   const [saving, setSaving] = useState(false);
   const [v, setV] = useState(contract.v);
   const [input, setInput] = useState(String(contract.v));
   const valid = input.trim() !== "" && Number(input) === v && v >= 0 && v <= 1;
-  const result = valid && !saveContext ? readOnlyVikorSummary(contract, execution, v) : null;
+  const local = useMemo(() => buildVikorSliderPreview(contract, execution), [contract, execution]);
+  const readOnly = useLabSliderPreview({
+    scope: !saveContext ? contract.attemptId : null, inputKey: valid ? String(v) : null,
+    input: v, enabled: valid, localPreview: local,
+  });
+  const historical = !execution?.rawOutput?.vikorRanking && valid
+    ? readOnlyVikorSummary(contract, execution, v) : null;
+  const lastReadOnly = useRef(null);
+  useLayoutEffect(() => {
+    if (!saveContext && readOnly.display) lastReadOnly.current = readOnly.display;
+  }, [readOnly.display, saveContext]);
+  const prior = !readOnly.display && !historical ? lastReadOnly.current : null;
+  const readOnlyRows = readOnly.display?.ranking || historical?.ranking?.map((r) => ({ ...r, rank: r.position })) || prior?.ranking;
   const setValue = (value) => { setV(value); setInput(String(value)); };
-  return <Stack spacing={2} sx={{ minWidth: 0, width: "100%" }}>
-    <Stack component="section" aria-label="Inputs" spacing={1.5} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
+  const inputs = (sliderProps) => <Stack component="section" aria-label="Inputs" spacing={1.5} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
     <Typography variant="h6" component="h3">Inputs</Typography>
     <Typography variant="body2" color="text.secondary">Adjust the balance between overall and individual shortfalls. The official execution stays unchanged.</Typography>
     <TextField color="experimentalLab" label="Strategy coefficient (v)" type="number" size="small" value={input}
@@ -27,25 +41,28 @@ function VikorEditor({ contract, execution, saveContext }) {
         if (raw !== "" && Number.isFinite(n) && n >= 0 && n <= 1) setV(n); }}
       onBlur={() => setInput(String(v))} />
     <Slider color="experimentalLab" aria-label="Adjust strategy coefficient" min={0} max={1} step={.01}
-      value={v} disabled={saving} onChange={(_, n) => setValue(n)} />
+      value={v} disabled={saving} onChange={(_, n) => setValue(n)} {...sliderProps} />
     <Stack direction="row" flexWrap="wrap" gap={1}>
       <Button color="experimentalLab" variant="outlined" startIcon={<RestartAltRoundedIcon />} onClick={() => setValue(contract.v)} disabled={saving}>Reset to official v</Button>
     </Stack>
-    </Stack>
+    </Stack>;
+  return <Stack spacing={2} sx={{ minWidth: 0, width: "100%" }}>
     {saveContext ? <VikorScenarioPreview issueId={saveContext.issueId} attemptId={contract.attemptId}
-      v={v} valid={valid} refreshPayload={saveContext.refreshPayload} showSnackbarAlert={saveContext.showSnackbarAlert}
-      onSavingChange={setSaving} /> : <Stack component="section" aria-label="Experimental result" spacing={1}
+      v={v} valid={valid} local={local} contract={contract} refreshPayload={saveContext.refreshPayload} showSnackbarAlert={saveContext.showSnackbarAlert}
+      onSavingChange={setSaving}>{(sliderProps) => inputs(sliderProps)}</VikorScenarioPreview> : <>{inputs(readOnly.sliderProps)}<Stack component="section" aria-label="Experimental result" spacing={1}
         sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Experimental Result</Typography>
       <Box aria-live="polite">
-      {!valid ? <Alert severity="warning">Enter a strategy coefficient between 0 and 1.</Alert>
-        : result?.ranking ? <>
-          <Typography variant="body2" color="text.secondary">{result.official ? "Recorded result" : "Read-only estimate from saved shortfalls"}. Scores are 1 − Q, so higher scores rank ahead.</Typography>
-          <FinalResultRanking ranking={result.ranking} decoration={makeRankingDecoration(result.ranking, result.ranking.map((r) => r.position))} label="Experimental result ranking" />
-          {result.official && <Typography variant="caption" color="text.secondary">The recorded ranks use full precision.</Typography>}
-        </> : <Alert severity="info">The saved values are too close or incomplete to establish exact ranks at this setting.</Alert>}
+      {!valid && <Alert severity="warning">Enter a strategy coefficient between 0 and 1.</Alert>}
+      {readOnlyRows ? <>
+          <Typography variant="body2" color="text.secondary">{prior
+            ? `Showing the last available ranking for v = ${prior.v}. Exact ranks at this setting are unavailable.`
+            : "Read-only result. Scores are 1 − Q, so higher scores rank ahead."}</Typography>
+          <FinalResultRanking ranking={readOnlyRows.map((r) => ({ ...r, position: r.rank, formattedScore: formatLabScore(r.score) }))} scale="unit" unitLabel="Score" decoration={makeRankingDecoration(readOnlyRows.map((r) => ({ ...r, position: r.rank })), readOnlyRows.map((r) => r.rank))} animate label="Experimental result ranking" />
+
+        </> : valid && <Alert severity="info">The saved values are too close or incomplete to establish exact ranks at this setting.</Alert>}
       </Box>
-    </Stack>}
+    </Stack></>}
   </Stack>;
 }
 

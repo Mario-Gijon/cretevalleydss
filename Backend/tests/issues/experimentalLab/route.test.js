@@ -8,9 +8,10 @@ vi.mock("../../../middlewares/requireToken.js", () => ({
 vi.mock("../../../modules/issues/experimentalLab/experimentalLabService.js", () => ({
   getExperimentalLab: vi.fn(),
   runExperimentalLab: vi.fn(),
+  getTopsisSliderCurve: vi.fn(),
 }));
 import router from "../../../routes/issue.route.js";
-import { runExperimentalLab } from "../../../modules/issues/experimentalLab/experimentalLabService.js";
+import { runExperimentalLab, getTopsisSliderCurve } from "../../../modules/issues/experimentalLab/experimentalLabService.js";
 
 const app = express();
 app.use(express.json(), router);
@@ -26,4 +27,13 @@ describe("experimental lab run HTTP status", () => {
     expect(ready.status).toBe(200);
     expect(ready.headers["retry-after"]).toBeUndefined();
   });
+});
+
+it("passes the authenticated identity and only the requested curve body to the read-only handler", async () => {
+  vi.mocked(getTopsisSliderCurve).mockResolvedValueOnce({ version: 1, samples: [] });
+  const body = { base: { version: 1 }, criterionId: "cost" };
+  const response = await request(app).post("/finished/123/experimental-lab/slider-curve").send(body);
+  expect(response.status).toBe(200);
+  expect(response.body.data).toEqual({ version: 1, samples: [] });
+  expect(getTopsisSliderCurve).toHaveBeenCalledWith({ issueId: "123", userId: "user", body });
 });
