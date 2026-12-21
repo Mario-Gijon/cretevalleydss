@@ -4,6 +4,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
+from api.routers.edas_sensitivity import router as edas_sensitivity_router
 from api.routers.experimental_lab import router as experimental_lab_router
 from api.routers.health import router as health_router
 from api.routers.model_manifest import router as model_manifest_router
@@ -77,6 +78,7 @@ def create_application() -> FastAPI:
     app.include_router(system_router)
     app.include_router(results_analysis_router)
     app.include_router(experimental_lab_router)
+    app.include_router(edas_sensitivity_router)
     app.include_router(models_router)
 
     def custom_openapi():

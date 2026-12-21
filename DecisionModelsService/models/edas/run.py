@@ -1,65 +1,52 @@
-"""EDAS model implementation for API execution."""
-
-from typing import Any
-
+"""Adapt expert matrices to the numeric EDAS contract."""
+from fractions import Fraction
 import numpy as np
-from pyDecision.algorithm import edas_method
-
-from utils.clean_matrix import clean_matrix
 from utils.get_plots_graphics_from_matrices import get_plots_graphics_from_matrices
+from .numeric_contract import number, numeric_edas, ratio
 
 
-def _ensure_valid_scores(scores: np.ndarray, expected_length: int) -> list[float]:
-    if scores.ndim != 1:
-        raise ValueError("EDAS returned an invalid score array")
-
-    if scores.shape[0] != expected_length:
-        raise ValueError("EDAS score length does not match the number of alternatives")
-
-    if not np.all(np.isfinite(scores)):
-        raise ValueError("EDAS returned non-finite scores")
-
-    return [float(score) for score in scores.tolist()]
+def collective_exact(matrices):
+    rows = list(matrices.values())
+    if not rows or not rows[0] or not rows[0][0] or any(
+        len(x) != len(rows[0]) or any(len(r) != len(rows[0][0]) for r in x) for x in rows
+    ):
+        raise ValueError("EDAS requires equally sized expert matrices")
+    return [[sum(number(x[i][j]) for x in rows) / len(rows) for j in range(len(rows[0][0]))]
+            for i in range(len(rows[0]))]
 
 
-def run_edas(
-    matrices: dict[str, list[list[float]]],
-    weights: list[float],
-    criterion_type: list[str],
-) -> dict[str, Any]:
-    matrices_np = [np.array(matrix, dtype=float) for matrix in matrices.values()]
-    collective_matrix = np.mean(matrices_np, axis=0)
+def calculate_evidence(exact, weights, criterion_type, alternative_ids, criterion_ids):
+    if (len(set(alternative_ids)) != len(alternative_ids) or len(set(criterion_ids)) != len(criterion_ids)
+            or len(exact) != len(alternative_ids) or len(weights) != len(criterion_ids)):
+        raise ValueError("EDAS requires unique matching alternative and criterion identifiers")
+    result = numeric_edas(exact, weights, criterion_type, alternative_ids)
+    collective = [[float(v) for v in row] for row in exact]
+    # Retain the historical cleaned matrix shape while keeping full criterion
+    # evidence for the average-distance calculations.
+    retained = [j for j in range(len(weights)) if any(row[j] != exact[0][j] for row in exact[1:])] or list(range(len(weights)))
+    evidence = {"version": 1, "alternativeIds": list(alternative_ids), "criterionIds": list(criterion_ids),
+                "directions": list(criterion_type), "weights": [float(w) for w in weights],
+                "exactMatrix": [[ratio(v) for v in row] for row in exact],
+                "exactScores": result.pop("exactScores"), "ranks": result.pop("ranks"),
+                "status": result.pop("status"), "leaderIndices": result.pop("leaderIndices"),
+                "lastIndices": result.pop("lastIndices")}
+    evidence["leaderIds"] = [alternative_ids[i] for i in evidence["leaderIndices"]]
+    evidence["lastIds"] = [alternative_ids[i] for i in evidence["lastIndices"]]
+    order, scores = result.pop("order"), result.pop("scores")
+    return {"collective_matrix": collective, "matrix_used": [[row[j] for j in retained] for row in collective],
+            "weights_used": [float(weights[j]) for j in retained], "collective_scores": scores,
+            "collective_ranking": order, "a_s": scores, "edasRanking": evidence, "edasDistances": result}
 
-    matrix_clean, weights_clean, criteria_clean = clean_matrix(
-        collective_matrix,
-        weights,
-        criterion_type,
-    )
 
-    a_s = edas_method(
-        matrix_clean,
-        criteria_clean,
-        weights_clean,
-        graph=False,
-        verbose=False,
-    )
-
-    scores_np = np.array(a_s, dtype=float)
-    collective_scores = _ensure_valid_scores(
-        scores_np,
-        expected_length=matrix_clean.shape[0],
-    )
-
-    return {
-        "collective_matrix": collective_matrix.tolist(),
-        "matrix_used": matrix_clean.tolist(),
-        "collective_scores": collective_scores,
-        "collective_ranking": np.argsort(scores_np)[::-1].tolist(),
-        "a_s": collective_scores,
-        "weights_used": np.array(weights_clean, dtype=float).tolist(),
-        "plots_graphic": get_plots_graphics_from_matrices(
-            matrices_np,
-            collective_matrix,
-            method="MDS",
-        ),
-    }
+def run_edas(matrices, weights, criterion_type, alternative_ids, criterion_ids):
+    exact = collective_exact(matrices)
+    result = calculate_evidence(exact, weights, criterion_type, alternative_ids, criterion_ids)
+    collective = result["collective_matrix"]
+    mats = [np.array(x, dtype=float) for x in matrices.values()]
+    if mats and all(np.array_equal(x, np.array(collective)) for x in mats):
+        plots = {"expert_points": [[0.0, 0.0] for _ in mats], "collective_point": [0.0, 0.0]}
+    elif mats:
+        plots = get_plots_graphics_from_matrices(mats, np.array(collective), method="MDS")
+    else:
+        plots = {}
+    return {**result, "plots_graphic": plots}
