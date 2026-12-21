@@ -340,8 +340,8 @@ describe("VisualizationsPanel", () => {
     expect(screen.getByRole("button", { name: "DISTANCES" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("projected-distance-bars")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reset zoom" })).not.toBeInTheDocument();
-    const matrix = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
-    expect(within(matrix).getByText("0.23")).toBeInTheDocument();
+    const matrix = screen.getByRole("table", { name: "Alternative relationships distance matrix" });
+    expect(within(matrix).getAllByText("0.23")).toHaveLength(2);
     expect(screen.getByText("Round 1")).toBeInTheDocument();
     expect(screen.getByTestId("alternative-relationships-section")).toBeInTheDocument();
     const primaryRow = screen.getByTestId("general-visualization-primary-row");
@@ -463,13 +463,13 @@ describe("VisualizationsPanel", () => {
       }}
     /></ThemeProvider>);
 
-    const matrices = screen.getAllByRole("table", { name: "Triangular alternative relationships matrix" });
+    const matrices = screen.getAllByRole("table", { name: "Alternative relationships distance matrix" });
     expect(matrices).toHaveLength(2);
-    expect(within(matrices[0]).getByText("0.7")).toBeInTheDocument();
-    expect(within(matrices[1]).getByText("0.4")).toBeInTheDocument();
+    expect(within(matrices[0]).getAllByText("0.7")).toHaveLength(2);
+    expect(within(matrices[1]).getAllByText("0.4")).toHaveLength(2);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Phase" }));
     fireEvent.click(screen.getByRole("option", { name: "Initial" }));
-    expect(within(screen.getAllByRole("table", { name: "Triangular alternative relationships matrix" })[0]).getByText("0.2")).toBeInTheDocument();
+    expect(within(screen.getAllByRole("table", { name: "Alternative relationships distance matrix" })[0]).getAllByText("0.2")).toHaveLength(2);
   });
 
   it("renders partial relationship data with missing pairs distinct from zero", () => {
@@ -493,9 +493,9 @@ describe("VisualizationsPanel", () => {
       visualizations={{ mode: "single", consensus: { enabled: false } }}
     /></ThemeProvider>);
 
-    const matrix = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
-    expect(within(matrix).getByText("0")).toBeInTheDocument();
-    expect(within(matrix).getAllByText("—")).toHaveLength(2);
+    const matrix = screen.getByRole("table", { name: "Alternative relationships distance matrix" });
+    expect(within(matrix).getAllByText("0")).toHaveLength(5);
+    expect(within(matrix).getAllByText("—")).toHaveLength(4);
     expect(screen.getByText(/Unavailable pairs are shown with a dash/)).toBeInTheDocument();
   });
 
@@ -519,7 +519,7 @@ describe("VisualizationsPanel", () => {
       visualizations={{ mode: "single", consensus: { enabled: false } }}
     /></ThemeProvider>);
 
-    expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Alternative relationships distance matrix" })).toBeInTheDocument();
     expect(screen.getByText(/All displayed distances are zero/)).toBeInTheDocument();
   });
 
@@ -540,7 +540,7 @@ describe("VisualizationsPanel", () => {
       visualizations={{ mode: "single", consensus: { enabled: false } }}
     /></ThemeProvider>);
 
-    expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Alternative relationships distance matrix" })).toBeInTheDocument();
     expect(screen.getByText(/All displayed distances are zero/)).toBeInTheDocument();
 
     rerender(<ThemeProvider theme={createTheme()}><VisualizationsPanel
@@ -584,10 +584,10 @@ describe("VisualizationsPanel", () => {
       visualizations={{ mode: "single", consensus: { enabled: false } }}
     /></ThemeProvider>);
 
-    const matrix = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
-    expect(within(matrix).getAllByRole("row")).toHaveLength(12);
-    expect(within(matrix).getAllByText("0.083")).toHaveLength(11);
-    expect(within(matrix).getByText(/Alternative 11 with a deliberately long/)).toBeInTheDocument();
+    const matrix = screen.getByRole("table", { name: "Alternative relationships distance matrix" });
+    expect(within(matrix).getAllByRole("row")).toHaveLength(13);
+    expect(within(matrix).getAllByText("0.083")).toHaveLength(22);
+    expect(within(matrix).getByRole("rowheader", { name: /Alternative 11 with a deliberately long/ })).toBeInTheDocument();
   });
 
   it("shows only the available map without a selector when distances are unavailable", () => {

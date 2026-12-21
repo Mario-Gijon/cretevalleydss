@@ -66,7 +66,7 @@ export function buildRelationshipViews(execution) {
       }
     }
     const values = alternatives.map((row) => alternatives.map((column) =>
-      row.key === column.key ? null : Math.abs(row.score - column.score)));
+      row.key === column.key ? 0 : Math.abs(row.score - column.score)));
     return { phase, view: { matrix, absoluteMatrix: { rows: matrix.data.rows, values },
       map: { alternatives, pairs, rangeZero: range === 0, rangeDegenerate: range > 0 && range <= 1e-12 } } };
   });

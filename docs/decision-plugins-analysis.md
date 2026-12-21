@@ -99,13 +99,19 @@ internal view key remains `models`.
   criterion direction; Benefit/Cost labels remain meaningful. Alternative
   Relationships (Distance Matrix and Distance Bars) shows distance **between
   final scores**, not similarity of multicriteria profiles. All compatible
-  executions use `TriangularRelationshipMatrix`, with one cell per verified
-  unordered pair, stable alternative IDs, a model-appropriate distance label
-  and up to three visible decimals. Missing or conflicting pairs remain
-  unavailable. The adapter may supply verified absolute distances plus a
-  compatible Detail/Full scale; otherwise the stored execution-relative
-  distances keep their own scale. Equal styling does not imply equal units. Keep Detail and
-  Full scales honest and shared only when compatible. The separate closeness
+  executions use `RelationshipDistanceMatrix` over the reusable
+  `AnalyticalMatrixTable` and `MatrixValue`. Use a full square matrix in
+  General Analysis: same alternatives in both axes, zero self-distances and
+  matching reciprocal entries only for verified symmetric pairs. Missing or
+  conflicting pairs stay unavailable. Use at most three visible decimals.
+  The adapter supplies the verified distance values and units, not presentation;
+  TOPSIS may use its Detail/Full scale, others keep verified execution-relative
+  distances when absolute units are not supported. Share scales only when
+  comparable. The generic table accepts distinct rows and columns for rectangular
+  heatmaps and does not infer a diagonal or reciprocal values.
+  Expert–Collective Relationships is also shared in General Analysis: its Map
+  and Distances use validated projection capabilities, not this matrix.
+  The separate closeness
   bar is omitted from Analysis because the ranking already reports it.
 - **Weight Sensitivity is read-only.** Place it at the end of Alternative
   evaluation for the eligible official base. Use the criterion selector and

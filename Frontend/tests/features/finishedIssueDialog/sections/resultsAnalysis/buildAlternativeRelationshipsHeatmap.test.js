@@ -16,7 +16,7 @@ const pair = (leftAlternativeId, rightAlternativeId, relativeSeparation) => ({
 });
 
 describe("buildAlternativeRelationshipsHeatmap", () => {
-  it("adapts two alternatives into a symmetric heatmap with a non-comparison diagonal", () => {
+  it("adapts two alternatives into a symmetric heatmap with a zero diagonal", () => {
     const result = buildAlternativeRelationshipsHeatmap({
       phase: 0,
       alternatives: alternatives(2),
@@ -26,8 +26,8 @@ describe("buildAlternativeRelationshipsHeatmap", () => {
     expect(result.type).toBe("heatmap");
     expect(result.phase).toBe(0);
     expect(result.scale).toEqual({ kind: "sequential", min: 0, max: 1, valuePrecision: 3 });
-    expect(result.data.values).toEqual([[null, 0.23], [0.23, null]]);
-    expect(result.data.details[0][0]).toEqual({ note: "Same alternative; no pairwise comparison." });
+    expect(result.data.values).toEqual([[0, 0.23], [0.23, 0]]);
+    expect(result.data.details[0][0]).toEqual({ note: "Distance from an alternative to itself." });
     expect(result.allScoresEqual).toBe(false);
   });
 
@@ -66,10 +66,18 @@ describe("buildAlternativeRelationshipsHeatmap", () => {
       ],
     });
 
-    expect(result.data.values).toEqual([[null, 0, null], [0, null, 0.7], [null, 0.7, null]]);
+    expect(result.data.values).toEqual([[0, 0, null], [0, 0, 0.7], [null, 0.7, 0]]);
     expect(result.data.details[0][1]).toEqual({ valuePrecision: 3 });
     expect(result.data.details[0][2]).toEqual({ note: "No valid comparable score pair is available." });
     expect(result.hasMissingPairs).toBe(true);
+  });
+
+  it("does not copy conflicting directed evidence to either side", () => {
+    const result = buildAlternativeRelationshipsHeatmap({
+      alternatives: alternatives(3),
+      pairs: [pair("a1", "a2", 0.2), pair("a2", "a1", 0.5), pair("a1", "a3", 0.7)],
+    });
+    expect(result.data.values).toEqual([[0, null, 0.7], [null, 0, null], [0.7, null, 0]]);
   });
 
   it("supports reversed pair order and identifies equal-score phases", () => {
@@ -78,7 +86,7 @@ describe("buildAlternativeRelationshipsHeatmap", () => {
       pairs: [pair("a2", "a1", 0), pair("a3", "a1", 0), pair("a3", "a2", 0)],
     });
 
-    expect(result.data.values).toEqual([[null, 0, 0], [0, null, 0], [0, 0, null]]);
+    expect(result.data.values).toEqual([[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
     expect(result.allScoresEqual).toBe(true);
   });
 

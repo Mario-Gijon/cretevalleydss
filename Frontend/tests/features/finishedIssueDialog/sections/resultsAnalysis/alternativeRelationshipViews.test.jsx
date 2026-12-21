@@ -43,7 +43,7 @@ describe("alternative relationships", () => {
     expect(buttons[0]).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(buttons[1]);
     expect(buttons[1]).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getAllByRole("table", { name: "Triangular alternative relationships matrix" })).toHaveLength(3);
+    expect(screen.getAllByRole("table", { name: "Alternative relationships distance matrix" })).toHaveLength(3);
     fireEvent.click(within(group).getByRole("button", { name: "Distance Bars" }));
     expect(screen.getAllByRole("combobox", { name: "Alternative" })).toHaveLength(3);
     expect(screen.getByText("Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative.")).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe("alternative relationships", () => {
 
   it("keeps generic fallback in mixed comparisons", () => {
     render(<AlternativeRelationshipsVisualization executions={[fixture(), fixture("other", [[0.6, 0.2]], "topsis_2tuple")]} />);
-    expect(screen.getAllByRole("table", { name: "Triangular alternative relationships matrix" })).toHaveLength(2);
+    expect(screen.getAllByRole("table", { name: "Alternative relationships distance matrix" })).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Distance Bars" }));
     expect(screen.getByRole("combobox", { name: "Alternative" })).toBeInTheDocument();
   });
@@ -96,19 +96,31 @@ describe("alternative relationships", () => {
   });
 
   it.each(["topsis", "vikor", "borda", "edas", "aras", "waspas", "marcos", "promethee_vi"])(
-    "renders one cell per verified pair through the shared table for %s", (model) => {
+    "renders the same complete symmetric matrix through the shared table for %s", (model) => {
       const problem = fixture("same", [[0.941234567, 0.33, 0.2]], model);
       render(<AlternativeRelationshipsVisualization executions={[problem]} />);
-      const table = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
+      const table = screen.getByRole("table", { name: "Alternative relationships distance matrix" });
       const cells = within(table).getAllByLabelText(/distance:/i);
-      expect(cells).toHaveLength(3);
-      expect(cells[0]).toHaveTextContent(model === "topsis" ? "0.611" : "0.825");
-      expect(cells[0]).toHaveAccessibleName(model === "topsis"
-        ? "Alternative 1, Alternative 0. Score distance: 0.611"
-        : "Alternative 1, Alternative 0. Relative distance: 0.825");
-      expect(within(table).queryByLabelText(/Alternative 0, Alternative 0/)).not.toBeInTheDocument();
+      expect(cells).toHaveLength(9);
+      expect(cells[1]).toHaveTextContent(model === "topsis" ? "0.611" : "0.825");
+      expect(cells[1].textContent).toBe(cells[3].textContent);
+      expect(cells[1]).toHaveAccessibleName(model === "topsis"
+        ? "Alternative 0, Alternative 1. Score distance: 0.611"
+        : "Alternative 0, Alternative 1. Relative distance: 0.825");
+      expect([cells[0], cells[4], cells[8]].map((cell) => cell.textContent)).toEqual(["0", "0", "0"]);
     },
   );
+
+  it("paginates both axes independently without hiding the reciprocal half", () => {
+    render(<AlternativeRelationshipsVisualization executions={[fixture("large", [scores(13)])]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next columns" }));
+    expect(screen.getByText("Rows 1 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Alternative 12" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Alternative 0, Alternative 12. Score distance: 1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next rows" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous columns" }));
+    expect(screen.getByLabelText(/Alternative 12, Alternative 0. Score distance: 1/)).toBeInTheDocument();
+  });
 
   it("falls back when a relative pair is missing or inconsistent", () => {
     const e = fixture();

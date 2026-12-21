@@ -56,14 +56,14 @@ export const buildAlternativeRelationshipsHeatmap = (phase) => {
 
   const values = alternatives.map((row) =>
     alternatives.map((column) => {
-      if (row.key === column.key) return null;
+      if (row.key === column.key) return 0;
       return pairValues.get(pairKey(row.key, column.key)) ?? null;
     }),
   );
   const details = alternatives.map((row) =>
     alternatives.map((column) => {
       if (row.key === column.key) {
-        return { note: "Same alternative; no pairwise comparison." };
+        return { note: "Distance from an alternative to itself." };
       }
       return pairValues.has(pairKey(row.key, column.key))
         ? { valuePrecision: 3 }

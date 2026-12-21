@@ -5,7 +5,7 @@ import ColorScaleInfo from "../../../../../components/analyticalGraphs/component
 import { buildRelationshipViews, relationshipLeaders, relationshipNeighbors } from "../logic/alternativeRelationshipViews.js";
 import { hasAlternativeRelationshipsVisualization } from "../logic/hasAlternativeRelationshipsVisualization.js";
 import { resultsChartCardSx } from "../resultsChart.styles.js";
-import { formatDistance, relationshipColor, TriangularRelationshipMatrix } from "./RelationshipViews.jsx";
+import { formatDistance, relationshipColor, RelationshipDistanceMatrix } from "./RelationshipViews.jsx";
 import BarAnalyticalGraph from "../../../../../components/analyticalGraphs/components/BarAnalyticalGraph.jsx";
 
 const phaseLabel = (phase) => phase === 0 ? "Initial" : `Round ${phase}`;
@@ -56,7 +56,7 @@ function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, represe
     {map?.rangeZero && <Typography variant="body2">All scores in this result are equal.</Typography>}
     {map && representation === "bars"
       ? <Bars map={map} anchor={anchor} setAnchor={setAnchor} scale={scale} />
-      : <TriangularRelationshipMatrix key={selected.phase.phase}
+      : <RelationshipDistanceMatrix key={selected.phase.phase}
         {...(selected.view.absoluteMatrix || selected.view.matrix.data)}
         scale={map ? scale : 1} detail={map ? detail : true}
         distanceLabel={map ? "Score distance" : "Relative distance"} />}

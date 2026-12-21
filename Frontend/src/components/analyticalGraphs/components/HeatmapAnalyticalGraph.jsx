@@ -1,5 +1,6 @@
 import { Box, Tooltip, Typography } from "@mui/material";
 
+import { AnalyticalMatrixTable, MatrixValue } from "./AnalyticalMatrixTable.jsx";
 import GraphUnavailable from "./GraphUnavailable.jsx";
 
 import { colorFor, topsisCell, divergingColorFor } from "./heatmapColors.js";
@@ -60,34 +61,31 @@ const HeatmapAnalyticalGraph = ({ visualization, accessible = false }) => {
   const center = Number.isFinite(visualization?.scale?.center) ? visualization.scale.center : 0;
   const magnitude = finiteValues.reduce((maximumDeviation, value) => Math.max(maximumDeviation, Math.abs(value - center)), 0);
   if (accessible) return <Box sx={{ width: "100%", overflowX: "auto" }}>
-    <Box component="table" data-testid="heatmap-analytical-graph" aria-label={visualization.title || "Heatmap"}
-      sx={{ width: "100%", minWidth: Math.max(300, 150 + data.columns.length * 105), tableLayout: "fixed",
-        borderCollapse: "separate", borderSpacing: 0.5,
+    <AnalyticalMatrixTable rows={data.rows} columns={data.columns} testId="heatmap-analytical-graph"
+      label={visualization.title || "Heatmap"} cornerSx={{ width: "min(30%, 220px)" }}
+      sx={{ minWidth: Math.max(300, 150 + data.columns.length * 105),
         "& th": { textAlign: "left", overflowWrap: "anywhere", p: 0.75, ...(bordaPoints && { color: "text.primary" }) },
         ...((topsisProfile || alternativeRelationships) && { "& thead th:not(:first-child)": { textAlign: "center" } }),
-        "& td": { textAlign: "center", p: 0.25, verticalAlign: "middle" } }}>
-      <thead><tr><th scope="col" style={{ width: "min(30%, 220px)" }}>Alternative</th>
-        {data.columns.map((column) => <th key={column.key} scope="col">
-          {topsisProfile && <Typography component="span" variant="caption" color={column.direction === "max" ? "success.light" : column.direction === "min" ? "error.light" : "text.secondary"}
-            sx={{ display: "block", fontWeight: 800 }}>{column.direction === "max" ? "Benefit" : column.direction === "min" ? "Cost" : "Direction unavailable"}</Typography>}
-          {column.label || column.key}
-        </th>)}</tr></thead>
-      <tbody>{data.rows.map((row, i) => <tr key={row.key}><th scope="row">{row.label || row.key}</th>
-        {data.columns.map((column, j) => {
-          const value = data.values[i]?.[j];
-          const details = data.details?.[i]?.[j];
-          const description = heatmapTooltipLines({ row, column, value, details }).join("\n");
-          const cell = topsisProfile && Number.isFinite(value) ? topsisCell(value, minimum, maximum) : null;
-          const background = cell?.background || (Number.isFinite(value)
-            ? diverging ? divergingColorFor(value, center, magnitude) : colorFor(value, minimum, maximum) : "action.disabledBackground");
-          return <td key={column.key}><Tooltip title={description}><Box component="span" tabIndex={0} aria-label={description}
-            sx={{ display: "block", p: 1, borderRadius: 1, bgcolor: background, color: cell?.foreground || "#fff", fontWeight: 700 }}>
-            <Box component="span" sx={cell ? {} : { bgcolor: "rgba(0,0,0,.65)", px: 0.5, borderRadius: 0.5 }}>
-              {Number.isFinite(value) ? formatValue(value, precision) : "—"}
-            </Box>
-          </Box></Tooltip></td>;
-        })}</tr>)}</tbody>
-    </Box>
+        "& td": { textAlign: "center", p: 0.25, verticalAlign: "middle" } }}
+      renderColumn={(column) => <>
+        {topsisProfile && <Typography component="span" variant="caption" color={column.direction === "max" ? "success.light" : column.direction === "min" ? "error.light" : "text.secondary"}
+          sx={{ display: "block", fontWeight: 800 }}>{column.direction === "max" ? "Benefit" : column.direction === "min" ? "Cost" : "Direction unavailable"}</Typography>}
+        {column.label || column.key}
+      </>}
+      renderCell={({ row, column, i, j }) => {
+        const value = data.values[i]?.[j];
+        const details = data.details?.[i]?.[j];
+        const description = heatmapTooltipLines({ row, column, value, details }).join("\n");
+        const cell = topsisProfile && Number.isFinite(value) ? topsisCell(value, minimum, maximum) : null;
+        const background = cell?.background || (Number.isFinite(value)
+          ? diverging ? divergingColorFor(value, center, magnitude) : colorFor(value, minimum, maximum) : "action.disabledBackground");
+        return <MatrixValue description={description}
+          sx={{ p: 1, bgcolor: background, color: cell?.foreground || "#fff", fontWeight: 700 }}>
+          <Box component="span" sx={cell ? {} : { bgcolor: "rgba(0,0,0,.65)", px: 0.5, borderRadius: 0.5 }}>
+            {Number.isFinite(value) ? formatValue(value, precision) : "—"}
+          </Box>
+        </MatrixValue>;
+      }} />
   </Box>;
   return <Box data-testid="heatmap-analytical-graph" sx={{ display: "grid", width: topsisProfile || alternativeRelationships ? "fit-content" : truncateLabels || mccAdjustmentMap || twoTupleHeatmap ? "100%" : undefined, gridTemplateColumns: columnTemplate, gap: 0.5 }}>
     <Box />
