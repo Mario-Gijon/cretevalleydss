@@ -3,7 +3,7 @@
 from typing import Any
 
 import numpy as np
-from pyDecision.algorithm import borda_method
+from .evidence import positional_points
 
 from utils.clean_matrix import clean_matrix
 from utils.get_plots_graphics_from_matrices import get_plots_graphics_from_matrices
@@ -12,6 +12,7 @@ from utils.get_plots_graphics_from_matrices import get_plots_graphics_from_matri
 def run_borda(
     matrices: dict[str, list[list[float]]],
     criterion_type: list[str],
+    alternative_ids: list[str],
 ) -> dict[str, Any]:
     """Ejecuta Borda sobre la matriz colectiva de expertos."""
 
@@ -25,15 +26,14 @@ def run_borda(
         criterion_type,
     )
 
-    rank_sum = borda_method(matrix_clean, criteria_clean, graph=False, verbose=False)
-    alternatives_count, criteria_count = matrix_clean.shape
-    borda_points = (criteria_count * (alternatives_count + 1)) - rank_sum
+    _, totals, order, _ = positional_points(matrix_clean.tolist(), criteria_clean.tolist(), alternative_ids)
+    borda_points = [total / 2 for total in totals]
 
     return {
         "collective_matrix": collective_matrix.tolist(),
         "matrix_used": matrix_clean.tolist(),
-        "collective_scores": borda_points.tolist(),
-        "collective_ranking": np.argsort(borda_points)[::-1].tolist(),
+        "collective_scores": borda_points,
+        "collective_ranking": order,
         "plots_graphic": get_plots_graphics_from_matrices(
             matrices_np,
             collective_matrix,

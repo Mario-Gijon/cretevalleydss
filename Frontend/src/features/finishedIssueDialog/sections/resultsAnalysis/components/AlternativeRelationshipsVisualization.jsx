@@ -23,6 +23,7 @@ const ink = (n, detail) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
 };
 const shown = (n) => n > 0 && n < 0.000005 ? "<0.00001" : String(Number(n.toFixed(5)));
+const shownBorda = (n) => String(Number(n.toFixed(3)));
 const pairMap = (map) => new Map(map.pairs.flatMap((p) => [
   [JSON.stringify([p.left, p.right]), p], [JSON.stringify([p.right, p.left]), p],
 ]));
@@ -88,7 +89,7 @@ function Bars({ map, anchor, setAnchor, scale }) {
   </Stack>;
 }
 
-function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, representation, anchor, setAnchor, scale, detail }) {
+function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, representation, anchor, setAnchor, scale, detail, borda }) {
   const id = useId();
   const phases = sourcePhases.filter((entry) => entry.view);
   const selected = phases.find((p) => p.phase.phase === phase) || phases.at(-1);
@@ -100,13 +101,13 @@ function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, represe
         {phases.map((p) => <MenuItem key={p.phase.phase} value={p.phase.phase}>{phaseLabel(p.phase.phase)}</MenuItem>)}
       </Select></FormControl> : null}
     {!map && <>
-      <Typography role="status" variant="body2">Recorded relationships are shown for this result.</Typography>
+      {!borda && <Typography role="status" variant="body2">Recorded relationships are shown for this result.</Typography>}
       <Typography variant="body2" color="text.secondary">
         Lighter means closer. Darker means farther.
         {selected.view.matrix.allScoresEqual && " All distances are zero in this phase."}
         {selected.view.matrix.hasMissingPairs && " Unavailable pairs are shown with a dash."}
       </Typography>
-      <TriangularRelationshipMatrix matrix={selected.view.matrix} map={null} colorForDistance={(value) => ({ background: blue(value, true), foreground: ink(value, true) })} formatValue={shown} />
+      <TriangularRelationshipMatrix matrix={selected.view.matrix} map={null} colorForDistance={(value) => ({ background: blue(value, true), foreground: ink(value, true) })} formatValue={borda ? shownBorda : shown} />
     </>}
     {map?.rangeZero && <Typography variant="body2">All scores in this result are equal.</Typography>}
     {map && (representation === "matrix" ? <Matrix key={selected.phase.phase} map={map} scale={scale} detail={detail} /> :
@@ -129,6 +130,7 @@ export default function AlternativeRelationshipsVisualization({ executions = [],
   const firstMap = first?.phases.find(({ phase }) => phase.phase === selectedPhases[first.execution.key])?.view?.map
     || first?.phases.filter(({ view }) => view?.map).at(-1)?.view?.map;
   const defaultAnchor = firstMap ? relationshipLeaders(firstMap)[0]?.key : null;
+  const allBorda = visible.every(({ execution }) => execution.modelApiKey === "borda");
   if (!visible.length) return null;
   return <Box sx={resultsChartCardSx} data-testid="alternative-relationships-section">
     <Stack spacing={1.5}>
@@ -137,7 +139,9 @@ export default function AlternativeRelationshipsVisualization({ executions = [],
         {maps.length > 0 && representation === "matrix" && <ColorScaleInfo label="Distance color scale"
           colors={[blue(0, effectiveDetail), blue(1, effectiveDetail)]} minimum={shown(0)} maximum={shown(scale)} />}
       </Stack>
-      <Typography variant="body2">{representation === "matrix"
+      <Typography variant="body2">{allBorda
+          ? "Cells show relative differences in total points within each result. Lighter cells indicate closer results."
+          : representation === "matrix"
           ? "Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results."
           : "Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative."}</Typography>
       {maps.length > 0 && <>
@@ -156,7 +160,7 @@ export default function AlternativeRelationshipsVisualization({ executions = [],
         {visible.length > 1 && <Typography variant="subtitle1" fontWeight={700}>{execution.displayLabel || execution.name || "Execution"}</Typography>}
         <ExecutionRelationships phases={phases} phase={selectedPhases[execution.key]} setPhase={(phase) => {
           setSelectedPhases((previous) => ({ ...previous, [execution.key]: phase })); setAnchor(null);
-        }} representation={representation} scale={scale} detail={effectiveDetail} anchor={anchor ?? defaultAnchor} setAnchor={setAnchor} />
+        }} representation={representation} scale={scale} detail={effectiveDetail} anchor={anchor ?? defaultAnchor} setAnchor={setAnchor} borda={execution.modelApiKey === "borda"} />
       </Box>)}
     </Stack>
   </Box>;

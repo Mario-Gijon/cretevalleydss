@@ -37,6 +37,7 @@ import CriterionSensitivity from "./CriterionSensitivity.jsx";
 import VikorSensitivityPanel from "./VikorSensitivityPanel.jsx";
 import VisualizationUnavailableState from "./VisualizationUnavailableState.jsx";
 import VisualizationReadingGuide from "./VisualizationReadingGuide.jsx";
+import BordaCriterionPoints from "./BordaCriterionPoints.jsx";
 
 const cardSx = resultsChartCardSx;
 const chartFrameSx = {
@@ -613,6 +614,9 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
 
 const VisualizationPane = ({ descriptor, execution, index, compactTitle }) => {
   const { chartHeight, chartMinWidth } = buildVisualizationLayout([descriptor])[0];
+  if (descriptor?.key === "borda-criterion-points" && Number.isFinite(descriptor.totalMax)
+    && Array.isArray(descriptor.data?.rows) && Array.isArray(descriptor.data?.columns) && Array.isArray(descriptor.data?.values))
+    return <BordaCriterionPoints descriptor={descriptor} />;
   return <Box key={typeof descriptor?.key === "string" && descriptor.key ? descriptor.key : `${execution.key}-visualization-${index}`} data-testid="alternative-evaluation-visualization-pane" sx={{ minWidth: 0, width: "100%" }}>
     <AnalyticalGraph dataView="analysis" visualization={descriptor} chartHeight={chartHeight} chartMinWidth={chartMinWidth} titleVariant={compactTitle ? "subtitle1" : "h6"} />
   </Box>;

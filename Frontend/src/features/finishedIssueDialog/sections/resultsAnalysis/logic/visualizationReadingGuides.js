@@ -63,7 +63,7 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
   ),
   "borda-criterion-points": guide(
     "Points by criterion",
-    "Rows are alternatives and columns are retained criteria. Each cell shows position points, from 1 to the number of alternatives. More points mean a better position on that criterion. Compare rows to see where options gain or lose points. Raw evaluation gaps do not change points unless the order changes.",
+    "Rows are alternatives and columns are retained criteria. More points mean a better position on that criterion. Tied positions share their points. Compare rows to see where options gain or lose points. Raw evaluation gaps do not change points unless the order changes.",
   ),
   "vikor-s-r": guide(
     "Overall and largest shortfalls",

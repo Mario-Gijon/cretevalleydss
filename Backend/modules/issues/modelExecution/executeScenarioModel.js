@@ -1,4 +1,6 @@
 import { executeTrackedDecisionModelRequest } from "./executionEvidence.js";
+import { isValidBordaRankingEvidence } from "./validateBordaRankingEvidence.js";
+import { createInternalError } from "../../../utils/common/errors.js";
 import { normalizeModelExecutionResult } from "./normalizeModelExecutionResult.js";
 
 const SCENARIO_NORMALIZATION_MESSAGES = {
@@ -33,15 +35,26 @@ export const executeScenarioModel = async ({
     errorMessage: "Scenario model execution failed",
     decisionModelsServiceBaseUrl,
     httpClient,
-    normalize: async (modelOutput) => normalizeModelExecutionResult({
-    result: modelOutput,
-    messages: SCENARIO_NORMALIZATION_MESSAGES,
-    options: {
-      requireResultObject: false,
-      validateAlternativeIdType: false,
-      enforceRankOrdering: false,
+    normalize: async (modelOutput) => {
+      if (targetRuntimeSnapshot.targetApiModelKey === "borda" && modelOutput?.rawOutput?.bordaRanking != null
+        && ![1, 2].includes(modelOutput.rawOutput.bordaRanking.version)) {
+        throw createInternalError("Unsupported Borda ranking evidence", { field: "result.rawOutput.bordaRanking" });
+      }
+      const bordaV2 = targetRuntimeSnapshot.targetApiModelKey === "borda" && modelOutput?.rawOutput?.bordaRanking?.version === 2;
+      if (bordaV2 && !isValidBordaRankingEvidence(modelOutput)) {
+        throw createInternalError("Invalid Borda ranking evidence", { field: "result.rawOutput.bordaRanking" });
+      }
+      return normalizeModelExecutionResult({
+        result: modelOutput,
+        messages: SCENARIO_NORMALIZATION_MESSAGES,
+        options: {
+          requireResultObject: false,
+          validateAlternativeIdType: false,
+          enforceRankOrdering: bordaV2,
+          allowTies: bordaV2,
+        },
+      });
     },
-  }),
   });
   const standardResult = tracked.result;
 

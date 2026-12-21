@@ -286,7 +286,7 @@ const InterpretationPanel = ({ executions = [] }) => {
                 const borda = stage.key === "alternativeEvaluation"
                   && (entry?.apiModelKey ?? execution.modelApiKey) === "borda";
                 const interpretation = borda
-                  ? entry?.analysis?.facts?.interpretationFormat === "borda-report-v1"
+                  ? ["borda-report-v1", "borda-report-v2"].includes(entry?.analysis?.facts?.interpretationFormat)
                     && entry.analysis.facts.sourcePhase === execution.sourcePhase
                     ? entry.analysis.interpretation
                     : "The saved execution does not verify criterion positions. Its recorded order remains available, but criterion contributions cannot be established."

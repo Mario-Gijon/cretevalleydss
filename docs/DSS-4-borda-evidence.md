@@ -1,51 +1,59 @@
 # DSS-4 Borda evidence
 
-## Calculation and scope
+## Calculation
 
-The existing provider averages expert evaluations for each alternative and
-criterion, then ranks alternatives within each retained criterion. Benefit
-criteria prefer higher values and cost criteria prefer lower values. With n
-alternatives, the positions receive n through 1 points. The unweighted sum is
-the recorded score. Experts do not submit ranked ballots. Differences in raw
-values have no effect on points unless the order changes.
+Borda averages expert evaluations for each alternative and criterion before
+assigning unweighted positional points to the collective values. Higher benefit
+values and lower cost values receive more points. With n alternatives, the
+positions receive n through 1 points. Equal collective values share the mean
+of the points for their occupied positions. Equal totals receive the same
+competition rank, with the next rank skipping the occupied positions. IDs
+order rows within a shared rank for stable display only.
 
-The existing matrix cleaner removes constant columns when any column varies.
-When all columns are constant, it retains them all. The provider assigns
-positions using two successive array sorts. Equal criterion values therefore
-receive distinct positions that can depend on row order. No new rule for
-weak rankings is introduced. Equal total points also retain the provider's
-recorded ordinal row order without treating it as a preference between equals.
+The existing cleaner removes constant columns if any column varies. If all
+columns are constant, it retains all of them. Points are calculated in doubled
+integers, so half-points and equality are exact. No displayed rounding is used
+to decide a tie. Differences in raw evaluation size do not affect points unless
+the order changes. Experts do not submit ranked ballots.
 
-For example, the mixed benefit/cost/benefit matrix
-`[[9,4,4],[7,2,7],[4,9,9],[2,6,2]]` gives A/B/C/D totals
-`[9,10,7,4]`. For `[[7,5],[7,6],[3,7]]` with benefit/cost, the
-observed native totals are `[6,4,2]`. Reordering the first two alternatives
-while retaining their identities produces `[5,5,2]` in the new B/A/C order.
-The order-dependent result is retained. The strict positional sources do not
-settle a policy for equal criterion values.
+For benefit/cost rows A=(7,5), B=(7,6), C=(3,7), the points are
+A=(2.5,3), B=(2.5,2), C=(1,1). Totals are 5.5, 4.5, 2 in any row order.
+For benefit/benefit rows (3,2), (2,3), (1,1), totals are 5, 5, 2 and
+ranks are 1, 1, 3. The strict mixed example
+`[[9,4,4],[7,2,7],[4,9,9],[2,6,2]]` gives 9, 10, 7, 4 for
+benefit/cost/benefit.
 
-## Evidence and presentation
+## Version and presentation
 
-New executions carry a versioned `bordaRanking` record in raw output. The
-record is checked against the native matrix, directions, points, scores and
-order. Strict criterion positions and distinct totals support ranking tones
-and a criterion-points chart. Strict criterion positions with equal totals
-support the points chart and an explanation of the equality, but no ranking
-tones or inferred shared ranks. Equal values on a retained criterion do not
-support a points chart or substantive lead. Legacy or inconsistent evidence
-falls back to the recorded result without inferred contributions. These
-unverified results use neutral styling, with no leading or tied group implied.
-Generic ranking claims and relationship views are suppressed when the ranking
-cannot be verified.
+New executions carry `bordaRanking.version = 2` in raw output. The service and
+backend independently check the collective matrix, retained columns,
+directions, doubled points, totals, order and ranks. The Borda-specific
+normalization permits these verified shared ranks without changing the general
+v1/v2 guards. Stage and ordinary compatible scenario results retain the
+evidence. Historical v1 results and unmarked results are never rewritten or
+reinterpreted as v2. The old provider's double sort could assign different
+points to equal values depending on input order. For the first example it
+could yield 6, 4, 2 or, after swapping A and B, 5, 5, 2 in B/A/C order.
+The v1 analysis continues to report that limitation.
 
-No historical result is rewritten. The calculation, catalog, issue creation,
-scenario compatibility rules and other models remain unchanged. Borda has no
-Experimental Lab or sensitivity workflow.
+Verified v2 results support shared-rank colors, the triangular relationship
+matrix, and a criterion-points heatmap or stacked bars in official rank order.
+Each bar uses the same points scale within its result. Unverified evidence
+retains the recorded result without inferred contributions. Interpretation
+compares criterion positions and only describes individual submissions when
+their numeric mean matches the frozen collective matrix. Such a comparison
+does not establish expert influence or consensus.
+
+Borda remains unweighted and has no Experimental Lab or sensitivity workflow.
+No catalog, historical record, generic scenario compatibility policy or other
+model calculation changes.
 
 ## Checks
 
-Focused isolated tests cover the strict mixed oracle, expert averaging,
-order-dependent criterion ties, equal totals, constant columns, one criterion,
-legacy and altered evidence, escaping, in-process model and analysis routes,
-existing scenario guards, and shared UI and comparison regressions. The
-separate [T0 closure](DSS-4-t0-closure.md) records baseline failures.
+Focused isolated tests cover the fraction oracle across permutations,
+benefit/cost directions, partial and complete ties, constant columns,
+duplicate names and IDs, versioned evidence, Markdown escaping, route
+responses, persistence and existing scenario guards. UI tests cover verified
+ranking colors, both point views, keyboard focus, light/dark styling and
+comparison regressions. The separate [T0 closure](DSS-4-t0-closure.md) records
+the earlier baseline checks.

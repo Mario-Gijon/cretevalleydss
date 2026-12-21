@@ -1,7 +1,7 @@
 """Describe only the frozen, verified positional evidence of the selected run."""
 import re
 
-from ..evidence import build_borda_evidence
+from ..evidence import build_borda_evidence, build_legacy_borda_evidence
 
 
 def escaped(value):
@@ -40,7 +40,11 @@ def evidence_for(context):
     stored = raw.get("bordaRanking") if isinstance(raw, dict) else None
     if not isinstance(stored, dict):
         return base
-    expected = build_borda_evidence(raw, [x["id"] for x in alternatives], [x["id"] for x in criteria], directions)
+    version = stored.get("version")
+    if version not in (1, 2):
+        return base
+    builder = build_borda_evidence if version == 2 else build_legacy_borda_evidence
+    expected = builder(raw, [x["id"] for x in alternatives], [x["id"] for x in criteria], directions)
     if expected is None or stored != expected:
         return base
     ranking = (result.get("standardResult") or {}).get("rankedAlternatives")
@@ -48,10 +52,10 @@ def evidence_for(context):
         return base
     for rank, (i, row) in enumerate(zip(expected["order"], ranking), 1):
         if (not isinstance(row, dict) or row.get("alternativeId") != alternatives[i]["id"]
-                or row.get("name") != alternatives[i]["name"] or row.get("rank") != rank
+                or row.get("name") != alternatives[i]["name"] or row.get("rank") != (expected["ranks"][i] if version == 2 else rank)
                 or row.get("score") != expected["scores"][i]):
             return base
-    base.update(status=expected["status"], available=True, reason=None,
+    base.update(evidenceVersion=version, status=expected["status"], available=True, reason=None,
                 omittedCriteriaCount=len(criteria) - len(expected["retainedCriterionIds"]),
                 criteria=[{"id": c["id"], "name": c["name"], "direction": d}
                           for c, d in zip(criteria, directions) if c["id"] in expected["retainedCriterionIds"]])
@@ -61,6 +65,7 @@ def evidence_for(context):
                                 if c["id"] in expected["retainedCriterionIds"]
                                 and len({row[j] for row in matrix}) < len(matrix)]
     base["items"] = [{"id": a["id"], "name": a["name"], "score": expected["scores"][i],
+                      **({"rank": expected["ranks"][i]} if version == 2 else {}),
                       **({"points": expected["points"][i]} if "points" in expected else {})}
                      for i, a in enumerate(alternatives)]
     return base
@@ -68,6 +73,9 @@ def evidence_for(context):
 
 def analyze_issue(context):
     facts = evidence_for(context)
+    if facts.get("evidenceVersion") == 2:
+        from .report_v2 import analyze_verified
+        return analyze_verified(context, facts)
     cards, sections = [], []
     def add(kind, title, text):
         cards.append({"kind": kind, "title": title, "text": text})

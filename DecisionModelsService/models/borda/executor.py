@@ -106,6 +106,10 @@ def _borda_input(payload: GenericModelExecutionRequest) -> dict[str, Any]:
         expert_key_fn=_expert_key,
         evaluation_value_fn=_evaluation_value,
     )
+    for field in ("alternative_ids", "criterion_ids"):
+        ids = extracted[field]
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"Borda requires unique {field}")
 
     return {
         **extracted,
@@ -150,24 +154,20 @@ def _borda_output(
             raise ValueError("Borda collective_ranking contains out-of-range index")
         ranking_indexes_normalized.append(alternative_index)
 
-    scores_by_alternative: dict[str, float] = {}
-    for index, score in enumerate(collective_scores):
-        if index >= len(alternative_names):
-            break
-        scores_by_alternative[alternative_names[index]] = float(score)
-
     if len(ranking_indexes_normalized) == 0:
         raise ValueError("Borda output collective_ranking is empty")
 
     ranked_alternatives = []
+    evidence = run_result.get("bordaRanking")
+    ranks = evidence["ranks"] if isinstance(evidence, dict) and evidence.get("version") == 2 else None
     for rank_position, alternative_index in enumerate(ranking_indexes_normalized, start=1):
         alternative_name = alternative_names[alternative_index]
         ranked_alternatives.append(
             {
                 "alternativeId": alternative_ids[alternative_index],
                 "name": alternative_name,
-                "score": float(scores_by_alternative[alternative_name]),
-                "rank": rank_position,
+                "score": float(collective_scores[alternative_index]),
+                "rank": ranks[alternative_index] if ranks else rank_position,
             }
         )
 
@@ -193,14 +193,16 @@ def execute_borda(
         results = run_borda(
             execution_input["matrices"],
             criterion_type=execution_input["criterion_directions"],
+            alternative_ids=execution_input["alternative_ids"],
         )
 
         evidence = build_borda_evidence(
             results, execution_input["alternative_ids"], execution_input["criterion_ids"],
             execution_input["criterion_directions"],
         )
-        if evidence is not None:
-            results["bordaRanking"] = evidence
+        if evidence is None:
+            raise ValueError("Borda output could not be verified")
+        results["bordaRanking"] = evidence
 
         return success_response(
             "Borda executed successfully",

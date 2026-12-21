@@ -1,5 +1,6 @@
 import { normalizeModelExecutionResult } from "./normalizeModelExecutionResult.js";
 import { createInternalError } from "../../../utils/common/errors.js";
+import { isValidBordaRankingEvidence } from "./validateBordaRankingEvidence.js";
 import { isValidVikorRankingEvidence } from "./validateVikorRankingEvidence.js";
 
 export const buildIssueModelExecutionResult = ({
@@ -14,8 +15,16 @@ export const buildIssueModelExecutionResult = ({
   if (hasVikorRanking && !isValidVikorRankingEvidence(result)) {
     throw createInternalError("Invalid VIKOR ranking evidence", { field: "result.rawOutput.vikorRanking" });
   }
+  const hasBordaRanking = issue.apiModelKey === "borda" && result?.rawOutput?.bordaRanking?.version === 2;
+  if (issue.apiModelKey === "borda" && result?.rawOutput?.bordaRanking != null
+    && ![1, 2].includes(result.rawOutput.bordaRanking.version)) {
+    throw createInternalError("Unsupported Borda ranking evidence", { field: "result.rawOutput.bordaRanking" });
+  }
+  if (hasBordaRanking && !isValidBordaRankingEvidence(result)) {
+    throw createInternalError("Invalid Borda ranking evidence", { field: "result.rawOutput.bordaRanking" });
+  }
   const normalizedResult = normalizeModelExecutionResult({
-    result, options: { allowTies: issue.inputContractVersion === 2 || hasVikorRanking },
+    result, options: { allowTies: issue.inputContractVersion === 2 || hasVikorRanking || hasBordaRanking },
   });
 
   return {

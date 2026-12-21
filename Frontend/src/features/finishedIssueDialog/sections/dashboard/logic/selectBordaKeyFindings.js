@@ -8,7 +8,7 @@ export function selectBordaKeyFindings(payload, execution) {
   const facts = stage?.apiModelKey === "borda" ? stage.analysis?.facts : null;
   const cards = facts?.keyFindings;
   const text = (value) => typeof value === "string" && value.trim().length > 0;
-  if (facts?.interpretationFormat === "borda-report-v1" && facts.sourcePhase === execution.sourcePhase
+  if (["borda-report-v1", "borda-report-v2"].includes(facts?.interpretationFormat) && facts.sourcePhase === execution.sourcePhase
     && Array.isArray(cards) && cards.length === 3 && cards.every((c) => c && text(c.kind) && text(c.title) && text(c.text))
     && new Set(cards.map((c) => c.kind)).size === 3) return cards;
   return [

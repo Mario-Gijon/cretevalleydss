@@ -55,7 +55,7 @@ export function selectRankingDecoration(payload, execution, ranking) {
     ?? execution?.model?.technical?.apiModelKey;
   if (key === "borda") {
     const ranks = selectBordaDecoration(execution, ranking);
-    return ranks ? makeRankingDecoration(ranking, ranks) : { neutral: true, leaderIds: [], lastIds: [] };
+    return (ranks && makeRankingDecoration(ranking, ranks)) || { neutral: true, leaderIds: [], lastIds: [] };
   }
   if (key === "vikor") {
     const evidence = selectVikorFinalRanking(execution, ranking);
