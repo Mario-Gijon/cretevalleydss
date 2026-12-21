@@ -149,15 +149,3 @@ export function describeVikorStrategy(stage, execution, changeOnly = false) {
   }
   return "At least one end of the strategy range is too close to identify a single leading option from the saved values.";
 }
-
-export function vikorFindingCards(description, strategy) {
-  return description ? [
-    { kind: "shortfalls", title: "Overall and individual shortfalls", text: description.tradeoff },
-    { kind: "strategy", title: "Changing the balance", text: strategy || "The saved shortfalls do not support a comparison of both ends of the strategy range." },
-    { kind: "compromise", title: "Compromise set", text: description.compromise },
-  ] : [
-    { kind: "shortfalls", title: "Shortfall detail unavailable", text: "The saved analysis does not verify overall or individual shortfalls." },
-    { kind: "strategy", title: "Strategy comparison unavailable", text: "The saved analysis does not verify how the balance affects the result." },
-    { kind: "compromise", title: "Compromise unverified", text: "The saved evidence does not establish a compromise set." },
-  ];
-}

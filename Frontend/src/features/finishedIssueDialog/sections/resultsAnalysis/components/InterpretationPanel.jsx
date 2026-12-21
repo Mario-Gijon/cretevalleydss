@@ -1,5 +1,5 @@
 import { Alert, Box, Typography } from "@mui/material";
-import { interpretationPresentation, showGeneralInterpretation, useGeneralReportStyle, splitLegacyMarkdownReport } from "../logic/legacyInterpretationAdapters.js";
+import { hasVerifiedExecutionReport, interpretationPresentation, showGeneralInterpretation, useGeneralReportStyle, splitLegacyMarkdownReport } from "../logic/legacyInterpretationAdapters.js";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -216,7 +216,9 @@ const InterpretationPanel = ({ executions = [] }) => {
         }}
       >
         {executions.map((execution) => {
-          const report = splitLegacyMarkdownReport(stageAnalysisFor(execution, "alternativeEvaluation")?.analysis);
+          const evaluationEntry = stageAnalysisFor(execution, "alternativeEvaluation");
+          const fullReport = hasVerifiedExecutionReport(execution, evaluationEntry);
+          const report = splitLegacyMarkdownReport(evaluationEntry?.analysis);
           const general = report?.general ?? execution.genericAnalysis?.interpretation;
           const showGeneral = showGeneralInterpretation(execution, general);
           return (
@@ -246,7 +248,7 @@ const InterpretationPanel = ({ executions = [] }) => {
                 </Box>
               ) : null}
 
-              {showGeneral && <>
+              {showGeneral && !fullReport && <>
               <Box component="h3" sx={stageHeadingSx}>
                 General analysis
               </Box>
@@ -267,6 +269,7 @@ const InterpretationPanel = ({ executions = [] }) => {
               )}</>}
 
               {MODEL_ANALYSIS_STAGES.map((stage) => {
+                if (fullReport && stage.key !== "alternativeEvaluation") return null;
                 const entry = stageAnalysisFor(execution, stage.key);
                 const { interpretation, renderer, reportStyle } = interpretationPresentation(execution, stage.key, entry, report);
                 const LegacyRenderer = resolveLegacyInterpretationRenderer(renderer);
@@ -282,9 +285,9 @@ const InterpretationPanel = ({ executions = [] }) => {
                       mt: 3.2,
                     }}
                   >
-                    <Box component="h3" sx={stageHeadingSx}>
+                    {!fullReport && <Box component="h3" sx={stageHeadingSx}>
                       {stage.title}
-                    </Box>
+                    </Box>}
 
                     {LegacyRenderer ? <LegacyRenderer execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
                       {...(reportStyle ? reportMarkdownProps : {})}

@@ -26,9 +26,11 @@ or a criterion trade-off. No migration or opening-time model execution is perfor
 
 ## Presentation and experiments
 
-The analysis verifies stored evidence by execution and phase. The Markdown
-interpretation explains weights, weighted shortfalls, S/R, Q, C1/C2 and
-limitations. Zero to three findings are generated from supported facts.
+The analysis verifies stored evidence by execution and phase. The Markdown report explains the recorded weights, overall shortfall,
+worst individual shortfall, compromise and sensitivity in plain English.
+The verified full-execution report owns its headings and is not combined
+with duplicate general or stage introductions. The native evidence and
+mathematical checks remain unchanged. Zero to three findings are generated from supported facts.
 Strategy sensitivity holds the matrix and weights fixed and uses the affine
 Q relation. Weight sensitivity recalculates S/R for each redistributed vector
 at the recorded v. The two controls have separate data and explanations.
@@ -90,9 +92,17 @@ changed for that check. Screenshots are private local files in
 
 The recorded base findings for the synthetic case were
 
-1. North design has the lowest S, while Central design has the lowest R.
-2. The compromise set contains North design, Central design. The advantage condition fails and the stability condition passes.
-3. At v = 0, Central design leads. At v = 1, North design leads.
+1. **Different strengths:** North design has the smallest overall shortfall, while Central design has the smallest setback on their most challenging criterion.
+2. **Which options to consider:** The compromise set contains North design and Central design. The first option did not pull far enough ahead on the combined measure to stand alone.
+3. **The lead changes with the focus:** Focusing only on the largest setback puts Central design first. Focusing only on the overall shortfall puts North design first.
+
+Editorial acceptance was rechecked after reloading the same synthetic demo.
+Each report section appeared once, the three findings above appeared in Summary,
+and the display showed 0.817, 0.5 and 0.081 while retaining exact score detail.
+The comparison with the two existing synthetic scenarios had no page-width
+overflow at 1440 and 390 CSS pixels. No scenario was created or resaved in
+this editorial check. The earlier capture runs remain the evidence for the
+light-theme override, Lab and save workflows.
 
 ## Test evidence
 

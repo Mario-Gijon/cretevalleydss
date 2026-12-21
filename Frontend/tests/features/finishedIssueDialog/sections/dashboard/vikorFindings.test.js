@@ -1,5 +1,7 @@
+import { hasVerifiedExecutionReport } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/legacyInterpretationAdapters.js";
 import { describe, expect, it } from "vitest";
 import { selectVikorKeyFindings } from "../../../../../src/features/finishedIssueDialog/sections/dashboard/logic/selectVikorKeyFindings.js";
+import { selectDeclaredKeyFindings } from "../../../../../src/features/finishedIssueDialog/sections/dashboard/logic/selectDeclaredKeyFindings.js";
 import { describeVikorResult, describeVikorStrategy } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/vikorPresentation.js";
 import { buildModelAnalysisSections } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/modelAnalysisSections.js";
 
@@ -14,18 +16,18 @@ const stage = { apiModelKey: "vikor", analysis: { facts: { available: true, sour
 const payload = (s = stage) => ({ resultsAnalysis: { executions: [{ executionKey: "base", stageAnalyses: { alternativeEvaluation: s } }] } });
 
 describe("VIKOR findings", () => {
-  it("explains the actual shortfall contrast, strategy change and verified compromise", () => {
-    const cards = selectVikorKeyFindings(payload(), execution);
-    expect(cards.map((c) => c.kind)).toEqual(["shortfalls", "strategy", "compromise"]);
-    expect(cards[0].text).toMatch(/North design.*across the criteria.*Central design.*any one criterion.*weights/);
-    expect(cards[1].text).toMatch(/Central design leads.*North design would lead/);
-    expect(cards[2].text).toMatch(/gap at the top is too small.*Central design.*North design/);
-    expect(cards.map((c) => c.text).every((text) => !/normalized|coefficient|Q weights/.test(text))).toBe(true);
+  it("renders declared facts as written and omits legacy or other-phase filler", () => {
+    const cards = [{ kind: "shortfalls", title: "Different strengths", text: "North design has the smallest overall shortfall." }];
+    const facts = { ...stage.analysis.facts, keyFindingsVersion: 1, keyFindings: cards };
+    const declared = payload({ ...stage, analysis: { facts } });
+    expect(selectDeclaredKeyFindings(declared, execution)).toEqual(cards);
+    expect(selectDeclaredKeyFindings(declared, { ...execution, sourcePhase: 1 })).toEqual([]);
+    expect(selectVikorKeyFindings(payload(), execution)).toEqual([]);
     expect(describeVikorResult(stage.analysis.facts, execution).lead).toMatch(/Central design/);
   });
   it("withholds unverified or wrong-phase evidence and preserves ties and close boundaries", () => {
-    expect(selectVikorKeyFindings(payload(), { ...execution, key: "scenario" })).toHaveLength(3);
-    expect(selectVikorKeyFindings(payload(), { ...execution, sourcePhase: 1 })[0].title).toMatch(/unavailable/);
+    expect(selectVikorKeyFindings(payload(), { ...execution, key: "scenario" })).toEqual([]);
+    expect(selectVikorKeyFindings(payload(), { ...execution, sourcePhase: 1 })).toEqual([]);
     expect(selectVikorKeyFindings(payload(), { ...execution, model: { technical: { apiModelKey: "topsis" } } })).toBeNull();
     const tied = { ...stage, analysis: { facts: { ...stage.analysis.facts,
       items: stage.analysis.facts.items.map((r) => ({ ...r, s: .5, r: .5, q: 0 })),
@@ -77,4 +79,13 @@ it("keeps heterogeneous sections and missing executions separate", () => {
   const sections = buildModelAnalysisSections([entry("base", "topsis-closeness", "bar"),
     entry("scenario", "vikor-index", "bar"), { key: "historical", stageAnalyses: {} }]);
   expect(sections.map((s) => s.executions.map((e) => e.visualizations.length))).toEqual([[1, 0, 0], [0, 1, 0]]);
+});
+
+it("uses a full narrative only when declared and verified for this execution phase", () => {
+  const entry = { analysis: { interpretation: "### General analysis\n\nA verified narrative.",
+    facts: { interpretationPresentation: "verifiedMarkdownV1", interpretationScope: "execution",
+      available: true, sourcePhase: 2 } } };
+  expect(hasVerifiedExecutionReport(execution, entry)).toBe(true);
+  expect(hasVerifiedExecutionReport({ ...execution, sourcePhase: 1 }, entry)).toBe(false);
+  expect(hasVerifiedExecutionReport(execution, stage)).toBe(false);
 });

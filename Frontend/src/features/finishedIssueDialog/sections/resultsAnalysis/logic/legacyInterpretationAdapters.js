@@ -1,3 +1,11 @@
+export function hasVerifiedExecutionReport(execution, entry) {
+  const { facts, interpretation } = entry?.analysis ?? {};
+  return facts?.interpretationPresentation === "verifiedMarkdownV1" &&
+    facts.interpretationScope === "execution" && facts.available === true &&
+    facts.sourcePhase === execution.sourcePhase &&
+    typeof interpretation === "string" && interpretation.trim().length > 0;
+}
+
 export const showGeneralInterpretation = (execution, general) =>
   !["borda", "edas", "waspas"].includes(execution.modelApiKey) || Boolean(general?.trim());
 

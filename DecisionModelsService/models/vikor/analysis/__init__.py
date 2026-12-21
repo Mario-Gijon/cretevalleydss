@@ -9,6 +9,7 @@ def analyze_issue(context):
     interpretation, findings = build_report(facts)
     sections = build_sections(facts)
     facts.update(interpretationPresentation='verifiedMarkdownV1', interpretationFormat='vikor-report-v2',
+                 interpretationScope='execution' if facts['available'] else 'stage',
                  keyFindingsVersion=1, keyFindings=findings)
     if facts['available']:
         facts['analysisCapabilities'] = ['affineStrategySensitivityV1', 'criterionWeightSensitivityV1']

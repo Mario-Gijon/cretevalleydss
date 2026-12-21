@@ -173,9 +173,9 @@ def test_synthetic_demo_findings_are_exact_and_distinct():
                   'modelParameters': {'v': .5, 'weights': dict(zip(['c1', 'c2', 'c3'], weights))}},
         'result': {'rawOutput': result['rawOutput'], 'standardResult': result}}}]}
     assert [card['text'] for card in analyze_issue(ctx)['facts']['keyFindings']] == [
-        'North design has the lowest S, while Central design has the lowest R.',
-        'The compromise set contains North design, Central design. The advantage condition fails and the stability condition passes.',
-        'At v = 0, Central design leads. At v = 1, North design leads.',
+        'North design has the smallest overall shortfall, while Central design has the smallest setback on their most challenging criterion.',
+        'The compromise set contains North design and Central design. The first option did not pull far enough ahead on the combined measure to stand alone.',
+        'Focusing only on the largest setback puts Central design first. Focusing only on the overall shortfall puts North design first.',
     ]
 
 
