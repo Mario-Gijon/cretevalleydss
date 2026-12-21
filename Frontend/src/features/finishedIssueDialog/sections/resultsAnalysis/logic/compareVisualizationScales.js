@@ -30,6 +30,21 @@ export const sameNumericSpace = (executions) => {
 // Only TOPSIS quantities with an established common meaning receive shared axes.
 export function compareVisualizationScales({ executions, entries }) {
   const descriptors = entries.map((entry) => entry.visualization).filter(Boolean);
+  // Versioned descriptors may explicitly authorize a shared reference scale.
+  // Missing or different references never inherit another execution's scale.
+  if (descriptors.some(d => d.descriptorVersion === 1 && d.scale?.comparison)) {
+    const first = descriptors[0], reference = first?.scale?.comparison;
+    const matches = descriptors.length === entries.length && reference && descriptors.every(d =>
+      d.descriptorVersion === 1 && d.type === first.type && d.scale?.kind === first.scale.kind
+      && d.scale?.comparison?.method === reference.method && d.scale?.comparison?.reference === reference.reference
+      && Number.isFinite(d.scale?.min) && Number.isFinite(d.scale?.max)
+      && d.scale.min === first.scale.min && d.scale.max === first.scale.max);
+    if (!matches) return { entries, warning: "These views use different references. Scales are shown independently." };
+    const axis = first.type === "bar" ? (first.orientation === "horizontal" ? "xAxis" : "yAxis") : "scale";
+    return { warning: null, entries: entries.map(entry => ({ ...entry, visualization: {
+      ...entry.visualization, [axis]: { ...entry.visualization[axis], min: first.scale.min, max: first.scale.max },
+    } })) };
+  }
   const key = descriptors[0]?.key;
   const colorAlternatives = ["topsis-numeric-closeness", "topsis-numeric-ideal-distances"].includes(key);
   const colors = colorAlternatives ? buildAlternativeColors(executions, descriptors) : null;

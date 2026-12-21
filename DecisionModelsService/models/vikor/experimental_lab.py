@@ -4,7 +4,7 @@ from fractions import Fraction
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
-from .numeric_contract import numeric_vikor
+from .numeric_contract import numeric_vikor, prepare_vikor, evaluate_vikor
 
 
 class Contract(BaseModel):
@@ -145,13 +145,18 @@ def run_slider_grid(payload):
     base = _verified_snapshot(request.evidence)
     if len(base.alternativeIds) * len(base.criterionIds) * len(request.variants) > 500_000:
         raise ValueError("VIKOR grid exceeds the work limit")
-    samples = []
+    samples, prepared = [], {}
     for variant in request.variants:
         # A strategy grid may retain an older official vector whose sum was
         # accepted by the original execution contract.
         if variant.weights != base.weights:
             _validate_weights(base, variant.weights)
-        result = numeric_vikor(base.matrix, variant.weights, base.directions, variant.v)
+        # The matrix and directions are fixed by the verified snapshot.
+        # Reuse S/R only for an identical weight vector.
+        key = tuple(variant.weights)
+        if key not in prepared:
+            prepared[key] = prepare_vikor(base.matrix, variant.weights, base.directions)
+        result = evaluate_vikor(prepared[key], variant.v)
         q = dict(result["flow_q"])
         samples.append({"x": variant.x, "scores": result["collective_scores"],
                         "q": [q[i + 1] for i in range(len(base.alternativeIds))],

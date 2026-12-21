@@ -2,6 +2,12 @@
 from __future__ import annotations
 
 import math
+import hashlib
+import json
+from types import SimpleNamespace
+from models.shared_numeric_analysis import expert_contrast
+
+from .native_checks import verify_native
 
 TOL = 1e-10
 
@@ -91,7 +97,7 @@ def extract_vikor_evidence(context):
     base = {'sourcePhase': phase, 'available': False, 'reason': 'required_execution_evidence_unavailable',
             'items': [], 'criteria': [], 'v': None, 'attemptId': execution.get('attemptId'),
             'normalization': 'linear_observed_range', 'providerVersion': None, 'compromise': {'status': 'unavailable', 'reason': 'evidence_unavailable'}}
-    if not alternatives or not criteria:
+    if not alternatives or not criteria or len(alternatives) < 2:
         return base
     n, m = len(alternatives), len(criteria)
     ranked = standard.get('rankedAlternatives')
@@ -141,15 +147,24 @@ def extract_vikor_evidence(context):
         base['reason'] = 'execution_evidence_discrepancy'
         return base
     ds, dr = max(s) - min(s), max(r) - min(r)
+    ranking_evidence = raw.get('vikorRanking')
+    exact = None
+    if ranking_evidence is not None:
+        exact = verify_native(raw, matrix, weights, directions, v, [a['id'] for a in alternatives])
+        if exact is None:
+            base['reason'] = 'ranking_or_compromise_discrepancy'
+            return base
     # Validate stored flows against the stored matrix and their Q/score identity.
     # This is an integrity check of frozen evidence and never calls the model.
     cols = [[row[j] for row in used] for j in range(len(retained))]
     flat_active = (any(all(row[j] == matrix[0][j] for row in matrix[1:]) and weights[j] > 0 for j in range(m))
                    or (v > 0 and ds == 0) or (v < 1 and dr == 0))
+    if exact:
+        flat_active = exact['flat']
     if flat_active and raw.get('solution') != []:
         base['reason'] = 'unverified_flat_term_policy'
         return base
-    if not ((v > 0 and ds) or (v < 1 and dr)):
+    if not exact and not ((v > 0 and ds) or (v < 1 and dr)):
         base['reason'] = 'no_discriminating_active_term'
         return base
     for i, row in enumerate(used):
@@ -159,12 +174,13 @@ def extract_vikor_evidence(context):
         score = by_id[alternatives[i]['id']].get('score')
         expected_q = ((v * (s[i] - min(s)) / ds if ds and v else 0)
                       + ((1 - v) * (r[i] - min(r)) / dr if dr and v < 1 else 0))
+        if exact:
+            expected_q = float(exact['q'][i])
         if (not close(s[i], sum(losses)) or not close(r[i], max(losses)) or not close(q[i], expected_q)
                 or not finite(score) or not close(score, 1 - q[i]) or not -TOL <= q[i] <= 1 + TOL):
             base['reason'] = 'execution_evidence_discrepancy'
             return base
     order = raw.get('collective_ranking')
-    ranking_evidence = raw.get('vikorRanking')
     ranks = ranking_evidence.get('ranks') if isinstance(ranking_evidence, dict) and ranking_evidence.get('version') == 1 else None
     expected_ranks = ranks if isinstance(ranks, list) and len(ranks) == n else None
     if ranking_evidence is not None and (expected_ranks is None or any(
@@ -177,15 +193,66 @@ def extract_vikor_evidence(context):
                    for rank, i in enumerate(order, 1))):
         base['reason'] = 'ranking_discrepancy'
         return base
-    check = ({'status': 'unavailable', 'reason': 'dss_flat_terms_extension'} if flat_active
-             else check_compromise(s, r, q, raw.get('solution')))
+    if flat_active:
+        check = {'status': 'unavailable', 'reason': 'dss_flat_terms_extension'}
+    elif exact is not None:
+        check = ({'status': 'verified', 'c1': exact['c1'], 'c2': exact['c2'],
+                  'threshold': float(exact['threshold']), 'indices': exact['members']}
+                 if exact['members'] else {'status': 'unavailable', 'reason': 'no_discrimination'
+                     if len(set(exact['q'])) == 1 else 'tie_or_boundary_policy'})
+    else:
+        check = check_compromise(s, r, q, raw.get('solution'))
     base['method'] = 'dss_flat_terms_extension' if flat_active else 'vikor_2004'
     base['flatCriteriaActive'] = any(all(row[j] == matrix[0][j] for row in matrix[1:])
                                      and weights[j] > 0 for j in range(m))
     base['normalizationRanges'] = {'s': ds, 'r': dr}
     if check['status'] == 'verified':
         check['alternativeIds'] = [alternatives[i]['id'] for i in check.pop('indices')]
-    base.update(available=True, reason=None, compromise=check,
-                items=[{'id': alternatives[i]['id'], 'name': alternatives[i]['name'], 'rank': rank,
-                        's': s[i], 'r': r[i], 'q': q[i], 'score': 1 - q[i]} for rank, i in enumerate(order, 1)])
+    ranks = expected_ranks or list(range(1, n + 1))
+    criteria_data = base['criteria']
+    all_cols = list(zip(*matrix))
+    def losses(row):
+        return [w * ((max(col) - value) if d == 'max' else (value - min(col))) / (max(col) - min(col))
+                if max(col) != min(col) else 0
+                for value, w, d, col in zip(row, weights, directions, all_cols)]
+    # A comparison reference describes the units and reference set, not a save token.
+    reference = hashlib.sha256(json.dumps(
+        [[a['id'] for a in alternatives], [c['id'] for c in criteria], directions, matrix, weights],
+        separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+    contrast = None
+    if isinstance(input_data.get('evaluations'), list):
+        try:
+            contrast = expert_contrast({'request': SimpleNamespace(
+                context=input_context, evaluations=input_data['evaluations'])})
+        except AttributeError:
+            # An incomplete historical expert record cannot support a contrast.
+            pass
+    def endpoint_leaders(values):
+        smallest = min(values)
+        if len(set(values)) < 2:
+            return []
+        # Legacy floats cannot establish a tie at the precision boundary.
+        if not exact and any(x != smallest and close(x, smallest) for x in values):
+            return []
+        return [alternatives[i]['id'] for i, value in enumerate(values) if value == smallest]
+    def shortfall_leaders(values):
+        smallest = min(values)
+        if not exact and any(value != smallest and close(value, smallest) for value in values):
+            return []
+        return [alternatives[i]['id'] for i, value in enumerate(values) if value == smallest]
+    base.update(available=True, reason=None, compromise=check, comparisonReference=reference,
+                nativeRankingVerified=exact is not None,
+                expertContrast=contrast,
+                items=[{'id': alternatives[i]['id'], 'name': alternatives[i]['name'], 'rank': ranks[i],
+                        's': s[i], 'r': r[i], 'q': q[i], 'score': 1 - q[i],
+                        'weightedLosses': [float(x) for x in exact['losses'][i]] if exact else losses(matrix[i])}
+                       for i in order],
+                strategyLines=[{'id': alternatives[i]['id'], 'name': alternatives[i]['name'],
+                    'atZero': float(exact['nr'][i]) if exact else (r[i] - min(r)) / dr if dr else 0,
+                    'atOne': float(exact['ns'][i]) if exact else (s[i] - min(s)) / ds if ds else 0}
+                    for i in range(n)],
+                strategyLeaders={'zero': endpoint_leaders(exact['nr'] if exact else r),
+                                 'one': endpoint_leaders(exact['ns'] if exact else s)},
+                shortfallLeaders={'s': shortfall_leaders(exact['s'] if exact else s),
+                                  'r': shortfall_leaders(exact['r'] if exact else r)})
     return base

@@ -5,8 +5,12 @@ import VikorSensitivityPanel from "../components/VikorSensitivityPanel.jsx";
 import PrometheeViPathSensitivity from "../components/PrometheeViPathSensitivity.jsx";
 import BordaCriterionPoints from "../components/BordaCriterionPoints.jsx";
 import { withWaspasProfileDirections } from "./waspasProfileDirections.js";
+import DeclaredAffineSensitivity from "../components/DeclaredAffineSensitivity.jsx";
+import { DeclaredWeightSensitivity } from "./declaredWeightAdapters.jsx";
 
 const declaredPanels = {
+  affineStrategySensitivityV1: () => ({ Component: DeclaredAffineSensitivity }),
+  criterionWeightSensitivityV1: () => ({ Component: DeclaredWeightSensitivity }),
   affineBalanceSensitivityV1: () => ({ Component: WaspasLambdaSensitivity }),
   rangeWeightSensitivityV1: execution => ({ Component: NumericWeightSensitivity, props: { model: execution.modelApiKey } }),
 };

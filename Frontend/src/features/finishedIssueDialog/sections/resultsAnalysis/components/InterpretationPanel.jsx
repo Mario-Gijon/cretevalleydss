@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { comparisonDetailPanelSx } from "../resultsAnalysis.styles.js";
-import VikorInterpretation from "./VikorInterpretation.jsx";
+import { resolveLegacyInterpretationRenderer } from "../logic/legacyInterpretationRenderers.jsx";
 
 const stageHeadingSx = {
   m: 0,
@@ -161,7 +161,7 @@ const markdownComponents = {
   ),
 };
 
-// The authored TOPSIS report contains text, never live links or images. GFM
+// Authored reports contain text, never live links or images. GFM
 // can autolink after parsing escapes, so enforce this at the rendering boundary.
 const reportMarkdownProps = {
   skipHtml: true,
@@ -269,8 +269,9 @@ const InterpretationPanel = ({ executions = [] }) => {
               {MODEL_ANALYSIS_STAGES.map((stage) => {
                 const entry = stageAnalysisFor(execution, stage.key);
                 const { interpretation, renderer, reportStyle } = interpretationPresentation(execution, stage.key, entry, report);
+                const LegacyRenderer = resolveLegacyInterpretationRenderer(renderer);
 
-                if (!interpretation && renderer !== "structuredCompromise") {
+                if (!interpretation && !LegacyRenderer) {
                   return null;
                 }
 
@@ -285,7 +286,7 @@ const InterpretationPanel = ({ executions = [] }) => {
                       {stage.title}
                     </Box>
 
-                    {renderer === "structuredCompromise" ? <VikorInterpretation execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
+                    {LegacyRenderer ? <LegacyRenderer execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
                       {...(reportStyle ? reportMarkdownProps : {})}
                       remarkPlugins={[remarkGfm]}
                       components={markdownComponents}

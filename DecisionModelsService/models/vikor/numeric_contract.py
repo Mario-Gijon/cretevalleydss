@@ -6,6 +6,7 @@ at the acceptance threshold. The public output remains ordinary JSON numbers.
 from fractions import Fraction
 import math
 from numbers import Real
+from typing import NamedTuple
 
 
 class VikorUndefinedError(ValueError):
@@ -37,14 +38,17 @@ def _compromise(s, r, q):
     return [first, second]
 
 
-def numeric_vikor(matrix, weights, directions, v=0.5):
-    """Compute S, R, Q and the 2004 compromise set in input order.
+class PreparedVikor(NamedTuple):
+    s: tuple
+    r: tuple
+    ds: Fraction
+    dr: Fraction
+    flat_criterion: bool
+    weights: tuple
 
-    This function never reads or changes saved executions. The DSS extension
-    gives flat terms zero contribution without redistributing weights or v.
-    An empty solution marks an uncertified set. Versioned ranking evidence
-    distinguishes shared leaders from a non-discriminating result.
-    """
+
+def prepare_vikor(matrix, weights, directions):
+    """Calculate S and R for one fixed matrix, direction set and weight vector."""
     if not isinstance(matrix, (list, tuple)) or not isinstance(weights, (list, tuple)):
         raise ValueError('VIKOR requires a matrix and weights')
     if len(matrix) < 2:
@@ -57,9 +61,8 @@ def numeric_vikor(matrix, weights, directions, v=0.5):
         raise ValueError('VIKOR matrix must be rectangular and match the weights')
     x = [[_number(value, 'matrix value') for value in row] for row in matrix]
     w = [_number(value, 'weight') for value in weights]
-    strategy = _number(v, 'v')
-    if any(value < 0 for value in w) or not any(w) or not 0 <= strategy <= 1:
-        raise ValueError('VIKOR requires nonnegative weights and v between 0 and 1')
+    if any(value < 0 for value in w) or not any(w):
+        raise ValueError('VIKOR requires nonnegative weights')
     columns = list(zip(*x))
     bounds = [(min(col), max(col)) for col in columns]
     flat_criterion = any(low == high and weight > 0 for (low, high), weight in zip(bounds, w))
@@ -68,10 +71,19 @@ def numeric_vikor(matrix, weights, directions, v=0.5):
                for value, weight, direction, (low, high) in zip(row, w, directions, bounds)] for row in x]
     s = [sum(row) for row in losses]
     r = [max(row) for row in losses]
-    ds, dr = max(s) - min(s), max(r) - min(r)
+    return PreparedVikor(tuple(s), tuple(r), max(s) - min(s), max(r) - min(r), flat_criterion, tuple(w))
+
+
+def evaluate_vikor(prepared, v):
+    """Evaluate Q and the compromise set for a balance and fixed S/R."""
+    strategy = _number(v, 'v')
+    if not 0 <= strategy <= 1:
+        raise ValueError('VIKOR requires v between 0 and 1')
+    s, r, ds, dr, flat_criterion, w = prepared
     flat_active = flat_criterion or (strategy > 0 and not ds) or (strategy < 1 and not dr)
-    q = [(strategy * (si - min(s)) / ds if ds and strategy else Fraction(0))
-         + ((1 - strategy) * (ri - min(r)) / dr if dr and strategy < 1 else Fraction(0))
+    s_min, r_min = min(s), min(r)
+    q = [(strategy * (si - s_min) / ds if ds and strategy else Fraction(0))
+         + ((1 - strategy) * (ri - r_min) / dr if dr and strategy < 1 else Fraction(0))
          for si, ri in zip(s, r)]
     order = sorted(range(len(q)), key=q.__getitem__)
     scores = [1.0 - float(value) for value in q]
@@ -91,3 +103,13 @@ def numeric_vikor(matrix, weights, directions, v=0.5):
             'vikorRanking': {'version': 1, 'status': status, 'ranks': ranks,
                              'leaderIndices': [] if status == 'no-discrimination' else leaders,
                              'lastIndices': [] if status == 'no-discrimination' else last}}
+
+
+def numeric_vikor(matrix, weights, directions, v=0.5):
+    """Compute S, R, Q and the 2004 compromise set in input order.
+
+    The DSS extension gives flat terms zero contribution without redistributing
+    weights or v. An empty solution marks an uncertified set. Versioned ranking
+    evidence distinguishes shared leaders from a non-discriminating result.
+    """
+    return evaluate_vikor(prepare_vikor(matrix, weights, directions), v)

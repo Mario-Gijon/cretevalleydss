@@ -29,9 +29,14 @@ const data = { selected: [{ key: "scenario", displayLabel: "Saved scenario" }],
 
 function Harness({ account }) {
   const [activeView, setActiveView] = useState("visualizations");
+  const payload = { issue: { id: "issue", owner: { id: "owner" }, enableExperimentalLab: true,
+    experimentalLabCapability: { version: 1, contract: "vikorNumericWeightsV1" } },
+    models: { base: { technical: { apiModelKey: "vikor" } } },
+    phaseResults: [{ stage: "alternativeEvaluation", phase: 1 }],
+    resultsAnalysis: { executions: [{ executionKey: "base", stageAnalyses: base.stageAnalyses }] } };
   return <AuthContext.Provider value={{ value: { id: account } }}>
-    <FinishedIssueDialogContext.Provider value={{ dialog: { payload: { issue: { id: "issue", owner: { id: "owner" } } } }, lab: {} }}>
-      <ResultsAnalysisView data={data} selection={selection} navigation={{ activeView, setActiveView, showLab: true, vikorExecution: base }} />
+    <FinishedIssueDialogContext.Provider value={{ dialog: { payload }, lab: {} }}>
+      <ResultsAnalysisView data={data} selection={selection} navigation={{ activeView, setActiveView, showLab: true, declaredLab: "vikorNumericWeightsV1" }} />
     </FinishedIssueDialogContext.Provider>
   </AuthContext.Provider>;
 }

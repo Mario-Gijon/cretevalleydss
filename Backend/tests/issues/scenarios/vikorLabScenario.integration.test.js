@@ -20,7 +20,7 @@ import { setupMongoDbTestHooks } from "../../setup/database.js";
 setupMongoDbTestHooks();
 const clone = (x) => structuredClone(x);
 
-async function setup(version = 1, { weightsLab = false, duplicateWeights = false } = {}) {
+async function setup(version = 1, { weightsLab = true, duplicateWeights = false } = {}) {
   const owner = await createConfirmedUser();
   const model = await createIssueModel({ apiModelKey: "vikor" });
   const issue = await createIssueFixture({ ownerId: owner._id, modelId: model._id, apiModelKey: "vikor",
@@ -223,6 +223,20 @@ describe("VIKOR strategy scenario", () => {
     await IssueExecutionAttempt.updateOne({ _id: f.attemptId }, { $set: { "application.status": "pending" } });
     await expect(save(f)).rejects.toMatchObject({ statusCode: 409 });
     expect(await IssueScenario.countDocuments()).toBe(0);
+  });
+
+  it("denies every preview and save when opt-in or the explicit capability is missing", async () => {
+    const f = await setup();
+    for (const change of [{ enableExperimentalLab: false }, { enableExperimentalLab: true, experimentalLabCapability: null },
+      { enableExperimentalLab: true, experimentalLabCapability: { version: 1, contract: "topsisNumericWeightsV1" } }]) {
+      await Issue.updateOne({ _id: f.issue._id }, { $set: change });
+      await expect(readVikorStrategyLab(f.auth)).rejects.toMatchObject({ statusCode: 409 });
+      await expect(previewVikorStrategy({ ...f.auth, body: { base: f.read.base, input: { v: .75 } },
+        dependencies: { httpClient: f.httpClient } })).rejects.toMatchObject({ statusCode: 409 });
+      await expect(save(f)).rejects.toMatchObject({ statusCode: 409 });
+    }
+    expect(await IssueScenario.countDocuments()).toBe(0);
+    expect(f.httpClient.post).toHaveBeenCalledTimes(1);
   });
 
   it("rejects forged results, v, weights, stale snapshots and changed request payloads", async () => {

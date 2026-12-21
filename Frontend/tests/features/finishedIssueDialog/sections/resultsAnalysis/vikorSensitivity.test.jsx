@@ -58,6 +58,12 @@ describe("VIKOR coefficient sensitivity", () => {
     expect(readVikorSensitivity(phase)).toBeNull();
     const flat = execution(); flat.stageAnalyses.alternativeEvaluation.analysis.facts.flatCriteriaActive = true;
     expect(evaluateVikorAt(readVikorSensitivity(flat), 1)).toMatchObject({ flat: true, compromise: null });
+    const constant = execution();
+    Object.assign(constant.stageAnalyses.alternativeEvaluation.analysis.facts, { flatCriteriaActive: true,
+      method: "dss_flat_terms_extension", compromise: { status: "unavailable", reason: "dss_flat_terms_extension" },
+      items: ["a", "b"].map(id => ({ id, name: id, s: 0, r: 0, q: 0 })) });
+    expect(evaluateVikorAt(readVikorSensitivity(constant), .5))
+      .toMatchObject({ status: "no-discrimination", compromise: null });
   });
 
   it.each(["light", "dark"])("shows interactive charts immediately in %s mode without Lab controls", async (mode) => {
@@ -126,11 +132,12 @@ describe("VIKOR coefficient sensitivity", () => {
       phaseResults: [{ stage: "alternativeEvaluation", phase: 2 }],
       resultsAnalysis: { executions: [{ executionKey: "base", stageAnalyses: e.stageAnalyses }] },
       scenarios: [{ id: "scenario" }] };
-    expect(getVikorLabExecution(payload)).toMatchObject({ key: "base", modelApiKey: "vikor", sourcePhase: 2 });
+    expect(getVikorLabExecution(payload)).toBeNull();
     const newIssue = { ...payload.issue, experimentalLabCapability: { version: 1, contract: "vikorNumericWeightsV1" } };
     expect(getVikorLabExecution({ ...payload, issue: { ...newIssue, enableExperimentalLab: false } })).toBeNull();
     expect(getVikorLabExecution({ ...payload, issue: { ...newIssue, enableExperimentalLab: true } })).toMatchObject({ key: "base" });
-    expect(getVikorLabExecution({ ...payload, models: { base: { technical: { apiModelKey: "topsis" } } } })).toBeNull();
+    expect(getVikorLabExecution({ ...payload, issue: { ...newIssue, enableExperimentalLab: true },
+      models: { base: { technical: { apiModelKey: "topsis" } } } })).toBeNull();
   });
 
   it("omits weight sensitivity for nonnumeric or nonexpert versioned criteria", () => {

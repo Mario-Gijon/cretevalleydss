@@ -133,7 +133,7 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, loc
         setSaveMessage("Save is pending. Retry to check the same request.");
       } else if (response.data?.scenarioId) {
         setSaveMessage("Scenario saved."); showSnackbarAlert?.("Scenario saved.", "success");
-        await refreshPayload?.();
+        try { await refreshPayload?.(); } catch { /* The server has already confirmed the save. */ }
       } else setSaveMessage("The save could not be confirmed. Retry the same request.");
     } catch { if (alive.current) setSaveMessage("The save could not be confirmed. Retry the same request."); }
     finally { saveLock.current = false; if (alive.current) setSaving(false); onSavingChange?.(false); }

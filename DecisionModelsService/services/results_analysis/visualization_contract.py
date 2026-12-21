@@ -50,6 +50,13 @@ def validate_descriptor(value):
         raise ValueError("Invalid visualization scale range")
     if "displayDecimals" in scale and (type(scale["displayDecimals"]) is not int or not 0 <= scale["displayDecimals"] <= 12):
         raise ValueError("Invalid visualization display precision")
+    if "comparison" in scale:
+        comparison = scale["comparison"]
+        if (not isinstance(comparison, dict) or set(comparison) != {"method", "reference"}
+                or not isinstance(comparison["method"], str) or not comparison["method"].strip()
+                or not isinstance(comparison["reference"], str) or not comparison["reference"].strip()
+                or "min" not in scale or "max" not in scale):
+            raise ValueError("Invalid visualization comparison reference")
     data = value["data"]
     if value["controls"] and (not isinstance(data.get("series"), list) or len(data["series"]) < 2):
         raise ValueError("Series visibility requires at least two series")

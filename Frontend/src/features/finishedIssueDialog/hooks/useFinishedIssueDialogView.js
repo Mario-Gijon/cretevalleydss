@@ -9,7 +9,6 @@ import { useFinishedIssueResultsSelection } from "./useFinishedIssueResultsSelec
 import { useFinishedIssueRuns } from "./useFinishedIssueRuns.js";
 import { useFinishedIssueResultsReload } from "./useFinishedIssueResultsReload.js";
 import { buildResultsAnalysisSelectableOptions } from "../sections/resultsAnalysis/logic/buildResultsAnalysisWorkspaceData.js";
-import { getVikorLabExecution } from "../sections/resultsAnalysis/logic/vikorLabExecution.js";
 import { declaredLabContract } from "../../../utils/experimentalLabCapabilities.js";
 
 export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDialog }) => {
@@ -22,10 +21,9 @@ export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDia
     showSnackbarAlert,
   });
   const lab = useExperimentalLabAvailability({ issueId: data.issueId, issue: data.payload?.issue, open: openFinishedIssueDialog });
-  const vikorExecution = useMemo(() => getVikorLabExecution(data.payload), [data.payload]);
   const declaredLab = data.payload?.issue?.enableExperimentalLab === true
     ? declaredLabContract(data.payload.issue.experimentalLabCapability) : null;
-  const showLab = lab.show || Boolean(vikorExecution) || declaredLab;
+  const showLab = lab.show || Boolean(declaredLab);
   const navigation = useFinishedIssueNavigation({
     payload: data.payload,
     open: openFinishedIssueDialog,
@@ -60,7 +58,6 @@ export const useFinishedIssueDialogView = ({ selectedIssue, openFinishedIssueDia
     resultsAnalysisNavigation: {
       activeView: navigation.activeResultsAnalysisView,
       showLab,
-      vikorExecution,
       declaredLab,
       labStatus: lab.status,
       retryLab: lab.retry,

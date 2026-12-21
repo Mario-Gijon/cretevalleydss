@@ -80,3 +80,28 @@ def test_weight_routes_preserve_exact_and_near_ties():
             return results
 
     assert asyncio.run(run()) == [[1, 1, 3], [1, 2, 3]]
+
+
+def test_grid_reuses_shortfalls_only_for_identical_weights(monkeypatch):
+    from models.vikor import experimental_lab
+    prepare = experimental_lab.prepare_vikor
+    calls = []
+
+    def observe(matrix, weights, directions):
+        calls.append(tuple(weights))
+        return prepare(matrix, weights, directions)
+
+    monkeypatch.setattr(experimental_lab, "prepare_vikor", observe)
+    payload = snapshot()
+    variants = [
+        {"x": 0, "v": 0, "weights": [.325, .35, .325]},
+        {"x": .5, "v": .5, "weights": [.325, .35, .325]},
+        {"x": 1, "v": 1, "weights": [.2, .7, .1]},
+    ]
+    result = experimental_lab.run_slider_grid({"evidence": payload["evidence"], "variants": variants})
+    assert len(calls) == 2 and calls[0] != calls[1]
+    for sample, variant in zip(result["samples"], variants):
+        raw = experimental_lab.run_weight_strategy({**payload, "v": variant["v"],
+                                                    "weights": variant["weights"]})["rawOutput"]
+        assert sample["q"] == [dict(raw["flow_q"])[i + 1] for i in range(3)]
+        assert sample["ranks"] == raw["vikorRanking"]["ranks"]

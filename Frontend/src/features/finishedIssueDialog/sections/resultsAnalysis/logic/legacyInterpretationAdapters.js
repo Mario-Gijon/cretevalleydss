@@ -38,6 +38,6 @@ export function interpretationPresentation(execution, stage, entry, report) {
     && facts.sourcePhase === execution.sourcePhase ? entry.analysis.interpretation
     : "The saved execution does not verify criterion positions. Its recorded order remains available, but criterion contributions cannot be established.";
   else interpretation = (alternative ? report?.alternativeEvaluation : null) ?? entry?.analysis?.interpretation;
-  return { interpretation, renderer: vikor ? "structuredCompromise" : "markdown",
+  return { interpretation, renderer: vikor && !declared ? "structuredCompromise" : "markdown",
     reportStyle: alternative && Boolean(report || edas || waspas || declared || promethee) };
 }

@@ -17,7 +17,7 @@ export const VIKOR_STRATEGY_PATH = "/experimental-lab/vikor/scenario";
 export async function loadVikorBase({ issueId, userId }, ownerOnly) {
   const issue = await getIssueByIdOrThrow(issueId);
   await assertUserCanAccessIssue({ issue, userId });
-  if (hasVikorWeightsLab(issue.experimentalLabCapability) && issue.enableExperimentalLab !== true) {
+  if (!hasVikorWeightsLab(issue.experimentalLabCapability) || issue.enableExperimentalLab !== true) {
     throw createConflictError("VIKOR Lab was not enabled for this issue.", { code: "LAB_UNSUPPORTED" });
   }
   if (ownerOnly && !sameId(issue.ownerId, userId)) throw createForbiddenError("Only the owner can save VIKOR Lab scenarios.");

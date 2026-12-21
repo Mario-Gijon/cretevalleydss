@@ -24,7 +24,9 @@ export function readVikorSensitivity(execution) {
     attemptId: facts.attemptId ?? null,
     sourcePhase: facts.sourcePhase };
   const base = evaluateVikorAt(contract, facts.v);
-  if (!base || base.rows.length !== lines.length || base.rows.some((x) => !near(x.q, lines.find((l) => l.id === x.id).q))) return null;
+  if (!base || (base.rows.length
+    ? base.rows.length !== lines.length || base.rows.some((x) => !near(x.q, lines.find((l) => l.id === x.id).q))
+    : lines.some((x) => !near(x.q, 0)))) return null;
   return contract;
 }
 
