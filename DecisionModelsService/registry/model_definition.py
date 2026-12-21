@@ -54,6 +54,7 @@ class ModelDefinition:
         validate_experimental_lab_capability(
             self.experimental_lab_capability, model_kind=self.model_kind,
             structure_key=self.evaluation_structure_key, uses_weights=self.uses_criteria_weights,
+            model_key=self.api_model_key,
         )
 
         if self.implementation_status not in {"ready", "scaffold"}:

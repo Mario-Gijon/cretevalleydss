@@ -31,7 +31,7 @@ def test_capability_is_declared_and_published_only_for_numeric_topsis():
         "version": 1, "contract": "topsisNumericWeightsV1"
     }
     models = build_model_manifest()["models"]
-    assert [m["apiModelKey"] for m in models if m["experimentalLabCapability"]] == ["topsis"]
+    assert [m["apiModelKey"] for m in models if m["experimentalLabCapability"]] == ["topsis", "vikor"]
 
 
 def test_variants_match_official_numeric_execution_without_changing_evidence():

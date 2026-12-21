@@ -18,6 +18,14 @@ export function fixture() {
 }
 
 describe("experimental weights contract", () => {
+  it("accepts the new capability only for VIKOR and keeps the TOPSIS contract separate", () => {
+    const vikor = { modelKind: "issue", apiModelKey: "vikor", evaluationStructureKey: "alternativeCriteriaMatrix",
+      usesCriteriaWeights: true, experimentalLabCapability: { version: 1, contract: "vikorNumericWeightsV1" } };
+    expect(resolveExperimentalLabConfigOrThrow({ requested: true, model: vikor }).experimentalLabCapability)
+      .toEqual(vikor.experimentalLabCapability);
+    expect(() => resolveExperimentalLabConfigOrThrow({ requested: true, model: { ...vikor, apiModelKey: "other" } })).toThrow();
+    expect(() => resolveExperimentalLabConfigOrThrow({ requested: true, model: { ...vikor, usesCriteriaWeights: false } })).toThrow();
+  });
   it("uses explicit capabilities, validates manifest and rejects forged selection", () => {
     const model = { modelKind: "issue", evaluationStructureKey: "alternativeCriteriaMatrix",
       usesCriteriaWeights: true, experimentalLabCapability: capability };

@@ -1,4 +1,5 @@
 from registry.model_definition import ModelDefinition
+from registry.experimental_lab import NUMERIC_VIKOR_WEIGHTS
 from schemas.model_requests import GenericModelExecutionRequest
 from .executor import execute_vikor
 from .examples import VIKOR_REQUEST_EXAMPLES, VIKOR_RESPONSE_EXAMPLES
@@ -31,6 +32,7 @@ MODEL_DEFINITION = ModelDefinition(
     uses_expert_weights=False,
     uses_fuzzy_criteria_weights=False,
     uses_criterion_types=True,
+    experimental_lab_capability=dict(NUMERIC_VIKOR_WEIGHTS),
     supported_expression_domains=[
         {"typeKey": "numericContinuous"},
         {"typeKey": "numericDiscrete"},

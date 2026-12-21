@@ -78,6 +78,33 @@ export function resolveVikorStrategy(base, input) {
   return { v, hash: vikorDigest(["vikorStrategyV1", base.token.snapshotHash, v]) };
 }
 
+// VIKOR weight experiments use the official criterion order. The correction
+// is deterministic and idempotent, including when the vector is read back
+// from a confirmed preview. The v-only contract above remains unchanged.
+export function resolveVikorWeightsStrategy(base, input) {
+  const invalid = () => { throw createBadRequestError("A strategy and a complete normalized weight vector are required.", { code: "LAB_INPUT_INVALID" }); };
+  if (!keys(input, ["v", "weights"]) || !unit(input.v) || !Array.isArray(input.weights)
+    || input.weights.length !== base.criterionIds.length || !input.weights.every(unit)) return invalid();
+  const sum = input.weights.reduce((a, b) => a + b, 0);
+  if (!sum || Math.abs(sum - 1) > 1e-12) return invalid();
+  const weights = input.weights.map((w) => w === 0 ? 0 : w);
+  if (Math.abs(sum - 1) > Number.EPSILON * 8) {
+    const largest = weights.indexOf(Math.max(...weights));
+    weights[largest] = 1 - weights.reduce((s, w, i) => s + (i === largest ? 0 : w), 0);
+  }
+  if (!weights.every(unit)) return invalid();
+  const v = input.v === 0 ? 0 : input.v;
+  return { v, weights, hash: vikorDigest(["vikorWeightsStrategyV2", base.token.snapshotHash, v,
+    base.criterionIds.map((id, i) => [id, weights[i]])]) };
+}
+
+export function normalizeVikorWeightsResult(data, base, strategy) {
+  // Reuse the native-result checks against the selected weights. The
+  // persisted official evidence and token are never modified.
+  return normalizeVikorStrategyResult(data, { ...base, evidence: { ...base.evidence,
+    base: { ...base.evidence.base, weights: strategy.weights } } }, strategy);
+}
+
 export function normalizeVikorStrategyResult(data, base, strategy) {
   const raw = data?.rawOutput, b = base.evidence.base, n = b.alternativeIds.length;
   if (data?.version !== 1 || data.hash !== strategy.hash || !raw || raw.v !== strategy.v

@@ -151,3 +151,25 @@ async def vikor_weight_sensitivity(request: Request):
     finally:
         VIKOR_WEIGHT_SLOTS.release()
     return {"success": True, "message": "VIKOR weight samples calculated", "data": data, "error": None}
+
+
+@router.post("/experimental-lab/vikor/weights-scenario", response_model=ModelExecutionResponse)
+@router.post("/experimental-lab/vikor/slider-grid", response_model=ModelExecutionResponse)
+async def vikor_weight_experiment(request: Request):
+    from models.vikor.experimental_lab import run_slider_grid, run_weight_strategy
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_REQUEST_BYTES:
+            return failure("Lab request exceeds the size limit", "LAB_REQUEST_TOO_LARGE", 413)
+        body.extend(chunk)
+    if not VIKOR_WEIGHT_SLOTS.acquire(blocking=False):
+        return failure("VIKOR experiment is busy", "LAB_BUSY", 429)
+    try:
+        try:
+            run = run_slider_grid if request.url.path.endswith("/slider-grid") else run_weight_strategy
+            data = await run_in_threadpool(run, json.loads(body))
+        except (ValueError, TypeError, KeyError, OverflowError):
+            return failure("Invalid or inconsistent VIKOR weight experiment")
+    finally:
+        VIKOR_WEIGHT_SLOTS.release()
+    return {"success": True, "message": "VIKOR experiment calculated", "data": data, "error": None}

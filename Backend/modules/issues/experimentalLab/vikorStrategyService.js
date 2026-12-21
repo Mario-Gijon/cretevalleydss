@@ -3,17 +3,23 @@ import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
 import { AppError, createBadRequestError, createConflictError, createForbiddenError } from "../../../utils/common/errors.js";
 import { sameId } from "../../../utils/common/ids.js";
+import { hasVikorWeightsLab } from "../../decisionPlugins/experimentalLabCapability.js";
 import { getIssueByIdOrThrow, assertUserCanAccessIssue } from "../shared/queries.js";
 import {
-  makeVikorBaseContract, normalizeVikorStrategyResult, resolveVikorStrategy, signVikorPreview,
+  makeVikorBaseContract, normalizeVikorStrategyResult, normalizeVikorWeightsResult,
+  resolveVikorStrategy, resolveVikorWeightsStrategy, signVikorPreview,
 } from "./vikorStrategyContract.js";
 import { assertBaseToken, parseRunRequest } from "./weightContract.js";
+import { readSliderGrid } from "./sliderGridRepository.js";
 
 export const VIKOR_STRATEGY_PATH = "/experimental-lab/vikor/scenario";
 
-async function loadVikorBase({ issueId, userId }, ownerOnly) {
+export async function loadVikorBase({ issueId, userId }, ownerOnly) {
   const issue = await getIssueByIdOrThrow(issueId);
   await assertUserCanAccessIssue({ issue, userId });
+  if (hasVikorWeightsLab(issue.experimentalLabCapability) && issue.enableExperimentalLab !== true) {
+    throw createConflictError("VIKOR Lab was not enabled for this issue.", { code: "LAB_UNSUPPORTED" });
+  }
   if (ownerOnly && !sameId(issue.ownerId, userId)) throw createForbiddenError("Only the owner can save VIKOR Lab scenarios.");
   if (issue.active !== false || issue.currentStage !== "finished" || issue.isConsensus === true
     || issue.simulateConsensus === true || issue.apiModelKey !== "vikor"
@@ -37,6 +43,21 @@ async function loadVikorBase({ issueId, userId }, ownerOnly) {
     throw createConflictError("The official VIKOR execution is unavailable.", { code: "LAB_BASE_UNAVAILABLE" });
   }
   return { issue, base: makeVikorBaseContract({ issue, stage, attempt }) };
+}
+
+export function assertVikorWeightsEnabled(issue) {
+  if (issue.enableExperimentalLab !== true || !hasVikorWeightsLab(issue.experimentalLabCapability)) {
+    throw createConflictError("VIKOR weight experiments were not enabled for this issue.", { code: "LAB_UNSUPPORTED" });
+  }
+}
+
+export async function readVikorWeightsLab(input) {
+  const { issue, base } = await loadVikorBase(input, false);
+  assertVikorWeightsEnabled(issue);
+  const grid = await readSliderGrid(base, "vikor");
+  return { base: base.token, v: base.officialV, criterionIds: base.criterionIds,
+    alternativeIds: base.alternativeIds, weights: base.evidence.base.weights, canSave: sameId(issue.ownerId, input.userId),
+    grid: grid ? { status: grid.status, reason: grid.reason, curves: grid.curves } : { status: "legacy" } };
 }
 
 export async function authorizedVikorBase(input) {
@@ -63,6 +84,36 @@ export async function calculateVikorStrategy(base, strategy, {
     statusCode: 503, code: "LAB_EVIDENCE_INVALID",
   });
   return normalizeVikorStrategyResult(response.data.data, base, strategy);
+}
+
+export async function calculateVikorWeights(base, strategy, {
+  httpClient = axios, serviceBaseUrl = process.env.DECISION_MODELS_SERVICE_BASE_URL || "http://localhost:7000",
+} = {}) {
+  let response;
+  try {
+    response = await httpClient.post(`${serviceBaseUrl.replace(/\/+$/, "")}/experimental-lab/vikor/weights-scenario`,
+      { evidence: base.evidence, hash: strategy.hash, v: strategy.v, weights: strategy.weights },
+      { timeout: 120_000, maxRedirects: 0, maxBodyLength: 4 * 1024 * 1024, maxContentLength: 4 * 1024 * 1024 });
+  } catch {
+    throw new AppError("The VIKOR calculation failed. Retry the preview.", { statusCode: 503, code: "LAB_UNAVAILABLE" });
+  }
+  if (response?.data?.success !== true) throw invalidWeightEvidence();
+  return normalizeVikorWeightsResult(response.data.data, base, strategy);
+}
+
+export async function previewVikorWeights({ issueId, userId, body, dependencies }) {
+  const request = parseRunRequest(body);
+  const { issue, base } = await loadVikorBase({ issueId, userId }, false);
+  assertVikorWeightsEnabled(issue);
+  assertBaseToken(base.token, request.base);
+  const strategy = resolveVikorWeightsStrategy(base, request.input);
+  const result = await calculateVikorWeights(base, strategy, dependencies);
+  const raw = result.rawOutput, q = new Map(raw.flow_q.map(([i, value]) => [base.alternativeIds[i - 1], value]));
+  return { base: base.token, v: strategy.v, weights: strategy.weights, hash: strategy.hash,
+    ranking: result.rankedAlternatives.map(({ alternativeId, name, score, rank }) => ({
+      id: alternativeId, name, score, rank, q: q.get(alternativeId) })),
+    vikorRanking: raw.vikorRanking, solution: raw.solution.map(([i]) => base.alternativeIds[i - 1]),
+    previewToken: sameId(issue.ownerId, userId) ? signVikorPreview({ base, strategy, userId, result }) : null };
 }
 
 export async function previewVikorStrategy({ issueId, userId, body, dependencies }) {
@@ -106,6 +157,14 @@ export async function readVikorWeightSensitivity({ issueId, userId, query }, {
     || !weights.some((w, i) => i !== index && w > 0)) {
     throw createBadRequestError("This criterion cannot be redistributed.", { code: "LAB_INPUT_INVALID" });
   }
+  const stored = await readSliderGrid(base, "vikor");
+  if (stored) {
+    const curve = stored.curves?.criteria?.find((c) => c.criterionId === query.criterionId);
+    if (!curve) throw new AppError("This weight grid is unavailable.", { statusCode: 503, code: "LAB_CURVE_UNAVAILABLE" });
+    return { version: 1, source: "precomputed", criterionId: query.criterionId, v: base.officialV,
+      samples: curve.samples.map((s) => ({ weight: s.x, scores: s.q, ranks: s.ranks })),
+      base: base.token, alternativeIds: base.alternativeIds };
+  }
   if (activeWeightReads >= 4) throw new AppError("VIKOR sensitivity is busy. Retry shortly.", {
     statusCode: 429, code: "LAB_BUSY",
   });
@@ -130,6 +189,6 @@ export async function readVikorWeightSensitivity({ issueId, userId, query }, {
     const q = new Map(base.evidence.official.flow_q.map(([i, value]) => [i - 1, value]));
     if (!official || official.scores.some((value, i) => value !== q.get(i))
       || official.ranks.some((rank, i) => rank !== base.evidence.official.vikorRanking.ranks[i])) throw invalidWeightEvidence();
-    return { ...data, base: base.token, alternativeIds: base.alternativeIds };
+    return { ...data, source: "legacy", base: base.token, alternativeIds: base.alternativeIds };
   } finally { activeWeightReads--; }
 }

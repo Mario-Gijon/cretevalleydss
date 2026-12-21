@@ -9,6 +9,7 @@ vi.mock("../../../modules/issues/shared/queries.js", () => ({
 vi.mock("../../../models/IssueStageResults.js", () => ({ IssueStageResult: { findOne: mocks.stageFind } }));
 vi.mock("../../../models/IssueExecutionAttempts.js", () => ({ IssueExecutionAttempt: { findOne: mocks.attemptFind } }));
 vi.mock("../../../modules/issues/notifications/createWorkflowNotification.js", () => ({ createWorkflowNotification: vi.fn() }));
+vi.mock("../../../modules/issues/experimentalLab/sliderGridRepository.js", () => ({ readSliderGrid: vi.fn().mockResolvedValue(null) }));
 vi.mock("../../../modules/issues/experimentalLab/labRepository.js", () => ({
   baseEntry: (base) => ({ ...base.vector, weights: base.baseWeights, ...base.baseOutcome }),
   initializeLab: mocks.write, claimVariants: mocks.write, finishClaim: mocks.write,

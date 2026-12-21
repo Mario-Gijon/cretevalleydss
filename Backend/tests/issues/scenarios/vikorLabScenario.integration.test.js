@@ -2,13 +2,16 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import fixture from "../experimentalLab/fixtures/vikor-strategy.json";
+import weightFixture from "../experimentalLab/fixtures/vikor-weights.json";
 import { Issue } from "../../../models/Issues.js";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
+import { IssueLabSliderGrid } from "../../../models/IssueLabSliderGrids.js";
 import { Participation } from "../../../models/Participations.js";
-import { readVikorStrategyLab, previewVikorStrategy, readVikorWeightSensitivity } from "../../../modules/issues/experimentalLab/vikorStrategyService.js";
+import { readVikorStrategyLab, previewVikorStrategy, readVikorWeightSensitivity, readVikorWeightsLab, previewVikorWeights } from "../../../modules/issues/experimentalLab/vikorStrategyService.js";
 import { createVikorLabIssueScenario } from "../../../modules/issues/scenarios/createLabIssueScenario.js";
+import { tryPrepareSliderGrids } from "../../../modules/issues/experimentalLab/prepareSliderGrids.js";
 import { buildScenarioCompatibilityMetadata } from "../../../modules/issues/scenarios/validateScenarioModelCompatibility.js";
 import { serializeScenarios } from "../../../modules/issues/finished/finishedPayload/serializers/serializeScenarios.js";
 import { createConfirmedUser, createIssueFixture, createIssueModel } from "../../setup/fixtures.js";
@@ -17,14 +20,17 @@ import { setupMongoDbTestHooks } from "../../setup/database.js";
 setupMongoDbTestHooks();
 const clone = (x) => structuredClone(x);
 
-async function setup(version = 1) {
+async function setup(version = 1, { weightsLab = false, duplicateWeights = false } = {}) {
   const owner = await createConfirmedUser();
   const model = await createIssueModel({ apiModelKey: "vikor" });
   const issue = await createIssueFixture({ ownerId: owner._id, modelId: model._id, apiModelKey: "vikor",
-    active: false, currentStage: "finished", apiEndpoint: { method: "POST", path: "/vikor" }, ...(version === 2 ? { inputContractVersion: 2 } : {}),
+    active: false, currentStage: "finished", apiEndpoint: { method: "POST", path: "/vikor" },
+    ...(weightsLab ? { enableExperimentalLab: true, experimentalLabCapability: { version: 1, contract: "vikorNumericWeightsV1" } } : {}),
+    ...(version === 2 ? { inputContractVersion: 2 } : {}),
     modelParameters: clone(fixture.request.modelParameters) });
   const stageId = new mongoose.Types.ObjectId(), attemptId = new mongoose.Types.ObjectId();
   const request = clone(fixture.request);
+  if (duplicateWeights) request.context.weights = clone(request.modelParameters.weights);
   request.context.issue = { id: String(issue._id), ...(version === 2 ? { inputContractVersion: 2 } : {}) };
   if (version === 2) request.context.criteria.forEach((c) => { c.evaluationMode = "expert"; });
   const standard = clone(fixture.result);
@@ -41,9 +47,9 @@ async function setup(version = 1) {
     request: { method: "POST", apiEndpointPath: "/vikor", body: request }, status: "succeeded", startedAt: new Date(), completedAt: new Date(),
     normalizedResult: standard, application: { status: "applied", entityType: "stageResult",
       entityId: stageId, completedAt: new Date(), resultSnapshot: stage.toObject() } });
-  const httpClient = { post: vi.fn(async (_url, payload) => ({
+  const httpClient = { post: vi.fn(async (url, payload) => ({
     status: 200, data: { success: true, data: { version: 1, hash: payload.hash,
-      rawOutput: clone(fixture.outputs[String(payload.v)]) } },
+      rawOutput: clone(url.endsWith("/weights-scenario") ? weightFixture.rawOutput : fixture.outputs[String(payload.v)]) } },
   })) };
   const auth = { issueId: String(issue._id), userId: String(owner._id) };
   const read = await readVikorStrategyLab(auth);
@@ -59,6 +65,78 @@ const save = (f, overrides = {}) => createVikorLabIssueScenario({ ...f.auth, bod
   httpClient: f.httpClient, generateAnalysis: f.generateAnalysis, ...overrides });
 
 describe("VIKOR strategy scenario", () => {
+  it("persists anchored native grids separately and reuses them without another calculation", async () => {
+    const f = await setup(1, { weightsLab: true });
+    const httpClient = { post: vi.fn(async (_url, { variants }) => ({ data: { success: true,
+      data: { version: 1, samples: variants.map(({ x }) => ({ x, scores: [.2, .5, .8],
+        q: [.8, .5, .2], ranks: [3, 2, 1] })) } } })) };
+    const original = await IssueStageResult.findById(f.stageId).lean();
+    await tryPrepareSliderGrids({ issue: f.issue, dependencies: { httpClient } });
+    const grid = await IssueLabSliderGrid.findOne({ issue: f.issue._id }).lean();
+    expect(grid).toMatchObject({ status: "ready", metrics: { points: 404 } });
+    expect(grid.curves.strategy.samples).toHaveLength(101);
+    expect(grid.curves.criteria).toHaveLength(3);
+    expect(httpClient.post).toHaveBeenCalledTimes(4);
+    const read = await readVikorWeightsLab(f.auth);
+    expect(read.grid.status).toBe("ready");
+    const chart = await readVikorWeightSensitivity({ ...f.auth,
+      query: { criterionId: "c1", executionAttemptId: String(f.attemptId), snapshotHash: read.base.snapshotHash } }, { httpClient });
+    expect(chart).toMatchObject({ source: "precomputed", criterionId: "c1", v: .5 });
+    expect(chart.samples).toHaveLength(101);
+    expect(httpClient.post).toHaveBeenCalledTimes(4);
+    const confirmed = await previewVikorWeights({ ...f.auth, body: { base: read.base,
+      input: { v: .85, weights: [.2, .7, .1] } }, dependencies: { httpClient: f.httpClient } });
+    expect(confirmed.previewToken).toBeTruthy();
+    expect(f.httpClient.post.mock.calls.at(-1)[0]).toMatch(/\/weights-scenario$/);
+    expect(await IssueScenario.countDocuments()).toBe(0);
+    expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(original);
+  });
+  it("saves only an owner-confirmed combined vector and preserves every official representation", async () => {
+    const f = await setup(2, { weightsLab: true, duplicateWeights: true });
+    const expert = await createConfirmedUser();
+    await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });
+    const original = await IssueExecutionAttempt.findById(f.attemptId).lean();
+    const stage = await IssueStageResult.findById(f.stageId).lean();
+    const lab = await readVikorWeightsLab(f.auth);
+    expect(lab.canSave).toBe(true);
+    expect((await readVikorWeightsLab({ ...f.auth, userId: expert._id })).canSave).toBe(false);
+    const input = { v: .85, weights: [.2, .7, .1] };
+    const preview = (userId) => previewVikorWeights({ ...f.auth, userId,
+      body: { base: lab.base, input }, dependencies: { httpClient: f.httpClient } });
+    expect((await preview(expert._id)).previewToken).toBeNull();
+    const confirmed = await preview(f.auth.userId);
+    expect(confirmed.ranking[0].id).toBe("a2");
+    const body = { ...f.body, experimentalLab: { version: 3, base: lab.base, input,
+      hash: confirmed.hash, previewToken: confirmed.previewToken, requestId: randomUUID() } };
+    await expect(save(f, { body, userId: expert._id })).rejects.toMatchObject({ statusCode: 403 });
+    const borrowed = clone(body); borrowed.experimentalLab.input.weights = [.3, .6, .1];
+    await expect(save(f, { body: borrowed })).rejects.toMatchObject({ statusCode: 409 });
+    const scored = clone(body); scored.experimentalLab.input.scores = [1, 0, 0];
+    await expect(save(f, { body: scored })).rejects.toMatchObject({ statusCode: 400 });
+    const post = f.httpClient.post.getMockImplementation();
+    let release; const wait = new Promise((resolve) => { release = resolve; });
+    f.httpClient.post.mockImplementation(async (...args) => { await wait; return post(...args); });
+    const first = save(f, { body });
+    await vi.waitFor(() => expect(f.httpClient.post).toHaveBeenCalledTimes(4));
+    expect(await save(f, { body })).toEqual({ status: "pending" });
+    release();
+    const saved = await first;
+    expect(await save(f, { body })).toEqual(saved);
+    await expect(save(f, { body: { ...body, scenarioName: "Changed" } })).rejects.toMatchObject({ statusCode: 409 });
+    const scenario = await IssueScenario.findById(saved.scenarioId).lean();
+    const phase = scenario.phaseResults[0];
+    const weights = { c0: .2, c1: .7, c2: .1 };
+    expect(scenario.config.parameterOverrides).toMatchObject({ v: .85, weights });
+    expect(phase.requestSnapshot).toMatchObject({ modelParameters: { v: .85, weights }, context: { weights } });
+    expect(phase.result.rawOutput).toMatchObject({ v: .85, weights_used: [.2, .7, .1] });
+    expect(phase.provenance).toMatchObject({ version: 3, hash: confirmed.hash });
+    expect(await IssueExecutionAttempt.findById(f.attemptId).lean()).toEqual(original);
+    expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(stage);
+    expect(await IssueScenario.countDocuments()).toBe(1);
+    await Issue.updateOne({ _id: f.issue._id }, { $set: { enableExperimentalLab: false } });
+    await expect(preview(f.auth.userId)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(readVikorStrategyLab(f.auth)).rejects.toMatchObject({ statusCode: 409 });
+  });
   it("reads only the exact official snapshot for participants without saving or changing history", async () => {
     const f = await setup(), expert = await createConfirmedUser(), stranger = await createConfirmedUser();
     await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });

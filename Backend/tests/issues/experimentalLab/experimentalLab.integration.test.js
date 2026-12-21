@@ -5,6 +5,9 @@ import { Issue } from "../../../models/Issues.js";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
 import { IssueExperimentalLab } from "../../../models/IssueExperimentalLabs.js";
+import { IssueLabSliderGrid } from "../../../models/IssueLabSliderGrids.js";
+import { tryPrepareSliderGrids } from "../../../modules/issues/experimentalLab/prepareSliderGrids.js";
+import { getTopsisSliderCurve } from "../../../modules/issues/experimentalLab/experimentalLabService.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { IssueStateSnapshot } from "../../../models/IssueStateSnapshots.js";
 import { Notification } from "../../../models/Notifications.js";
@@ -27,10 +30,10 @@ const client = () => ({ post: vi.fn(async (_url, payload) => ({
   })) } },
 })) });
 
-async function finished(enabled = true) {
+async function finished(enabled = true, apiModelKey = "arbitrary-model") {
   const owner = await createConfirmedUser(), modelId = oid(), stageId = oid(), attemptId = oid();
   const issue = await createIssueFixture({ ownerId: owner._id, modelId, active: false, currentStage: "finished",
-    apiModelKey: "arbitrary-model", enableExperimentalLab: enabled, experimentalLabCapability: capability });
+    apiModelKey, enableExperimentalLab: enabled, experimentalLabCapability: capability });
   const request = { body: { context: { issue: { id: String(issue._id), inputContractVersion: 2 },
     criteria: evidence.base.criterionIds.map((id, i) => ({ id, type: evidence.base.directions[i] })),
     alternatives: evidence.base.alternativeIds.map((id) => ({ id })) },
@@ -48,6 +51,36 @@ async function finished(enabled = true) {
 }
 
 describe("experimental lab creation", () => {
+  it("persists one bounded grid only for opted-in official executions and reads without recalculation", async () => {
+    const off = await finished(false, "topsis"), on = await finished(true, "topsis"), httpClient = client();
+    const official = await IssueStageResult.findById(on.stageId).lean();
+    await tryPrepareSliderGrids({ issue: off.issue, dependencies: { httpClient } });
+    expect(await IssueLabSliderGrid.countDocuments({ issue: off.issue._id })).toBe(0);
+    await tryPrepareSliderGrids({ issue: on.issue, dependencies: { httpClient } });
+    const grid = await IssueLabSliderGrid.findOne({ issue: on.issue._id }).lean();
+    expect(grid).toMatchObject({ status: "ready", metrics: { points: 303 } });
+    expect(grid.curves.criteria).toHaveLength(3);
+    expect(httpClient.post).toHaveBeenCalledTimes(3);
+    const base = (await getExperimentalLab(on.auth)).base;
+    const curve = await getTopsisSliderCurve({ ...on.auth, body: { base, criterionId: "x" }, dependencies: { httpClient } });
+    expect(curve).toMatchObject({ source: "precomputed", criterionId: "x" });
+    expect(curve.samples).toHaveLength(101);
+    await tryPrepareSliderGrids({ issue: on.issue, dependencies: { httpClient } });
+    expect(httpClient.post).toHaveBeenCalledTimes(3);
+    expect(await IssueStageResult.findById(on.stageId).lean()).toEqual(official);
+  });
+
+  it("records grid failure without invalidating the official result or recalculating on selection", async () => {
+    const on = await finished(true, "topsis"), httpClient = { post: vi.fn().mockRejectedValue(Error("unavailable")) };
+    const official = await IssueStageResult.findById(on.stageId).lean();
+    await tryPrepareSliderGrids({ issue: on.issue, dependencies: { httpClient } });
+    expect(await IssueLabSliderGrid.findOne({ issue: on.issue._id }).lean()).toMatchObject({ status: "unavailable", reason: "calculation_failed" });
+    const base = (await getExperimentalLab(on.auth)).base;
+    await expect(getTopsisSliderCurve({ ...on.auth, body: { base, criterionId: "x" }, dependencies: { httpClient } }))
+      .rejects.toMatchObject({ code: "LAB_CURVE_UNAVAILABLE" });
+    expect(httpClient.post).toHaveBeenCalledOnce();
+    expect(await IssueStageResult.findById(on.stageId).lean()).toEqual(official);
+  });
   it("persists opt-in and its capability in the issue and creation snapshot", async () => {
     const owner = await createConfirmedUser(), expert = await createConfirmedUser();
     const model = await createIssueModel({ usesCriteriaWeights: true, experimentalLabCapability: capability });
@@ -166,9 +199,12 @@ describe("finished lab", () => {
   it("removes the lab when its issue is deleted", async () => {
     const f = await finished();
     await tryPrepareExperimentalLab({ issue: f.issue, dependencies: { httpClient: client() } });
+    await IssueLabSliderGrid.create({ issue: f.issue._id, baseAttempt: f.attemptId,
+      baseStageResult: f.stageId, cacheVersion: 1, scopeHash: "a".repeat(64), status: "unavailable" });
     expect(await IssueExperimentalLab.countDocuments({ issue: f.issue._id })).toBe(1);
     await deleteIssueCascade({ issueId: f.issue._id });
     expect(await IssueExperimentalLab.countDocuments({ issue: f.issue._id })).toBe(0);
+    expect(await IssueLabSliderGrid.countDocuments({ issue: f.issue._id })).toBe(0);
     expect(await Issue.findById(f.issue._id)).toBeNull();
   });
 

@@ -12,8 +12,9 @@ import { executeTrackedDecisionModelRequest, expireTrackedDecisionModelRequest, 
 import { normalizeModelExecutionResult } from "../modelExecution/normalizeModelExecutionResult.js";
 import { tryGenerateFinishedIssueExecutionAnalysis } from "../resultsAnalysis/index.js";
 import { persistScenarioRuns } from "./persistScenarioRuns.js";
-import { authorizedVikorBase, VIKOR_STRATEGY_PATH } from "../experimentalLab/vikorStrategyService.js";
-import { normalizeVikorStrategyResult, resolveVikorStrategy, verifyVikorPreview, vikorDigest } from "../experimentalLab/vikorStrategyContract.js";
+import { assertVikorWeightsEnabled, authorizedVikorBase, VIKOR_STRATEGY_PATH } from "../experimentalLab/vikorStrategyService.js";
+import { normalizeVikorStrategyResult, normalizeVikorWeightsResult, resolveVikorStrategy,
+  resolveVikorWeightsStrategy, verifyVikorPreview, vikorDigest } from "../experimentalLab/vikorStrategyContract.js";
 
 const PATH = "/experimental-lab/topsis/scenario";
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -153,7 +154,7 @@ async function finishScenario(attempt, { generateAnalysis }) {
       config: { parameterOverrides: { weights: clone(input.modelParameters.weights),
           ...(meta.strategy === "vikor" ? { v: meta.v } : {}) },
         experimentalLab: { version: meta.version, base: meta.base, hash: meta.hash,
-          ...(meta.strategy === "vikor" ? { v: meta.v } : { weights: meta.weights }),
+          ...(meta.strategy === "vikor" ? { v: meta.v, ...(meta.version === 3 ? { weights: meta.weights } : {}) } : { weights: meta.weights }),
           requestId: meta.requestId, source: meta.source } } },
     runs: [{ context, requestSnapshot: input, standardResult: attempt.normalizedResult,
       rawOutput: attempt.normalizedResult.rawOutput, modelExecution: modelExecution(attempt),
@@ -278,15 +279,16 @@ export async function createVikorLabIssueScenario({ issueId, userId, body,
     invalid("A model, name (1–120 characters) and description (up to 320 characters) are required.");
   }
   const lab = body.experimentalLab;
-  if (!keys(lab, ["version", "base", "input", "hash", "requestId", "previewToken"]) || lab.version !== 2
+  if (!keys(lab, ["version", "base", "input", "hash", "requestId", "previewToken"]) || ![2, 3].includes(lab.version)
     || !keys(lab.base, ["version", "stageResultId", "executionAttemptId", "modelId", "snapshotHash"])
     || typeof lab.hash !== "string" || !/^[a-f\d]{64}$/.test(lab.hash)
     || typeof lab.requestId !== "string" || !uuid.test(lab.requestId)
     || typeof lab.previewToken !== "string" || lab.previewToken.length > 1024) invalid("Invalid VIKOR scenario request.");
   const { issue, base } = await authorizedVikorBase({ issueId, userId });
+  if (lab.version === 3) assertVikorWeightsEnabled(issue);
   if (!sameId(issue.model, body.targetModelId)) conflict("The scenario model does not match the issue.");
   assertBaseToken(base.token, lab.base);
-  const strategy = resolveVikorStrategy(base, lab.input);
+  const strategy = lab.version === 3 ? resolveVikorWeightsStrategy(base, lab.input) : resolveVikorStrategy(base, lab.input);
   if (strategy.hash !== lab.hash) conflict("The strategy hash does not match the official snapshot.");
   const name = body.scenarioName.trim(), description = body.scenarioDescription.trim();
   const attemptId = idFor(["dss2-vikor-lab-scenario-attempt", String(issue._id), String(userId), lab.requestId]);
@@ -297,7 +299,7 @@ export async function createVikorLabIssueScenario({ issueId, userId, body,
   if (prior) {
     if (String(prior.issue) !== String(issue._id) || String(prior.actorUser) !== String(userId)
       || prior.scope !== "scenario" || prior.modelContext?.apiModelKey !== "vikor"
-      || prior.modelContext?.labScenario?.version !== 2 || prior.modelContext?.labScenario?.strategy !== "vikor") {
+      || prior.modelContext?.labScenario?.version !== lab.version || prior.modelContext?.labScenario?.strategy !== "vikor") {
       conflict("Request ID was used for a different scenario.");
     }
     return replay(attemptId, fingerprint, deps);
@@ -305,14 +307,21 @@ export async function createVikorLabIssueScenario({ issueId, userId, body,
   const expected = verifyVikorPreview(lab.previewToken, { base, strategy, userId });
   const executionInput = clone(base.officialAttempt.request.body);
   executionInput.modelParameters.v = strategy.v;
-  const source = { kind: "dms", verifiedPreview: { version: 1, hash: strategy.hash, snapshotHash: base.token.snapshotHash } };
+  if (lab.version === 3) {
+    const weights = Object.fromEntries(base.criterionIds.map((id, i) => [id, strategy.weights[i]]));
+    executionInput.modelParameters.weights = weights;
+    if (Object.hasOwn(executionInput.context, "weights")) executionInput.context.weights = clone(weights);
+  }
+  const source = { kind: "dms", verifiedPreview: { version: lab.version === 3 ? 2 : 1, hash: strategy.hash, snapshotHash: base.token.snapshotHash } };
+  const path = lab.version === 3 ? "/experimental-lab/vikor/weights-scenario" : VIKOR_STRATEGY_PATH;
   const modelContext = {
     modelId: issue.model, modelName: base.officialAttempt.modelContext.modelName ?? null,
-    apiModelKey: "vikor", apiEndpointPath: VIKOR_STRATEGY_PATH,
+    apiModelKey: "vikor", apiEndpointPath: path,
     evaluationStructureKey: "alternativeCriteriaMatrix", serviceBaseUrl: decisionModelsServiceBaseUrl,
     modelKind: "scenario",
-    labScenario: { version: 2, strategy: "vikor", fingerprint, scenarioId, requestId: lab.requestId,
+    labScenario: { version: lab.version, strategy: "vikor", fingerprint, scenarioId, requestId: lab.requestId,
       base: base.token, hash: strategy.hash, v: strategy.v, phase: base.officialStage.consensusPhase,
+      ...(lab.version === 3 ? { weights: strategy.weights } : {}),
       domainType: "numeric", name, description, source },
   };
   const attemptInput = { _id: attemptId, issue: issue._id, scope: "scenario", actorType: "user", actorUser: userId,
@@ -321,13 +330,14 @@ export async function createVikorLabIssueScenario({ issueId, userId, body,
   let attempt;
   try {
     const tracked = await executeTrackedDecisionModelRequest({
-      attemptInput, apiEndpointPath: VIKOR_STRATEGY_PATH,
-      requestPayload: { evidence: base.evidence, hash: strategy.hash, v: strategy.v }, executionInput,
+      attemptInput, apiEndpointPath: path,
+      requestPayload: { evidence: base.evidence, hash: strategy.hash, v: strategy.v,
+        ...(lab.version === 3 ? { weights: strategy.weights } : {}) }, executionInput,
       transportOptions: { timeout: 120_000, maxRedirects: 0, maxBodyLength: 4 * 1024 * 1024,
         maxContentLength: 4 * 1024 * 1024 },
       decisionModelsServiceBaseUrl, httpClient, errorMessage: "VIKOR scenario calculation failed",
       normalize: (data) => {
-        const result = normalizeVikorStrategyResult(data, base, strategy);
+        const result = lab.version === 3 ? normalizeVikorWeightsResult(data, base, strategy) : normalizeVikorStrategyResult(data, base, strategy);
         if (vikorDigest(result.rawOutput) !== expected) throw new AppError("The VIKOR preview no longer matches the calculation.", {
           statusCode: 409, code: "LAB_PREVIEW_STALE",
         });

@@ -14,6 +14,7 @@ import {
 import { collectCriterionSamples } from "./criterionSensitivity.js";
 import { createSliderCurveCache } from "./sliderCurveCache.js";
 import { buildTopsisSliderCurve, topsisSliderCurveKey, validateTopsisSlider } from "./topsisSliderCurve.js";
+import { readSliderGrid } from "./sliderGridRepository.js";
 import {
   baseEntry, claimVariants, finishClaim, initializeLab, readLab, releaseClaim, renewClaim, setLabStatus,
 } from "./labRepository.js";
@@ -63,6 +64,7 @@ const httpsAgent = connectionAgent(https.Agent, "secureConnect");
 export async function requestLabVariants(base, vectors, {
   httpClient = axios,
   serviceBaseUrl = process.env.DECISION_MODELS_SERVICE_BASE_URL || "http://localhost:7000",
+  timeoutMs = 0,
 } = {}) {
   if (!vectors.length) return [];
   if (activeRequests >= 16) throw new AppError("Experimental lab is busy. Retry later.", {
@@ -75,7 +77,7 @@ export async function requestLabVariants(base, vectors, {
       { evidence: base.evidence, rankingMode: base.rankingMode,
         variants: vectors.map((v) => ({ hash: v.hash, weights: toEvidenceOrder(base, v) })) },
       // The calculation has bounded dimensions. Allow valid work to finish.
-      { timeout: 0, httpAgent, httpsAgent, maxRedirects: 0,
+      { timeout: timeoutMs, httpAgent, httpsAgent, maxRedirects: 0,
         maxBodyLength: 4 * 1024 * 1024, maxContentLength: 2 * 1024 * 1024 }
     );
     const data = response?.data?.data;
@@ -331,9 +333,18 @@ export async function getTopsisSliderCurve({ issueId, userId, body, dependencies
   const { base } = await authorizedBase({ issueId, userId });
   assertBaseToken(base.token, body.base);
   validateTopsisSlider(base, body.criterionId);
+  const stored = await readSliderGrid(base, "topsis");
+  if (stored) {
+    const curve = stored.curves?.criteria?.find((c) => c.criterionId === body.criterionId);
+    if (!curve) throw new AppError("This slider grid is unavailable. Exact previews remain available.", {
+      statusCode: 503, code: "LAB_CURVE_UNAVAILABLE",
+    });
+    return { ...curve, source: "precomputed" };
+  }
+  // Existing executions predate the separate grid store.
   return sliderCurves(topsisSliderCurveKey(base, body.criterionId), () =>
     buildTopsisSliderCurve(base, body.criterionId, baseEntry(base),
-      (variants) => requestLabVariants(base, variants, dependencies)));
+      (variants) => requestLabVariants(base, variants, dependencies)).then((curve) => ({ ...curve, source: "legacy" })));
 }
 
 export async function runExperimentalLab({ issueId, userId, body, dependencies = {} }) {

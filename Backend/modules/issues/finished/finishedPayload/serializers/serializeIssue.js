@@ -1,5 +1,5 @@
 import { toIsoOrNull, toRequiredId } from "./serializers.shared.js";
-import { hasNumericWeightsLab } from "../../../../decisionPlugins/experimentalLabCapability.js";
+import { hasSupportedLab } from "../../../../decisionPlugins/experimentalLabCapability.js";
 
 const serializeUser = (user, field) => ({
   id: toRequiredId(user, field),
@@ -10,7 +10,7 @@ const serializeUser = (user, field) => ({
 export const serializeIssue = ({ issue }) => ({
   id: toRequiredId(issue, "issue"),
   ...(issue.inputContractVersion === 2 ? { inputContractVersion: 2 } : {}),
-  ...(hasNumericWeightsLab(issue.experimentalLabCapability)
+  ...(hasSupportedLab(issue.experimentalLabCapability)
     ? { experimentalLabCapability: { ...issue.experimentalLabCapability }, enableExperimentalLab: issue.enableExperimentalLab === true } : {}),
   name: issue.name,
   hasGeographicAlternatives: (issue.gisIntegration?.alternatives || []).length > 0,

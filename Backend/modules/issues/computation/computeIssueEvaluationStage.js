@@ -47,6 +47,7 @@ import {
 import { tryGenerateFinishedIssueExecutionAnalysis } from "../resultsAnalysis/index.js";
 import { notifyAcceptedExperts } from "../notifications/index.js";
 import { tryPrepareExperimentalLab } from "../experimentalLab/experimentalLabService.js";
+import { tryPrepareSliderGrids } from "../experimentalLab/prepareSliderGrids.js";
 
 const isFiniteNumber = (value) =>
   typeof value === "number" && Number.isFinite(value);
@@ -1073,6 +1074,9 @@ const computeSimulatedAlternativeConsensusRounds = async ({
     if (!session?.inTransaction?.()) await tryPrepareExperimentalLab({
       issue, dependencies: { httpClient, serviceBaseUrl: decisionModelsServiceBaseUrl },
     });
+    if (!session?.inTransaction?.()) await tryPrepareSliderGrids({
+      issue, dependencies: { httpClient, serviceBaseUrl: decisionModelsServiceBaseUrl },
+    });
     await tryGenerateFinishedIssueExecutionAnalysis({ issueId: issue._id, userId: actorUser, executionKey: "base" });
   }
 
@@ -1413,6 +1417,9 @@ export const computeIssueEvaluationStage = async ({
   if (issue.currentStage === ISSUE_STAGES.FINISHED && issue.active === false) {
     // A caller owning an active transaction must invoke preparation after its commit.
     if (!session?.inTransaction?.()) await tryPrepareExperimentalLab({
+      issue, dependencies: { httpClient, serviceBaseUrl: decisionModelsServiceBaseUrl },
+    });
+    if (!session?.inTransaction?.()) await tryPrepareSliderGrids({
       issue, dependencies: { httpClient, serviceBaseUrl: decisionModelsServiceBaseUrl },
     });
     await tryGenerateFinishedIssueExecutionAnalysis({ issueId: issue._id, userId, executionKey: "base" });

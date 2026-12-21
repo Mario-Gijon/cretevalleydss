@@ -41,6 +41,21 @@ class WeightRequest(Contract):
     criterionId: Identifier
 
 
+class WeightStrategyRequest(Request):
+    weights: Vector
+
+
+class GridVariant(Contract):
+    x: Annotated[FiniteFloat, Field(ge=0, le=1)]
+    v: Annotated[FiniteFloat, Field(ge=0, le=1)]
+    weights: Vector
+
+
+class GridRequest(Contract):
+    evidence: Evidence
+    variants: Annotated[list[GridVariant], Field(min_length=1, max_length=101)]
+
+
 def _same(actual, expected):
     # JSON numbers may be represented as integers or floats. Booleans are
     # never accepted as numeric evidence.
@@ -105,6 +120,43 @@ def run_strategy(payload):
     result = _ranking_ids(numeric_vikor(base.matrix, weights, base.directions, request.v), ids)
     return {"version": 1, "hash": request.hash, "rawOutput": {
         "collective_matrix": base.matrix, "matrix_used": base.matrix, **result}}
+
+
+def _validate_weights(base, weights):
+    if (len(weights) != len(base.criterionIds) or any(w < 0 or w > 1 for w in weights)
+            or abs(sum(Fraction(str(w)) for w in weights) - 1) > Fraction(1, 10**12)):
+        raise ValueError("A normalized VIKOR weight vector is required")
+
+
+def run_weight_strategy(payload):
+    _validate_version(payload)
+    request = WeightStrategyRequest.model_validate(payload)
+    base = _verified_snapshot(request.evidence)
+    _validate_weights(base, request.weights)
+    result = _ranking_ids(numeric_vikor(base.matrix, request.weights, base.directions, request.v),
+                          base.alternativeIds)
+    return {"version": 1, "hash": request.hash, "rawOutput": {
+        "collective_matrix": base.matrix, "matrix_used": base.matrix, **result}}
+
+
+def run_slider_grid(payload):
+    _validate_version(payload)
+    request = GridRequest.model_validate(payload)
+    base = _verified_snapshot(request.evidence)
+    if len(base.alternativeIds) * len(base.criterionIds) * len(request.variants) > 500_000:
+        raise ValueError("VIKOR grid exceeds the work limit")
+    samples = []
+    for variant in request.variants:
+        # A strategy grid may retain an older official vector whose sum was
+        # accepted by the original execution contract.
+        if variant.weights != base.weights:
+            _validate_weights(base, variant.weights)
+        result = numeric_vikor(base.matrix, variant.weights, base.directions, variant.v)
+        q = dict(result["flow_q"])
+        samples.append({"x": variant.x, "scores": result["collective_scores"],
+                        "q": [q[i + 1] for i in range(len(base.alternativeIds))],
+                        "ranks": result["vikorRanking"]["ranks"]})
+    return {"version": 1, "samples": samples}
 
 
 def run_weight_sensitivity(payload):

@@ -11,6 +11,7 @@ import { IssueResultsAnalysis } from "../../../models/IssueResultsAnalyses.js";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
 import { IssueExperimentalLab } from "../../../models/IssueExperimentalLabs.js";
+import { IssueLabSliderGrid } from "../../../models/IssueLabSliderGrids.js";
 import { IssueStateSnapshot } from "../../../models/IssueStateSnapshots.js";
 import { Notification } from "../../../models/Notifications.js";
 import { Participation } from "../../../models/Participations.js";
@@ -90,6 +91,7 @@ export const deleteIssueCascade = async ({ issueId, session = null }) => {
     applyOptionalSession(IssueStageResult.deleteMany({ issue: issueId }), session),
     applyOptionalSession(IssueExecutionAttempt.deleteMany({ issue: issueId }), session),
     applyOptionalSession(IssueExperimentalLab.deleteMany({ issue: issueId }), session),
+    applyOptionalSession(IssueLabSliderGrid.deleteMany({ issue: issueId }), session),
     applyOptionalSession(IssueStateSnapshot.deleteMany({ issue: issueId }), session),
   ]);
 
