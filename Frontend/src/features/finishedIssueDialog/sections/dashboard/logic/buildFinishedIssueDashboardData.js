@@ -1,6 +1,7 @@
 import { buildOverviewData } from "../../overview/logic/buildFinishedIssueOverviewData.js";
 import { normalizeFinishedIssueRanking } from "../../../shared/logic/normalizeFinishedIssueRanking.js";
 import { selectWaspasKeyFindings } from "./selectWaspasKeyFindings.js";
+import { selectMarcosKeyFindings } from "./selectMarcosKeyFindings.js";
 import { selectArasKeyFindings } from "./selectArasKeyFindings.js";
 import { selectEdasKeyFindings } from "./selectEdasKeyFindings.js";
 import { selectBordaKeyFindings } from "./selectBordaKeyFindings.js";
@@ -96,7 +97,7 @@ export const buildDashboardData = ({ payload, selectedExecution }) => {
         : ranking.length ? null : "No final result is available.",
       ranking, ...(decoration ? { decoration } : {}), ...(vikorRanking ? { vikorRanking } : {}),
     },
-    findings: selectWaspasKeyFindings(canonicalPayload, execution) ?? selectArasKeyFindings(canonicalPayload, execution) ?? selectEdasKeyFindings(canonicalPayload, execution) ?? selectBordaKeyFindings(canonicalPayload, execution) ?? selectVikorKeyFindings(canonicalPayload, execution) ?? selectTopsisKeyFindings(canonicalPayload, execution, ranking) ?? buildFindings(ranking),
+    findings: selectWaspasKeyFindings(canonicalPayload, execution) ?? selectMarcosKeyFindings(canonicalPayload, execution) ?? selectArasKeyFindings(canonicalPayload, execution) ?? selectEdasKeyFindings(canonicalPayload, execution) ?? selectBordaKeyFindings(canonicalPayload, execution) ?? selectVikorKeyFindings(canonicalPayload, execution) ?? selectTopsisKeyFindings(canonicalPayload, execution, ranking) ?? buildFindings(ranking),
   };
 };
 

@@ -1,45 +1,33 @@
-"""Implementación del modelo MARCOS para ejecución desde la API."""
-
-from typing import Any
-
+"""Build the versioned MARCOS result from the collective evaluation."""
 import numpy as np
-from pyDecision.algorithm import marcos_method
 
-from utils.clean_matrix import clean_matrix
+from models.shared_numeric_values import collective_exact
 from utils.get_plots_graphics_from_matrices import get_plots_graphics_from_matrices
+from .numeric_contract import numeric_marcos
 
 
-def run_marcos(
-    matrices: dict[str, list[list[float]]],
-    weights: list[float],
-    criterion_type: list[str],
-) -> dict[str, Any]:
-    """Ejecuta MARCOS sobre la matriz colectiva de expertos."""
+def calculate_evidence(exact, weights, directions, alternative_ids, criterion_ids):
+    ranking, utility, scores, order = numeric_marcos(exact, weights, directions, alternative_ids, criterion_ids)
+    collective = [[float(v) for v in row] for row in exact]
+    retained = utility["retainedIndices"]
+    return {"collective_matrix": collective, "matrix_used": [[row[j] for j in retained] for row in collective],
+            "weights_used": [float(weights[j]) for j in retained], "collective_scores": scores,
+            "collective_ranking": order, "marcosRanking": ranking, "marcosUtilities": utility}
 
-    matrices_np = [np.array(matrix, dtype=float) for matrix in matrices.values()]
-    collective_matrix = np.mean(matrices_np, axis=0)
-    matrix_clean, weights_clean, criteria_clean = clean_matrix(
-        collective_matrix,
-        weights,
-        criterion_type,
-    )
 
-    collective_scores = marcos_method(
-        matrix_clean,
-        weights_clean,
-        criteria_clean,
-        graph=False,
-        verbose=False,
-    ).tolist()
-
-    return {
-        "collective_matrix": collective_matrix.tolist(),
-        "matrix_used": matrix_clean.tolist(),
-        "collective_scores": collective_scores,
-        "collective_ranking": np.argsort(collective_scores)[::-1].tolist(),
-        "plots_graphic": get_plots_graphics_from_matrices(
-            matrices_np,
-            collective_matrix,
-            method="MDS",
-        ),
-    }
+def run_marcos(matrices, weights, criterion_type, alternative_ids, criterion_ids):
+    result = calculate_evidence(collective_exact(matrices), weights, criterion_type, alternative_ids, criterion_ids)
+    mats = [np.array(x, dtype=float) for x in matrices.values()]
+    collective = np.array(result["collective_matrix"])
+    # Preserve the legacy projection field without running MDS on identical profiles.
+    if len(mats) == 1 or all(np.array_equal(x, collective) for x in mats):
+        plots = {"expert_points": [[0.0, 0.0] for _ in mats], "collective_point": [0.0, 0.0]}
+    elif any(np.any(np.abs(x) > 1e50) or np.any((np.abs(x) > 0) & (np.abs(x) < 1e-50)) for x in mats):
+        # The legacy MDS projection squares distances. Its floating-point
+        # scale is unsafe here, even though the exact MARCOS score is valid.
+        plots = {"reason": "projection_unavailable"}
+    else:
+        plots = get_plots_graphics_from_matrices(mats, collective, method="MDS")
+        if any(not np.all(np.isfinite(plots[k])) for k in ("expert_points", "collective_point") if k in plots):
+            plots = {"reason": "projection_unavailable"}
+    return {**result, "plots_graphic": plots}

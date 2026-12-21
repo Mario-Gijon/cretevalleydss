@@ -38,6 +38,7 @@ import { getExperimentalLab, runExperimentalLab, previewExperimentalLab, getCrit
 import { sendSuccess } from "../utils/common/responses.js";
 import { readVikorStrategyLab, previewVikorStrategy, readVikorWeightSensitivity, readVikorWeightsLab, previewVikorWeights } from "../modules/issues/experimentalLab/vikorStrategyService.js";
 import { readWaspasWeightSensitivity } from "../modules/issues/waspas/waspasSensitivity.js";
+import { readMarcosWeightSensitivity } from "../modules/issues/marcos/marcosSensitivity.js";
 import { readArasWeightSensitivity } from "../modules/issues/aras/arasSensitivity.js";
 import { readEdasWeightSensitivity } from "../modules/issues/edas/edasSensitivity.js";
 import { createVikorLabIssueScenario } from "../modules/issues/scenarios/createLabIssueScenario.js";
@@ -75,6 +76,10 @@ router.get("/finished/:id/global-analysis", asyncHandler(getFinishedIssueGlobalA
 router.post("/finished/:id/results-analysis/reload", asyncHandler(reloadFinishedIssueResultsAnalysis));
 router.get("/finished/:id/waspas/weight-sensitivity", asyncHandler(async (req, res) =>
   sendSuccess(res, "WASPAS weight sensitivity fetched", await readWaspasWeightSensitivity({
+    issueId: req.params.id, userId: req.uid, query: req.query,
+  }))));
+router.get("/finished/:id/marcos/weight-sensitivity", asyncHandler(async (req, res) =>
+  sendSuccess(res, "MARCOS weight sensitivity fetched", await readMarcosWeightSensitivity({
     issueId: req.params.id, userId: req.uid, query: req.query,
   }))));
 router.get("/finished/:id/aras/weight-sensitivity", asyncHandler(async (req, res) =>

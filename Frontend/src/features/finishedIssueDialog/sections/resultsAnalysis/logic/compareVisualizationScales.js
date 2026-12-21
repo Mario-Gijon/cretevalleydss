@@ -1,6 +1,11 @@
 import { buildAlternativeColors } from "../../../../../components/analyticalGraphs/logic/alternativeColors.js";
 
 const numericBase = (execution) => {
+  const marcos = execution?.rawOutput?.marcosRanking;
+  if (marcos?.version === 1 && marcos.variant === "observed-ai-aai-continuous-v1") return {
+    alternativeIds: marcos.alternativeIds, criterionIds: marcos.criterionIds, directions: marcos.directions,
+    matrix: marcos.exactMatrix, weights: marcos.weights, model: "marcos",
+  };
   const waspas = execution?.rawOutput?.waspasRanking;
   if (waspas?.version === 1 && waspas.variant === "dss-range-1-to-2-v1") return { alternativeIds: waspas.alternativeIds, criterionIds: waspas.criterionIds,
     directions: waspas.directions, matrix: waspas.exactMatrix, weights: waspas.weights, lambda: waspas.lambda, model: "waspas" };
@@ -44,7 +49,7 @@ export function compareVisualizationScales({ executions, entries }) {
       const max = Math.max(1, ...descriptors.flatMap((d) => (d.data?.series || []).flatMap((s) => s.values || [])).filter(Number.isFinite));
       scale = { valueAxis: { min: 0, max: Math.max(2, max) } };
     }
-  } else if (["topsis-positive-distance-contributions", "topsis-negative-distance-contributions", "aras-weighted-contributions"].includes(key)) {
+  } else if (["topsis-positive-distance-contributions", "topsis-negative-distance-contributions", "aras-weighted-contributions", "marcos-weighted-contributions"].includes(key)) {
     const totals = descriptors.flatMap((d) => (d.data?.categories || []).map((_, i) =>
       (d.data?.series || []).reduce((sum, s) => sum + (Number.isFinite(s.values?.[i]) ? s.values[i] : 0), 0)));
     scale = { valueAxis: { min: 0, max: Math.max(0, ...totals) || 1 } };

@@ -15,6 +15,7 @@ const unit = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <
 // varying columns, so its bounds depend on the sampled weights and lambda.
 const scoreScales = {
   aras: () => (v) => unit(v),
+  marcos: () => (v) => unit(v),
   edas: () => (v) => unit(v),
   waspas: (e, index, value) => {
     const rest = e.weights.reduce((a, b, j) => a + (j === index ? 0 : b), 0);
@@ -72,7 +73,7 @@ export function createNumericWeightSensitivity({ model, validateEvidence }) {
       || !same(params, issue.modelParameters) || !same(e?.weights, criteria.map((c) => params?.weights?.[c.id]))
       || (model === "waspas" && e?.lambda !== (params?.lambda ?? 0.5))
       || (Object.hasOwn(context || {}, "weights") && !same(context.weights, params.weights))
-      || Math.abs(e.weights.reduce((a, b) => a + b, 0) - 1) > 1e-12
+      || Math.abs(e.weights.reduce((a, b) => a + b, 0) - 1) > (model === "marcos" ? 0.0015 : 1e-12)
       || alternatives.some((a) => !standard.rankedAlternatives.some((r) => r.alternativeId === a.id && r.name === a.name))
       || alternatives.some((a, i) => criteria.some((c, j) => standard?.collectiveEvaluations?.[a.id]?.[c.id] !== raw.collective_matrix[i][j])))
       throw conflict();
@@ -102,7 +103,7 @@ export function createNumericWeightSensitivity({ model, validateEvidence }) {
     const base = makeBase({ issue, stage, attempt });
     if (query.snapshotHash && query.snapshotHash !== base.token.snapshotHash) throw conflict();
     const e = base.evidence, index = e.criterionIds.indexOf(query.criterionId);
-    if (index < 0 || !e.weights.some((w, i) => i !== index && w > 0))
+    if (index < 0 || (model === "marcos" ? e.weights.length < 2 : !e.weights.some((w, i) => i !== index && w > 0)))
       throw createBadRequestError("This criterion cannot be redistributed.", { code: upper + "_INPUT_INVALID" });
     if (active >= 4) throw unavailable();
     active++;

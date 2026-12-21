@@ -1,0 +1,1119 @@
+{
+  "regular": {
+    "rankedAlternatives": [
+      {
+        "alternativeId": "A",
+        "name": "A",
+        "score": 0.7635079458505003,
+        "rank": 1
+      },
+      {
+        "alternativeId": "B",
+        "name": "B",
+        "score": 0.705414949970571,
+        "rank": 2
+      },
+      {
+        "alternativeId": "C",
+        "name": "C",
+        "score": 0.47027663331371394,
+        "rank": 3
+      }
+    ],
+    "collectiveEvaluations": {
+      "A": {
+        "x": 8,
+        "y": 5
+      },
+      "B": {
+        "x": 6,
+        "y": 4
+      },
+      "C": {
+        "x": 4,
+        "y": 6
+      }
+    },
+    "plotsGraphic": {},
+    "consensusMeasure": null,
+    "rawOutput": {
+      "collective_matrix": [
+        [
+          8.0,
+          5.0
+        ],
+        [
+          6.0,
+          4.0
+        ],
+        [
+          4.0,
+          6.0
+        ]
+      ],
+      "matrix_used": [
+        [
+          8.0,
+          5.0
+        ],
+        [
+          6.0,
+          4.0
+        ],
+        [
+          4.0,
+          6.0
+        ]
+      ],
+      "weights_used": [
+        0.6,
+        0.4
+      ],
+      "collective_scores": [
+        0.7635079458505003,
+        0.705414949970571,
+        0.47027663331371394
+      ],
+      "collective_ranking": [
+        0,
+        1,
+        2
+      ],
+      "marcosRanking": {
+        "version": 1,
+        "variant": "observed-ai-aai-continuous-v1",
+        "alternativeIds": [
+          "A",
+          "B",
+          "C"
+        ],
+        "criterionIds": [
+          "x",
+          "y"
+        ],
+        "directions": [
+          "max",
+          "min"
+        ],
+        "weights": [
+          0.6,
+          0.4
+        ],
+        "exactMatrix": [
+          [
+            "8/1",
+            "5/1"
+          ],
+          [
+            "6/1",
+            "4/1"
+          ],
+          [
+            "4/1",
+            "6/1"
+          ]
+        ],
+        "exactScores": [
+          "6486/8495",
+          "2397/3398",
+          "799/1699"
+        ],
+        "ranks": [
+          1,
+          2,
+          3
+        ],
+        "status": "ranked",
+        "leaderIndices": [
+          0
+        ],
+        "lastIndices": [
+          2
+        ],
+        "leaderIds": [
+          "A"
+        ],
+        "lastIds": [
+          "C"
+        ]
+      },
+      "marcosUtilities": {
+        "criterionStates": [
+          "active",
+          "active"
+        ],
+        "retainedIndices": [
+          0,
+          1
+        ],
+        "scaleDefined": true,
+        "ideal": [
+          8.0,
+          4.0
+        ],
+        "antiIdeal": [
+          4.0,
+          6.0
+        ],
+        "normalizedMatrix": [
+          [
+            1.0,
+            0.8
+          ],
+          [
+            0.75,
+            1.0
+          ],
+          [
+            0.5,
+            0.6666666666666666
+          ]
+        ],
+        "weightedMatrix": [
+          [
+            0.6,
+            0.32
+          ],
+          [
+            0.45,
+            0.4
+          ],
+          [
+            0.3,
+            0.26666666666666666
+          ]
+        ],
+        "exactNormalizedMatrix": [
+          [
+            "1/1",
+            "4/5"
+          ],
+          [
+            "3/4",
+            "1/1"
+          ],
+          [
+            "1/2",
+            "2/3"
+          ]
+        ],
+        "exactWeightedMatrix": [
+          [
+            "3/5",
+            "8/25"
+          ],
+          [
+            "9/20",
+            "2/5"
+          ],
+          [
+            "3/10",
+            "4/15"
+          ]
+        ],
+        "idealWeighted": [
+          0.6,
+          0.4
+        ],
+        "antiIdealWeighted": [
+          0.3,
+          0.26666666666666666
+        ],
+        "exactIdealWeighted": [
+          "3/5",
+          "2/5"
+        ],
+        "exactAntiIdealWeighted": [
+          "3/10",
+          "4/15"
+        ],
+        "totals": [
+          0.92,
+          0.85,
+          0.5666666666666667
+        ],
+        "idealTotal": 1.0,
+        "antiIdealTotal": 0.5666666666666667,
+        "exactTotals": [
+          "23/25",
+          "17/20",
+          "17/30"
+        ],
+        "exactIdealTotal": "1/1",
+        "exactAntiIdealTotal": "17/30",
+        "exactKPlus": [
+          "23/25",
+          "17/20",
+          "17/30"
+        ],
+        "exactKMinus": [
+          "138/85",
+          "3/2",
+          "1/1"
+        ],
+        "exactFPlus": [
+          "30/47",
+          "30/47",
+          "30/47"
+        ],
+        "exactFMinus": [
+          "17/47",
+          "17/47",
+          "17/47"
+        ],
+        "utilityModes": [
+          "original",
+          "original",
+          "original"
+        ]
+      },
+      "plots_graphic": {}
+    }
+  },
+  "zeroAnti": {
+    "rankedAlternatives": [
+      {
+        "alternativeId": "A",
+        "name": "A",
+        "score": 0.5,
+        "rank": 1
+      },
+      {
+        "alternativeId": "B",
+        "name": "B",
+        "score": 0.5,
+        "rank": 1
+      }
+    ],
+    "collectiveEvaluations": {
+      "A": {
+        "x": 1,
+        "y": 0
+      },
+      "B": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    "plotsGraphic": {},
+    "consensusMeasure": null,
+    "rawOutput": {
+      "collective_matrix": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "matrix_used": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "weights_used": [
+        0.5,
+        0.5
+      ],
+      "collective_scores": [
+        0.5,
+        0.5
+      ],
+      "collective_ranking": [
+        0,
+        1
+      ],
+      "marcosRanking": {
+        "version": 1,
+        "variant": "observed-ai-aai-continuous-v1",
+        "alternativeIds": [
+          "A",
+          "B"
+        ],
+        "criterionIds": [
+          "x",
+          "y"
+        ],
+        "directions": [
+          "max",
+          "max"
+        ],
+        "weights": [
+          0.5,
+          0.5
+        ],
+        "exactMatrix": [
+          [
+            "1/1",
+            "0/1"
+          ],
+          [
+            "0/1",
+            "1/1"
+          ]
+        ],
+        "exactScores": [
+          "1/2",
+          "1/2"
+        ],
+        "ranks": [
+          1,
+          1
+        ],
+        "status": "no-discrimination",
+        "leaderIndices": [],
+        "lastIndices": [],
+        "leaderIds": [],
+        "lastIds": []
+      },
+      "marcosUtilities": {
+        "criterionStates": [
+          "active",
+          "active"
+        ],
+        "retainedIndices": [
+          0,
+          1
+        ],
+        "scaleDefined": true,
+        "ideal": [
+          1.0,
+          1.0
+        ],
+        "antiIdeal": [
+          0.0,
+          0.0
+        ],
+        "normalizedMatrix": [
+          [
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "weightedMatrix": [
+          [
+            0.5,
+            0.0
+          ],
+          [
+            0.0,
+            0.5
+          ]
+        ],
+        "exactNormalizedMatrix": [
+          [
+            "1/1",
+            "0/1"
+          ],
+          [
+            "0/1",
+            "1/1"
+          ]
+        ],
+        "exactWeightedMatrix": [
+          [
+            "1/2",
+            "0/1"
+          ],
+          [
+            "0/1",
+            "1/2"
+          ]
+        ],
+        "idealWeighted": [
+          0.5,
+          0.5
+        ],
+        "antiIdealWeighted": [
+          0.0,
+          0.0
+        ],
+        "exactIdealWeighted": [
+          "1/2",
+          "1/2"
+        ],
+        "exactAntiIdealWeighted": [
+          "0/1",
+          "0/1"
+        ],
+        "totals": [
+          0.5,
+          0.5
+        ],
+        "idealTotal": 1.0,
+        "antiIdealTotal": 0.0,
+        "exactTotals": [
+          "1/2",
+          "1/2"
+        ],
+        "exactIdealTotal": "1/1",
+        "exactAntiIdealTotal": "0/1",
+        "exactKPlus": [
+          "1/2",
+          "1/2"
+        ],
+        "exactKMinus": [
+          null,
+          null
+        ],
+        "exactFPlus": [
+          null,
+          null
+        ],
+        "exactFMinus": [
+          null,
+          null
+        ],
+        "utilityModes": [
+          "continuous-extension",
+          "continuous-extension"
+        ]
+      },
+      "plots_graphic": {}
+    }
+  },
+  "sharedLead": {
+    "rankedAlternatives": [
+      {
+        "alternativeId": "A",
+        "name": "A",
+        "score": 0.75,
+        "rank": 1
+      },
+      {
+        "alternativeId": "B",
+        "name": "B",
+        "score": 0.75,
+        "rank": 1
+      },
+      {
+        "alternativeId": "C",
+        "name": "C",
+        "score": 0.0,
+        "rank": 3
+      }
+    ],
+    "collectiveEvaluations": {
+      "A": {
+        "x": 2,
+        "y": 1
+      },
+      "B": {
+        "x": 1,
+        "y": 2
+      },
+      "C": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "plotsGraphic": {},
+    "consensusMeasure": null,
+    "rawOutput": {
+      "collective_matrix": [
+        [
+          2.0,
+          1.0
+        ],
+        [
+          1.0,
+          2.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "matrix_used": [
+        [
+          2.0,
+          1.0
+        ],
+        [
+          1.0,
+          2.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "weights_used": [
+        0.5,
+        0.5
+      ],
+      "collective_scores": [
+        0.75,
+        0.75,
+        0.0
+      ],
+      "collective_ranking": [
+        0,
+        1,
+        2
+      ],
+      "marcosRanking": {
+        "version": 1,
+        "variant": "observed-ai-aai-continuous-v1",
+        "alternativeIds": [
+          "A",
+          "B",
+          "C"
+        ],
+        "criterionIds": [
+          "x",
+          "y"
+        ],
+        "directions": [
+          "max",
+          "max"
+        ],
+        "weights": [
+          0.5,
+          0.5
+        ],
+        "exactMatrix": [
+          [
+            "2/1",
+            "1/1"
+          ],
+          [
+            "1/1",
+            "2/1"
+          ],
+          [
+            "0/1",
+            "0/1"
+          ]
+        ],
+        "exactScores": [
+          "3/4",
+          "3/4",
+          "0/1"
+        ],
+        "ranks": [
+          1,
+          1,
+          3
+        ],
+        "status": "shared-lead",
+        "leaderIndices": [
+          0,
+          1
+        ],
+        "lastIndices": [
+          2
+        ],
+        "leaderIds": [
+          "A",
+          "B"
+        ],
+        "lastIds": [
+          "C"
+        ]
+      },
+      "marcosUtilities": {
+        "criterionStates": [
+          "active",
+          "active"
+        ],
+        "retainedIndices": [
+          0,
+          1
+        ],
+        "scaleDefined": true,
+        "ideal": [
+          2.0,
+          2.0
+        ],
+        "antiIdeal": [
+          0.0,
+          0.0
+        ],
+        "normalizedMatrix": [
+          [
+            1.0,
+            0.5
+          ],
+          [
+            0.5,
+            1.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ],
+        "weightedMatrix": [
+          [
+            0.5,
+            0.25
+          ],
+          [
+            0.25,
+            0.5
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ],
+        "exactNormalizedMatrix": [
+          [
+            "1/1",
+            "1/2"
+          ],
+          [
+            "1/2",
+            "1/1"
+          ],
+          [
+            "0/1",
+            "0/1"
+          ]
+        ],
+        "exactWeightedMatrix": [
+          [
+            "1/2",
+            "1/4"
+          ],
+          [
+            "1/4",
+            "1/2"
+          ],
+          [
+            "0/1",
+            "0/1"
+          ]
+        ],
+        "idealWeighted": [
+          0.5,
+          0.5
+        ],
+        "antiIdealWeighted": [
+          0.0,
+          0.0
+        ],
+        "exactIdealWeighted": [
+          "1/2",
+          "1/2"
+        ],
+        "exactAntiIdealWeighted": [
+          "0/1",
+          "0/1"
+        ],
+        "totals": [
+          0.75,
+          0.75,
+          0.0
+        ],
+        "idealTotal": 1.0,
+        "antiIdealTotal": 0.0,
+        "exactTotals": [
+          "3/4",
+          "3/4",
+          "0/1"
+        ],
+        "exactIdealTotal": "1/1",
+        "exactAntiIdealTotal": "0/1",
+        "exactKPlus": [
+          "3/4",
+          "3/4",
+          "0/1"
+        ],
+        "exactKMinus": [
+          null,
+          null,
+          null
+        ],
+        "exactFPlus": [
+          null,
+          null,
+          null
+        ],
+        "exactFMinus": [
+          null,
+          null,
+          null
+        ],
+        "utilityModes": [
+          "continuous-extension",
+          "continuous-extension",
+          "continuous-extension"
+        ]
+      },
+      "plots_graphic": {}
+    }
+  },
+  "flatUndefined": {
+    "rankedAlternatives": [
+      {
+        "alternativeId": "A",
+        "name": "A",
+        "score": 0.6666666666666666,
+        "rank": 1
+      },
+      {
+        "alternativeId": "B",
+        "name": "B",
+        "score": 0.6666666666666666,
+        "rank": 1
+      }
+    ],
+    "collectiveEvaluations": {
+      "A": {
+        "x": 0,
+        "y": -1
+      },
+      "B": {
+        "x": 0,
+        "y": -1
+      }
+    },
+    "plotsGraphic": {},
+    "consensusMeasure": null,
+    "rawOutput": {
+      "collective_matrix": [
+        [
+          0.0,
+          -1.0
+        ],
+        [
+          0.0,
+          -1.0
+        ]
+      ],
+      "matrix_used": [
+        [
+          0.0,
+          -1.0
+        ],
+        [
+          0.0,
+          -1.0
+        ]
+      ],
+      "weights_used": [
+        0.5,
+        0.5
+      ],
+      "collective_scores": [
+        0.6666666666666666,
+        0.6666666666666666
+      ],
+      "collective_ranking": [
+        0,
+        1
+      ],
+      "marcosRanking": {
+        "version": 1,
+        "variant": "observed-ai-aai-continuous-v1",
+        "alternativeIds": [
+          "A",
+          "B"
+        ],
+        "criterionIds": [
+          "x",
+          "y"
+        ],
+        "directions": [
+          "max",
+          "min"
+        ],
+        "weights": [
+          0.5,
+          0.5
+        ],
+        "exactMatrix": [
+          [
+            "0/1",
+            "-1/1"
+          ],
+          [
+            "0/1",
+            "-1/1"
+          ]
+        ],
+        "exactScores": [
+          "2/3",
+          "2/3"
+        ],
+        "ranks": [
+          1,
+          1
+        ],
+        "status": "no-discrimination",
+        "leaderIndices": [],
+        "lastIndices": [],
+        "leaderIds": [],
+        "lastIds": []
+      },
+      "marcosUtilities": {
+        "criterionStates": [
+          "constant",
+          "constant"
+        ],
+        "retainedIndices": [
+          0,
+          1
+        ],
+        "scaleDefined": false,
+        "ideal": [
+          0.0,
+          -1.0
+        ],
+        "antiIdeal": [
+          0.0,
+          -1.0
+        ],
+        "normalizedMatrix": null,
+        "weightedMatrix": null,
+        "exactNormalizedMatrix": null,
+        "exactWeightedMatrix": null,
+        "idealWeighted": null,
+        "antiIdealWeighted": null,
+        "exactIdealWeighted": null,
+        "exactAntiIdealWeighted": null,
+        "totals": null,
+        "idealTotal": null,
+        "antiIdealTotal": null,
+        "exactTotals": null,
+        "exactIdealTotal": null,
+        "exactAntiIdealTotal": null,
+        "exactKPlus": null,
+        "exactKMinus": null,
+        "exactFPlus": null,
+        "exactFMinus": null,
+        "utilityModes": [
+          "dss-flat-convention",
+          "dss-flat-convention"
+        ]
+      },
+      "plots_graphic": {}
+    }
+  },
+  "flatDefined": {
+    "rankedAlternatives": [
+      {
+        "alternativeId": "A",
+        "name": "A",
+        "score": 0.6666666666666666,
+        "rank": 1
+      },
+      {
+        "alternativeId": "B",
+        "name": "B",
+        "score": 0.6666666666666666,
+        "rank": 1
+      }
+    ],
+    "collectiveEvaluations": {
+      "A": {
+        "x": 3,
+        "y": 4
+      },
+      "B": {
+        "x": 3,
+        "y": 4
+      }
+    },
+    "plotsGraphic": {},
+    "consensusMeasure": null,
+    "rawOutput": {
+      "collective_matrix": [
+        [
+          3.0,
+          4.0
+        ],
+        [
+          3.0,
+          4.0
+        ]
+      ],
+      "matrix_used": [
+        [
+          3.0,
+          4.0
+        ],
+        [
+          3.0,
+          4.0
+        ]
+      ],
+      "weights_used": [
+        0.6,
+        0.4
+      ],
+      "collective_scores": [
+        0.6666666666666666,
+        0.6666666666666666
+      ],
+      "collective_ranking": [
+        0,
+        1
+      ],
+      "marcosRanking": {
+        "version": 1,
+        "variant": "observed-ai-aai-continuous-v1",
+        "alternativeIds": [
+          "A",
+          "B"
+        ],
+        "criterionIds": [
+          "x",
+          "y"
+        ],
+        "directions": [
+          "max",
+          "min"
+        ],
+        "weights": [
+          0.6,
+          0.4
+        ],
+        "exactMatrix": [
+          [
+            "3/1",
+            "4/1"
+          ],
+          [
+            "3/1",
+            "4/1"
+          ]
+        ],
+        "exactScores": [
+          "2/3",
+          "2/3"
+        ],
+        "ranks": [
+          1,
+          1
+        ],
+        "status": "no-discrimination",
+        "leaderIndices": [],
+        "lastIndices": [],
+        "leaderIds": [],
+        "lastIds": []
+      },
+      "marcosUtilities": {
+        "criterionStates": [
+          "constant",
+          "constant"
+        ],
+        "retainedIndices": [
+          0,
+          1
+        ],
+        "scaleDefined": true,
+        "ideal": [
+          3.0,
+          4.0
+        ],
+        "antiIdeal": [
+          3.0,
+          4.0
+        ],
+        "normalizedMatrix": [
+          [
+            1.0,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ],
+        "weightedMatrix": [
+          [
+            0.6,
+            0.4
+          ],
+          [
+            0.6,
+            0.4
+          ]
+        ],
+        "exactNormalizedMatrix": [
+          [
+            "1/1",
+            "1/1"
+          ],
+          [
+            "1/1",
+            "1/1"
+          ]
+        ],
+        "exactWeightedMatrix": [
+          [
+            "3/5",
+            "2/5"
+          ],
+          [
+            "3/5",
+            "2/5"
+          ]
+        ],
+        "idealWeighted": [
+          0.6,
+          0.4
+        ],
+        "antiIdealWeighted": [
+          0.6,
+          0.4
+        ],
+        "exactIdealWeighted": [
+          "3/5",
+          "2/5"
+        ],
+        "exactAntiIdealWeighted": [
+          "3/5",
+          "2/5"
+        ],
+        "totals": [
+          1.0,
+          1.0
+        ],
+        "idealTotal": 1.0,
+        "antiIdealTotal": 1.0,
+        "exactTotals": [
+          "1/1",
+          "1/1"
+        ],
+        "exactIdealTotal": "1/1",
+        "exactAntiIdealTotal": "1/1",
+        "exactKPlus": [
+          "1/1",
+          "1/1"
+        ],
+        "exactKMinus": [
+          "1/1",
+          "1/1"
+        ],
+        "exactFPlus": [
+          "1/2",
+          "1/2"
+        ],
+        "exactFMinus": [
+          "1/2",
+          "1/2"
+        ],
+        "utilityModes": [
+          "original",
+          "original"
+        ]
+      },
+      "plots_graphic": {}
+    }
+  }
+}

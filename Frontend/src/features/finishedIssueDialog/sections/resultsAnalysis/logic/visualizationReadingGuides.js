@@ -69,6 +69,10 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
     "Range-normalized profiles",
     "Each cell shows where an alternative falls between the worst and best observed values for that criterion. One marks the less favorable end and two the more favorable end. Each criterion uses its own observed range.",
   ),
+  "marcos-weighted-contributions": guide(
+    "Weighted reference contributions",
+    "Each segment shows a criterion's normalized contribution after weighting. Compare the alternatives with the observed ideal and anti-ideal bars to see which criteria account for their differences. The references combine the best and worst observed values and may not be attainable.",
+  ),
   "aras-weighted-contributions": guide(
     "Weighted contributions to the ideal",
     "Each segment shows a criterion's normalized contribution after applying its weight. The full bar adds these contributions. Compare each alternative with the observed ideal to see which criteria account for the gap. The ideal combines the best observed values and may be unattainable.",

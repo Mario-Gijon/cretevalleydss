@@ -1,6 +1,7 @@
 const unit = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
 export const numericScoreScales = {
   aras: () => unit,
+  marcos: () => unit,
   edas: () => unit,
   waspas: (facts, criterion, value) => {
     const criteria = facts.criteria, rest = criteria.reduce((s,c) => s + (c.id === criterion.id ? 0 : c.weight), 0);

@@ -8,6 +8,7 @@ import {
 
 const MODEL_CHART_KEYS = [
   "aras-weighted-contributions",
+  "marcos-weighted-contributions",
   "edas-average-distances",
   "edas-weighted-distances",
   "waspas-components",
