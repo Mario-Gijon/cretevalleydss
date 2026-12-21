@@ -3,6 +3,7 @@ import { Box, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from
 import { chartColor } from "../../../../../components/analyticalGraphs/chartTheme.js";
 import { topsisCell } from "../../../../../components/analyticalGraphs/components/heatmapColors.js";
 import AnalysisChartHeading from "../../../../../components/analyticalGraphs/components/AnalysisChartHeading.jsx";
+import { getAnalysisChartGuide } from "../logic/visualizationReadingGuides.js";
 
 const format = (value) => String(Number(value.toFixed(3)));
 
@@ -13,18 +14,19 @@ export default function BordaCriterionPoints({ descriptor }) {
   const colors = new Map([...columns].sort((a, b) => a.key.localeCompare(b.key))
     .map((column, i) => [column.key, chartColor(i)]));
   const maximum = descriptor.totalMax;
+  const guide = getAnalysisChartGuide(descriptor);
   const label = (i, j) => `${rows[i].label}, ${columns[j].label}: ${format(values[i][j])} points`;
   return <Stack spacing={1.5} sx={{ minWidth: 0, color: "text.primary" }}>
     <AnalysisChartHeading title={descriptor.title}
       description={view === "matrix"
-        ? "Compare points earned on each criterion. Higher values mean a better position on that criterion."
+        ? guide.description
         : "Compare total points across alternatives. Each colored segment shows a criterion’s share of the total."}
       info={{ ...(view === "matrix" ? {
         label: "Position points scale",
         colors: [topsisCell(1, 1, rows.length).background, topsisCell(rows.length, 1, rows.length).background],
         minimum: "1", maximum: String(rows.length),
       } : { minimum: "0", maximum: format(maximum) }),
-      details: "Tied positions share their points. Differences in raw evaluations do not change points unless the order changes." }} />
+      details: guide.details }} />
     <ToggleButtonGroup exclusive size="small" color="secondary" value={view} aria-label="Criterion points representation"
       onChange={(_, next) => next && setView(next)} sx={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
       <ToggleButton value="matrix">Matrix</ToggleButton><ToggleButton value="bars">Stacked bars</ToggleButton>

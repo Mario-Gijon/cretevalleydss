@@ -81,8 +81,6 @@ def analyze_issue(context):
         cards.append({"kind": kind, "title": title, "text": text})
     if not facts["available"]:
         add("evidence", "Saved evidence is limited", "This execution does not verify how criterion positions were assigned.")
-        add("method", "How points work", "Borda adds points from criterion positions without criterion weights.")
-        add("scope", "Reading the result", "The saved order is shown as recorded. Criterion contributions cannot be established from this evidence.")
         text = "The saved execution does not provide verified criterion positions. Its recorded order remains available, but the contributions cannot be checked."
     elif facts["status"] == "criterion-ties":
         tied_names = ", ".join(plain(c) for c in facts["tiedCriteria"])

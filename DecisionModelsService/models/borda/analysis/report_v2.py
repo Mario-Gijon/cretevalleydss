@@ -4,8 +4,14 @@ import numpy as np
 from .report import escaped, named, plain
 
 
+def point_amount(value):
+    return f"{value:g} {'point' if value == 1 else 'points'}"
+
+
 def names(items, render=plain):
-    values = [render(x) for x in items]
+    values = [render(x) for x in items[:3]]
+    if len(items) > 3:
+        return ", ".join(values) + f", and {len(items) - 3} others"
     return " and ".join(values) if len(values) == 2 else ", ".join(values)
 
 
@@ -67,8 +73,9 @@ def analyze_verified(context, facts):
                  for j in range(len(criteria)) if a["points"][j] < b["points"][j]), None)
     has_separation = any(len({x["points"][j] for x in items}) > 1 for j in range(len(criteria)))
     if not has_separation:
+        value = items[0]["points"][0]
         add("position", "Equal positions",
-            f"Every alternative receives {items[0]['points'][0]:g} points on each retained criterion.")
+            f"Every alternative receives {value:g} {'point' if value == 1 else 'points'} on each retained criterion.")
     elif pair:
         a, b, j = pair
         ending = "Their totals are equal." if a["score"] == b["score"] else f"{plain(a)} has the higher total."
@@ -102,19 +109,14 @@ def analyze_verified(context, facts):
     spans = [(max(x["points"]) - min(x["points"]), x) for x in items]
     width = max(s for s, _ in spans)
     widest = [x for s, x in spans if s == width]
-    if not has_separation:
-        add("spread", "Equal totals",
-            f"Each alternative totals {items[0]['score']:g} points across the {len(criteria)} retained criteria.")
-    elif len(criteria) == 1:
-        add("spread", "One retained criterion", "There is no variation across criteria to compare for each alternative.")
-    elif width == 0:
-        add("spread", "Uniform positions", "Each alternative receives the same points across the retained criteria.")
-    else:
+    # A spread is informative only when positions vary across criteria.
+    # Constant positions and a single criterion already appear in the other findings.
+    if has_separation and len(criteria) > 1 and width > 0:
         add("spread", "Variation across criteria",
             f"{names(widest)} {'has' if len(widest) == 1 else 'have'} the widest range of criterion points, "
             f"from {min(widest[0]['points']):g} to {max(widest[0]['points']):g}."
             if len(widest) == 1 else
-            f"{len(widest)} alternatives share the widest span of criterion points ({width:g} points).")
+            f"{len(widest)} alternatives share the widest span of criterion points ({point_amount(width)}).")
     paragraphs = []
     if len(top) == len(items):
         paragraphs.append("All alternatives have the same total, so the points leave the choice open.")
@@ -128,11 +130,11 @@ def analyze_verified(context, facts):
             paragraphs.append(f"{named(a)} earns more than {named(b)} on {names(ahead, named)}, "
                               f"while {named(b)} earns more on {names(behind, named)}."
                               + (" Their totals are equal." if a["score"] == b["score"] else
-                                 f" {named(a)} has {a['score'] - b['score']:g} more points overall."))
+                                 f" {named(a)} has {point_amount(a['score'] - b['score'])} more overall."))
         else:
             paragraphs.append(f"{named(b)} earns more than {named(a)} on {names(behind, named)}. "
                               + ("Their totals are equal." if a["score"] == b["score"] else
-                                 f"{named(a)} has {a['score'] - b['score']:g} more points overall."))
+                                 f"{named(a)} has {point_amount(a['score'] - b['score'])} more overall."))
     elif len(top) < len(items):
         a = top[0]
         b = next(x for x in ordered if x["rank"] != 1)
@@ -140,7 +142,7 @@ def analyze_verified(context, facts):
         equal = [c for j, c in enumerate(criteria) if a["points"][j] == b["points"][j]]
         paragraphs.append(f"{named(a)} earns more than {named(b)} on {names(ahead, named)}"
                           + (f" and equal points on {names(equal, named)}" if equal else "")
-                          + f", giving it {a['score'] - b['score']:g} more points overall.")
+                          + f", giving it {point_amount(a['score'] - b['score'])} more overall.")
     if facts["omittedCriteriaCount"]:
         paragraphs.append("Constant criteria were left out because at least one criterion varied.")
     elif all(len(set(x["points"][j] for x in items)) == 1 for j in range(len(criteria))):
@@ -151,7 +153,7 @@ def analyze_verified(context, facts):
         gap, lo, hi = min(gaps)
         lower = [x for x in ordered if x["score"] == lo]
         upper = [x for x in ordered if x["score"] == hi]
-        paragraphs.append(f"The closest distinct totals are {lo:g} and {hi:g}, a gap of {gap:g} points "
+        paragraphs.append(f"The closest distinct totals are {lo:g} and {hi:g}, a gap of {point_amount(gap)} "
                           f"between {names(lower, named)} and {names(upper, named)}.")
     contrast = expert_contrast(context, facts)
     if contrast:

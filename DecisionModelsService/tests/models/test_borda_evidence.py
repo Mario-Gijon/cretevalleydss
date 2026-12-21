@@ -128,7 +128,7 @@ def test_constant_columns_and_all_constant_retention():
     assert data["rawOutput"]["collective_scores"] == [4, 4, 4]
     report = analysis(req, data)
     assert "retention rule kept them all" in report["interpretation"]
-    assert len({c["kind"] for c in report["facts"]["keyFindings"]}) == 3
+    assert [c["kind"] for c in report["facts"]["keyFindings"]] == ["position", "retention"]
 
 
 def test_single_alternative_has_no_discrimination():
@@ -138,7 +138,8 @@ def test_single_alternative_has_no_discrimination():
     assert data["rankedAlternatives"][0]["rank"] == 1
     assert data["rankedAlternatives"][0]["score"] == 2
     report = analysis(req, data)
-    assert report["facts"]["available"] and len(report["facts"]["keyFindings"]) == 3
+    assert report["facts"]["available"] and len(report["facts"]["keyFindings"]) == 2
+    assert report["facts"]["keyFindings"][0]["text"].startswith("Every alternative receives 1 point ")
 
 
 def test_legacy_and_tampered_evidence_are_not_reinterpreted():
@@ -182,6 +183,25 @@ def test_markdown_names_escaped_and_findings_plain():
     report = analysis(req, execute(req))
     assert r"\[link\]" in report["interpretation"]
     assert all("**" not in c["text"] for c in report["facts"]["keyFindings"])
+
+
+@pytest.mark.parametrize("value", [None, float("nan"), float("inf"), float("-inf")])
+def test_missing_or_nonfinite_evaluations_do_not_create_evidence(value):
+    req = request_for([[9, 1], [6, 4], [1, 8]], ["max", "min"])
+    req["evaluations"][0]["payload"]["A"]["c0"] = value
+    response = execute_borda(GenericModelExecutionRequest.model_validate(req))
+    assert not isinstance(response, dict) and json.loads(response.body)["success"] is False
+
+
+def test_report_is_deterministic_and_bounds_long_name_lists():
+    from models.borda.analysis.report_v2 import names
+    assert names([{"name": str(i)} for i in range(5)]) == "0, 1, 2, and 2 others"
+    req = request_for([[9, 2], [5, 5], [1, 8]], ["max", "max"])
+    data = execute(req)
+    first = analysis(req, data)
+    assert first == analysis(req, data)
+    cards = first["facts"]["keyFindings"]
+    assert 1 <= len(cards) <= 3 and len({c["kind"] for c in cards}) == len(cards)
 
 
 def test_model_and_analysis_routes_preserve_evidence():

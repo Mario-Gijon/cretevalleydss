@@ -50,11 +50,15 @@ describe("Borda verified presentation", () => {
       } },
     } }] } };
     expect(selectBordaKeyFindings(payload, execution)).toEqual(cards);
+    cards.pop();
+    expect(selectBordaKeyFindings(payload, execution)).toEqual(cards);
+    cards.splice(0);
+    expect(selectBordaKeyFindings(payload, execution)).toEqual([]);
     execution.sourcePhase = 1;
     const fallback = selectBordaKeyFindings(payload, execution);
-    expect(fallback).toHaveLength(3);
+    expect(fallback).toHaveLength(1);
     expect(fallback[0].text).toMatch(/does not verify/);
-    expect(new Set(fallback.map((c) => c.text)).size).toBe(3);
+    expect(new Set(fallback.map((c) => c.text)).size).toBe(1);
   });
   it("explains the point chart without treating it as expert ballots", () => {
     const guide = MODEL_VISUALIZATION_READING_GUIDES["borda-criterion-points"].text;

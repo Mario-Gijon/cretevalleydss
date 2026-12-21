@@ -240,6 +240,7 @@ const ANALYSIS_SUMMARIES = Object.freeze({
   "mcc-adjustment-map": "See how each expert’s weights changed. Positive cells increased; negative cells decreased.",
   "mcc-adjustment-effort-by-expert": "Compare how much each expert’s weights moved. A longer bar means more total adjustment.",
   "mcc-adjustment-effort-by-criterion": "Compare total adjustments by criterion. A longer bar means more weight shifted.",
+  "borda-criterion-points": "Compare points by alternative and criterion. Higher values mean a better position on that criterion.",
   "topsis-collective-performance-profile": "Compare alternatives criterion by criterion. Lighter cells show higher relative values; Benefit and Cost show which direction is preferable.",
   "topsis-numeric-ideal-distances": "Compare alternatives with the best and worst reference profiles. Upper-left points are closer to the best and farther from the worst.",
   "topsis-positive-distance-contributions": "See which criteria account for each alternative’s gap from the best reference. Larger segments add more to that distance.",
@@ -263,6 +264,7 @@ const ANALYSIS_SUMMARIES = Object.freeze({
 });
 
 const ANALYSIS_DETAILS = Object.freeze({
+  "borda-criterion-points": "Tied positions share their points. Differences in raw evaluations do not change points unless the order changes.",
   "individual-preference-distribution": "Small offsets separate equal ranks without changing the rank value.",
   "collective-criterion-importance": "The bars encode final weights, not the number of experts who ranked each criterion first.",
   "mcc-adjustment-map": "Zero indicates no adjustment. This is a calculated weight change, not a change in the expert’s stated preference.",
