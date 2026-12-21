@@ -2,6 +2,7 @@ import { normalizeModelExecutionResult } from "./normalizeModelExecutionResult.j
 import { createInternalError } from "../../../utils/common/errors.js";
 import { isValidBordaRankingEvidence } from "./validateBordaRankingEvidence.js";
 import { isValidEdasRankingEvidence } from "./validateEdasRankingEvidence.js";
+import { isValidArasRankingEvidence } from "./validateArasRankingEvidence.js";
 import { isValidVikorRankingEvidence } from "./validateVikorRankingEvidence.js";
 
 export const buildIssueModelExecutionResult = ({
@@ -17,6 +18,10 @@ export const buildIssueModelExecutionResult = ({
     throw createInternalError("Invalid VIKOR ranking evidence", { field: "result.rawOutput.vikorRanking" });
   }
   const hasBordaRanking = issue.apiModelKey === "borda" && result?.rawOutput?.bordaRanking?.version === 2;
+  const hasArasRanking = issue.apiModelKey === "aras" && result?.rawOutput?.arasRanking != null;
+  if (hasArasRanking && !isValidArasRankingEvidence(result)) {
+    throw createInternalError("Invalid ARAS ranking evidence", { field: "result.rawOutput.arasRanking" });
+  }
   const hasEdasRanking = issue.apiModelKey === "edas" && result?.rawOutput?.edasRanking != null;
   if (hasEdasRanking && !isValidEdasRankingEvidence(result)) {
     throw createInternalError("Invalid EDAS ranking evidence", { field: "result.rawOutput.edasRanking" });
@@ -29,7 +34,7 @@ export const buildIssueModelExecutionResult = ({
     throw createInternalError("Invalid Borda ranking evidence", { field: "result.rawOutput.bordaRanking" });
   }
   const normalizedResult = normalizeModelExecutionResult({
-    result, options: { allowTies: issue.inputContractVersion === 2 || hasVikorRanking || hasBordaRanking || hasEdasRanking },
+    result, options: { allowTies: issue.inputContractVersion === 2 || hasVikorRanking || hasBordaRanking || hasEdasRanking || hasArasRanking },
   });
 
   return {

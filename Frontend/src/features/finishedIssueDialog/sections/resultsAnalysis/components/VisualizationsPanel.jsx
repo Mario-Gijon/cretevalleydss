@@ -35,6 +35,7 @@ import ProjectedExpertDistances from "./ProjectedExpertDistances.jsx";
 import ExpertProjectionData from "./ExpertProjectionData.jsx";
 import CriterionSensitivity from "./CriterionSensitivity.jsx";
 import EdasWeightSensitivity from "./EdasWeightSensitivity.jsx";
+import NumericWeightSensitivity from "./NumericWeightSensitivity.jsx";
 import VikorSensitivityPanel from "./VikorSensitivityPanel.jsx";
 import VisualizationUnavailableState from "./VisualizationUnavailableState.jsx";
 import VisualizationReadingGuide from "./VisualizationReadingGuide.jsx";
@@ -720,11 +721,13 @@ const MODEL_ANALYSIS_STAGES = [
 const StageVisualizations = ({ executions, stage }) => {
   const sections = buildModelAnalysisSections(executions, stage.key);
   const vikor = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "vikor");
+  const aras = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "aras" && execution.key === "base");
   const edas = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "edas" && execution.key === "base");
-  if (!sections.length && !vikor?.length && !edas?.length) return null;
+  if (!sections.length && !vikor?.length && !edas?.length && !aras?.length) return null;
   return <Box><Typography variant="h5" component="h2" sx={{ mb: 0.4, fontWeight: 900 }}>{stage.title}</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 1.2 }}>{stage.description}</Typography><Stack spacing={1.4}>
     {sections.map((section) => <SemanticSection key={section.id} section={section} />)}
     {vikor && vikor.map((execution) => <VikorSensitivityPanel key={execution.key} execution={execution} />)}
+    {aras && aras.map((execution) => <NumericWeightSensitivity key={execution.key} execution={execution} model="aras" />)}
     {edas && edas.map((execution) => <EdasWeightSensitivity key={execution.key} execution={execution} />)}
   </Stack></Box>;
 };

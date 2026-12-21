@@ -116,7 +116,7 @@ def _fuzzy_request(value: Any) -> GenericModelExecutionRequest:
 def test_aras_executor_uses_context_criterion_expression_domain(monkeypatch) -> None:
     captured: dict[str, Any] = {}
 
-    def fake_run_aras(matrices, weights, criterion_type):
+    def fake_run_aras(matrices, weights, criterion_type, alternative_ids, criterion_ids):
         captured["matrices"] = matrices
         captured["weights"] = weights
         captured["criterion_type"] = criterion_type
@@ -124,6 +124,7 @@ def test_aras_executor_uses_context_criterion_expression_domain(monkeypatch) -> 
             "collective_matrix": [[7.5], [6.5]],
             "collective_scores": [0.7, 0.6],
             "collective_ranking": [0, 1],
+            "arasRanking": {"ranks": [1, 2]},
             "plots_graphic": {},
         }
 

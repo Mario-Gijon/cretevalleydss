@@ -61,6 +61,10 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
     "Relative closeness (C)",
     "Each bar shows the executed TOPSIS relative closeness C, from 0 to 1. Higher values are closer to the most desirable reference relative to both references. Equal displayed values may hide smaller differences; consult the ranking for technical ties.",
   ),
+  "aras-weighted-contributions": guide(
+    "Weighted contributions to the ideal",
+    "Each segment shows a criterion's normalized contribution after applying its weight. The full bar adds these contributions. Compare each alternative with the observed ideal to see which criteria account for the gap. The ideal combines the best observed values and may be unattainable.",
+  ),
   "edas-average-distances": guide(
     "Distance from the average",
     "Rows are alternatives and columns are criteria. Positive values show performance on the favorable side of that criterion's average, including lower costs; negative values show the unfavorable side. Zero is at the average. Colors and values show relative distance, not absolute quality. Compare cells to see where each alternative differs from the group.",

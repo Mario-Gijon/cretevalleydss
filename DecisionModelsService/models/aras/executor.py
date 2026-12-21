@@ -1,133 +1,10 @@
 from typing import Any
-
 from fastapi.responses import JSONResponse
-
 from schemas.model_requests import GenericModelExecutionRequest
-from services.criteria_weights import ordered_numeric_weights
 from services.model_executors.responses import error_response, success_response
-from models.shared_alternative_matrix import (
-    extract_id_keyed_alternative_criteria_input,
-    normalize_collective_evaluations_by_ids,
-)
-from models.shared_expression_domains import (
-    expression_domain_type_key,
-    resolve_linguistic_label_definition,
-)
+from models.shared_alternative_matrix import normalize_collective_evaluations_by_ids
+from .input import aras_input
 from .run import run_aras
-
-
-def _criterion_type(value: Any) -> str:
-    key = str(value or "").strip().lower()
-
-    if key in {"benefit", "max"}:
-        return "max"
-    if key in {"cost", "min"}:
-        return "min"
-
-    raise ValueError(f"Unsupported criterion type: {value}")
-
-
-def _expert_key(expert: dict[str, Any], index: int) -> str:
-    for field in ("id", "email", "name"):
-        value = expert.get(field)
-        if value is None:
-            continue
-
-        normalized = str(value).strip()
-        if normalized:
-            return normalized
-
-    return f"expert_{index + 1}"
-
-
-def _finite_number(value: Any, field: str) -> float:
-    number = float(value)
-
-    if number != number or number in {float("inf"), float("-inf")}:
-        raise ValueError(f"{field} must be a finite number")
-
-    return number
-
-
-def _average(values: list[float]) -> float:
-    return float(sum(values) / len(values))
-
-
-def _linguistic_values(
-    *,
-    label: Any,
-    expression_domain: dict[str, Any],
-    field: str,
-) -> list[float]:
-    label_definition = resolve_linguistic_label_definition(
-        value=label,
-        expression_domain=expression_domain,
-        field=field,
-    )
-    values = label_definition.get("values")
-    if not isinstance(values, list) or len(values) == 0:
-        raise ValueError(f"{field}.expressionDomain label values are required")
-
-    return [
-        _finite_number(item, f"{field}.expressionDomain.definition.labels[{index}].values")
-        for index, item in enumerate(values)
-    ]
-
-
-def _evaluation_value(value: Any, criterion: dict[str, Any], field: str) -> float:
-    if value is None or value == "":
-        raise ValueError(f"{field} is required")
-
-    expression_domain = criterion["expressionDomain"]
-    domain_type = expression_domain_type_key(expression_domain).lower()
-
-    if domain_type.startswith("linguistic"):
-        return _average(
-            _linguistic_values(
-                label=value,
-                expression_domain=expression_domain,
-                field=field,
-            )
-        )
-
-    if isinstance(value, list):
-        return _average(
-            [
-                _finite_number(item, f"{field}[{index}]")
-                for index, item in enumerate(value)
-            ]
-        )
-
-    return _finite_number(value, field)
-
-
-def _weights(payload: GenericModelExecutionRequest, criteria_count: int) -> list[float]:
-    weights = ordered_numeric_weights(
-        payload,
-        allow_empty=False,
-        error_label="weights",
-    )
-
-    if len(weights) != criteria_count:
-        raise ValueError("weights length must match the number of criteria")
-
-    return weights
-
-
-def _input(payload: GenericModelExecutionRequest) -> dict[str, Any]:
-    extracted = extract_id_keyed_alternative_criteria_input(
-        payload=payload,
-        expert_key_fn=_expert_key,
-        evaluation_value_fn=_evaluation_value,
-    )
-
-    return {
-        **extracted,
-        "weights": _weights(payload, len(extracted["criterion_items"])),
-        "criterion_directions": [
-            _criterion_type(item.get("type")) for item in extracted["criterion_items"]
-        ],
-    }
 
 
 def _normalize_collective_evaluations(
@@ -174,7 +51,7 @@ def _output(
                 "alternativeId": alternative_ids[alternative_index],
                 "name": alternative_name,
                 "score": float(score),
-                "rank": rank_position,
+                "rank": run_result["arasRanking"]["ranks"][alternative_index],
             }
         )
 
@@ -185,7 +62,7 @@ def _output(
             alternative_ids=alternative_ids,
             criterion_ids=criterion_ids,
         ),
-        "plotsGraphic": run_result.get("plots_graphic") or {},
+        "plotsGraphic": {},
         "consensusMeasure": None,
         "rawOutput": run_result,
     }
@@ -193,16 +70,17 @@ def _output(
 
 def execute_aras(payload: GenericModelExecutionRequest) -> dict[str, Any] | JSONResponse:
     try:
-        execution_input = _input(payload)
+        execution_input = aras_input(payload)
 
         results = run_aras(
             execution_input["matrices"],
             weights=execution_input["weights"],
             criterion_type=execution_input["criterion_directions"],
+            alternative_ids=execution_input["alternative_ids"], criterion_ids=execution_input["criterion_ids"],
         )
 
         return success_response(
-            "Aras executed successfully",
+            "ARAS executed successfully",
             _output(
                 run_result=results,
                 alternative_ids=execution_input["alternative_ids"],
@@ -212,4 +90,4 @@ def execute_aras(payload: GenericModelExecutionRequest) -> dict[str, Any] | JSON
             ),
         )
     except Exception as error:
-        return error_response(f"Error executing Aras: {error}", code="INTERNAL_ERROR")
+        return error_response(f"Error executing ARAS: {error}", code="INTERNAL_ERROR")

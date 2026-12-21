@@ -119,96 +119,16 @@ ARAS_REQUEST_EXAMPLES: dict[str, dict[str, Any]] = {
 }
 
 
-ARAS_RESPONSE_EXAMPLES: dict[str, dict[str, Any]] = {
-    "success": {
-        "summary": "Successful execution",
-        "description": "Successful ARAS execution for the basic numeric matrix request.",
-        "value": {
-            "success": True,
-            "message": "Aras executed successfully",
-            "data": {
-                "rankedAlternatives": [
-                    {
-                        "alternativeId": "alt-supplier-b",
-                        "name": "Supplier B",
-                        "score": 0.92747736213599,
-                        "rank": 1,
-                    },
-                    {
-                        "alternativeId": "alt-supplier-a",
-                        "name": "Supplier A",
-                        "score": 0.811995158174073,
-                        "rank": 2,
-                    },
-                    {
-                        "alternativeId": "alt-supplier-c",
-                        "name": "Supplier C",
-                        "score": 0.8060786641526416,
-                        "rank": 3,
-                    },
-                ],
-                "collectiveEvaluations": {
-                    "alt-supplier-a": {
-                        "crit-quality": 7.5,
-                        "crit-cost": 6.0,
-                        "crit-delivery": 7.5,
-                    },
-                    "alt-supplier-b": {
-                        "crit-quality": 7.5,
-                        "crit-cost": 4.5,
-                        "crit-delivery": 8.5,
-                    },
-                    "alt-supplier-c": {
-                        "crit-quality": 9.0,
-                        "crit-cost": 7.5,
-                        "crit-delivery": 6.5,
-                    },
-                },
-                "plotsGraphic": {
-                    "expert_points": [
-                        [1.3331, 0.001],
-                        [-1.2713, -0.4013],
-                    ],
-                    "collective_point": [-0.0206, 0.1334],
-                },
-                "consensusMeasure": None,
-                "rawOutput": {
-                    "collective_matrix": [
-                        [7.5, 6.0, 7.5],
-                        [7.5, 4.5, 8.5],
-                        [9.0, 7.5, 6.5],
-                    ],
-                    "matrix_used": [
-                        [7.5, 6.0, 7.5],
-                        [7.5, 4.5, 8.5],
-                        [9.0, 7.5, 6.5],
-                    ],
-                    "collective_scores": [
-                        0.811995158174073,
-                        0.92747736213599,
-                        0.8060786641526416,
-                    ],
-                    "collective_ranking": [1, 0, 2],
-                    "plots_graphic": {
-                        "expert_points": [
-                            [1.3331, 0.001],
-                            [-1.2713, -0.4013],
-                        ],
-                        "collective_point": [-0.0206, 0.1334],
-                    },
-                },
-            },
-        },
-    },
-    "error": {
-        "summary": "Execution error",
-        "value": {
-            "success": False,
-            "message": "Error executing Aras: <reason>",
-            "data": None,
-            "error": {"code": "INTERNAL_ERROR", "field": None, "details": None},
-        },
-    },
-}
+# The example is generated from its request using the current numeric contract.
+from models.aras.executor import execute_aras
+from schemas.model_requests import GenericModelExecutionRequest
 
+_example = execute_aras(GenericModelExecutionRequest.model_validate(
+    ARAS_REQUEST_EXAMPLES["basic_numeric_matrix"]["value"]))
+ARAS_RESPONSE_EXAMPLES = {
+    "success": {"summary": "Successful execution", "description": "Numeric ARAS execution.", "value": _example},
+    "error": {"summary": "Execution error", "value": {
+        "success": False, "message": "Error executing ARAS: <reason>", "data": None,
+        "error": {"code": "INTERNAL_ERROR", "field": None, "details": None}}},
+}
 __all__ = ["ARAS_REQUEST_EXAMPLES", "ARAS_RESPONSE_EXAMPLES"]
