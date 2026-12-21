@@ -238,7 +238,9 @@ def test_v2_near_tie_analysis_respects_shared_rank():
     data = _post("/topsis", request)["data"]
     assert [row["rank"] for row in data["rankedAlternatives"]] == [1, 1, 3]
     analysis = _analysis(request, data)
-    assert "share the highest TOPSIS rank" in analysis["interpretation"]
+    assert data["rankedAlternatives"][0]["score"] != data["rankedAlternatives"][1]["score"]
+    assert "**B** and **A** share first place" in analysis["interpretation"]
+    assert "despite different scores" in analysis["interpretation"]
     assert analysis["facts"]["idealDistances"]["available"]
 
 
