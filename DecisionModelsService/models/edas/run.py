@@ -1,18 +1,10 @@
 """Adapt expert matrices to the numeric EDAS contract."""
-from fractions import Fraction
 import numpy as np
 from utils.get_plots_graphics_from_matrices import get_plots_graphics_from_matrices
-from .numeric_contract import number, numeric_edas, ratio
+from .numeric_contract import numeric_edas, ratio
 
 
-def collective_exact(matrices):
-    rows = list(matrices.values())
-    if not rows or not rows[0] or not rows[0][0] or any(
-        len(x) != len(rows[0]) or any(len(r) != len(rows[0][0]) for r in x) for x in rows
-    ):
-        raise ValueError("EDAS requires equally sized expert matrices")
-    return [[sum(number(x[i][j]) for x in rows) / len(rows) for j in range(len(rows[0][0]))]
-            for i in range(len(rows[0]))]
+from models.shared_numeric_values import collective_exact
 
 
 def calculate_evidence(exact, weights, criterion_type, alternative_ids, criterion_ids):

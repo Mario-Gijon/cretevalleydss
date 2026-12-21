@@ -1,21 +1,12 @@
 """Exact decimal EDAS for numeric collective matrices (2015, equations 3–14)."""
 from fractions import Fraction
-import math
-from numbers import Real
 
 
 class EdasDomainError(ValueError):
     """The published distance is undefined for an informative active column."""
 
 
-def number(value, field="value"):
-    if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
-        raise ValueError(f"{field} must be a finite number")
-    return value if isinstance(value, Fraction) else Fraction(str(value))
-
-
-def ratio(value):
-    return f"{value.numerator}/{value.denominator}"
+from models.shared_numeric_values import number, ratio
 
 
 def numeric_edas(matrix, weights, directions, alternative_ids=None):
