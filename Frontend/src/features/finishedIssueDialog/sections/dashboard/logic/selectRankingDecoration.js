@@ -1,3 +1,4 @@
+import { selectWaspasDecoration } from "./selectWaspasEvidence.js";
 import { selectArasDecoration } from "./selectArasEvidence.js";
 import { selectEdasDecoration } from "./selectEdasEvidence.js";
 import { selectBordaDecoration } from "./selectBordaEvidence.js";
@@ -55,6 +56,10 @@ export function selectRankingDecoration(payload, execution, ranking) {
   if (!Array.isArray(ranking)) return null;
   const key = execution?.requestSnapshot?.apiModelKey ?? execution?.modelSpecificOutput?.apiModelKey
     ?? execution?.model?.technical?.apiModelKey;
+  if (key === "waspas") {
+    const ranks = selectWaspasDecoration(execution, ranking);
+    return (ranks && makeRankingDecoration(ranking, ranks)) || { neutral: true, leaderIds: [], lastIds: [] };
+  }
   if (key === "aras") {
     const ranks = selectArasDecoration(execution, ranking);
     return (ranks && makeRankingDecoration(ranking, ranks)) || { neutral: true, leaderIds: [], lastIds: [] };

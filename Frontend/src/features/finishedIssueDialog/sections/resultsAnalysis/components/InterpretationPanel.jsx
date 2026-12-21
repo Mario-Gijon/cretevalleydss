@@ -231,7 +231,7 @@ const InterpretationPanel = ({ executions = [] }) => {
         {executions.map((execution) => {
           const report = splitTopsisReport(execution);
           const general = report?.general ?? execution.genericAnalysis?.interpretation;
-          const showGeneral = !["borda", "edas"].includes(execution.modelApiKey) || Boolean(general?.trim());
+          const showGeneral = !["borda", "edas", "waspas"].includes(execution.modelApiKey) || Boolean(general?.trim());
           return (
             <Box
               key={execution.key}
@@ -287,7 +287,14 @@ const InterpretationPanel = ({ executions = [] }) => {
                   && (entry?.apiModelKey ?? execution.modelApiKey) === "borda";
                 const edas = stage.key === "alternativeEvaluation"
                   && (entry?.apiModelKey ?? execution.modelApiKey) === "edas";
-                const interpretation = edas
+                const waspas = stage.key === "alternativeEvaluation"
+                  && (entry?.apiModelKey ?? execution.modelApiKey) === "waspas";
+                const interpretation = waspas
+                  ? entry?.analysis?.facts?.interpretationFormat === "waspas-report-v1"
+                    && (entry.analysis.facts.available === false || entry.analysis.facts.sourcePhase === execution.sourcePhase)
+                    ? entry.analysis.interpretation
+                    : "The saved execution does not verify the sum and product components. Its recorded ranking remains available."
+                  : edas
                   ? entry?.analysis?.facts?.interpretationFormat === "edas-report-v1"
                     && (entry.analysis.facts.available === false || entry.analysis.facts.sourcePhase === execution.sourcePhase)
                     ? entry.analysis.interpretation
@@ -316,7 +323,7 @@ const InterpretationPanel = ({ executions = [] }) => {
                     </Box>
 
                     {vikor ? <VikorInterpretation execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
-                      {...((report || edas) && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
+                      {...((report || edas || waspas) && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
                       remarkPlugins={[remarkGfm]}
                       components={markdownComponents}
                     >

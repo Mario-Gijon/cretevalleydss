@@ -1,98 +1,45 @@
-"""WASPAS model implementation for API execution."""
-
-from typing import Any
-
+"""Aggregate recorded expert evaluations, then apply the DSS WASPAS variant."""
 import numpy as np
-from pyDecision.algorithm import waspas_method
 
-from utils.clean_matrix import clean_matrix
+from models.shared_numeric_values import number
 from utils.get_plots_graphics_from_matrices import get_plots_graphics_from_matrices
+from .numeric_contract import evaluate, prepare
 
 
-def _ensure_valid_scores(
-    scores: np.ndarray,
-    expected_length: int,
-    field: str,
-) -> list[float]:
-    if scores.ndim != 1:
-        raise ValueError(f"WASPAS returned an invalid {field} score array")
-
-    if scores.shape[0] != expected_length:
-        raise ValueError(
-            f"WASPAS {field} score length does not match the number of alternatives"
-        )
-
-    if not np.all(np.isfinite(scores)):
-        raise ValueError(f"WASPAS returned non-finite {field} scores")
-
-    return [float(score) for score in scores.tolist()]
+def collective_weighted(matrices, expert_weights):
+    rows = list(matrices.values())
+    if not rows or not expert_weights or len(rows) != len(expert_weights):
+        raise ValueError("WASPAS expert weights must match the expert matrices")
+    n, m = len(rows[0]), len(rows[0][0]) if rows[0] else 0
+    w = [number(v, "expert weight") for v in expert_weights]
+    if (not n or not m or any(len(x) != n or any(len(row) != m for row in x) for x in rows)
+            or any(v < 0 for v in w) or sum(w) <= 0):
+        raise ValueError("WASPAS requires matching expert matrices and nonnegative weights")
+    total = sum(w)
+    return [[sum(number(x[i][j], "matrix value") * weight for x, weight in zip(rows, w)) / total
+             for j in range(m)] for i in range(n)]
 
 
-def run_waspas(
-    matrices: dict[str, list[list[float]]],
-    weights: list[float],
-    criterion_type: list[str],
-    lambda_value: float = 0.5,
-    expert_weights: list[float] | None = None,
-) -> dict[str, Any]:
-    matrices_np = [np.array(matrix, dtype=float) for matrix in matrices.values()]
-    if not expert_weights or len(expert_weights) != len(matrices_np):
-        raise ValueError("expert_weights must match the number of expert matrices")
+def calculate_evidence(exact, weights, directions, alternative_ids, criterion_ids, lambda_value):
+    prepared = prepare(exact, directions, alternative_ids, criterion_ids)
+    ranking, components, scores, order = evaluate(prepared, weights, lambda_value, alternative_ids, criterion_ids)
+    collective = [[float(v) for v in row] for row in exact]
+    # The previous provider removed constant columns without rescaling their weights.
+    retained = components["retainedIndices"]
+    return {"collective_matrix": collective, "matrix_used": [[row[j] for j in retained] for row in collective],
+            "weights_used": [float(weights[j]) for j in retained], "collective_scores": scores,
+            "collective_ranking": order, "wsm_scores": components["wsm"], "wpm_scores": components["wpm"],
+            "waspas_scores": scores, "lambda": float(lambda_value), "waspasRanking": ranking,
+            "waspasComponents": components}
 
-    collective_matrix = np.average(
-        np.stack(matrices_np),
-        axis=0,
-        weights=np.array(expert_weights, dtype=float),
-    )
 
-    matrix_clean, weights_clean, criteria_clean = clean_matrix(
-        collective_matrix,
-        weights,
-        criterion_type,
-    )
-
-    wsm, wpm, waspas = waspas_method(
-        matrix_clean,
-        criteria_clean,
-        weights_clean,
-        lambda_value,
-        graph=False,
-    )
-
-    wsm = np.array(wsm, dtype=float)
-    wpm = np.array(wpm, dtype=float)
-    waspas = np.array(waspas, dtype=float)
-
-    wsm_scores = _ensure_valid_scores(
-        wsm,
-        expected_length=matrix_clean.shape[0],
-        field="WSM",
-    )
-    wpm_scores = _ensure_valid_scores(
-        wpm,
-        expected_length=matrix_clean.shape[0],
-        field="WPM",
-    )
-    waspas_scores = _ensure_valid_scores(
-        waspas,
-        expected_length=matrix_clean.shape[0],
-        field="WASPAS",
-    )
-
-    return {
-        "collective_matrix": collective_matrix.tolist(),
-        "matrix_used": matrix_clean.tolist(),
-        "collective_scores": waspas_scores,
-        "collective_ranking": np.argsort(waspas)[::-1].tolist(),
-        "wsm_scores": wsm_scores,
-        "wpm_scores": wpm_scores,
-        "waspas_scores": waspas_scores,
-        "lambda": lambda_value,
-        "weights_used": np.array(weights_clean, dtype=float).tolist(),
-        "expert_weights_used": [float(weight) for weight in expert_weights],
-        "plots_graphic": get_plots_graphics_from_matrices(
-            matrices_np,
-            collective_matrix,
-            method="MDS",
-        ),
-    }
+def run_waspas(matrices, weights, criterion_type, lambda_value, expert_weights, alternative_ids, criterion_ids):
+    exact = collective_weighted(matrices, expert_weights)
+    result = calculate_evidence(exact, weights, criterion_type, alternative_ids, criterion_ids, lambda_value)
+    mats = [np.array(x, dtype=float) for x in matrices.values()]
+    collective = np.array(result["collective_matrix"])
+    if len(mats) == 1 or all(np.array_equal(x, collective) for x in mats):
+        plots = {"expert_points": [[0.0, 0.0] for _ in mats], "collective_point": [0.0, 0.0]}
+    else:
+        plots = get_plots_graphics_from_matrices(mats, collective, method="MDS")
+    return {**result, "expert_weights_used": [float(w) for w in expert_weights], "plots_graphic": plots}

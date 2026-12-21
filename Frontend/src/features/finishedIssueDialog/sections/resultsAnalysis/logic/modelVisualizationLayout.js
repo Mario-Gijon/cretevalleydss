@@ -22,7 +22,7 @@ const TWO_TUPLE_HEATMAP_KEYS = new Set([
   "collective-beta-heatmap",
   "alpha-heatmap",
 ]);
-const TOPSIS_PROFILE_HEATMAP_KEYS = new Set(["topsis-collective-performance-profile"]);
+const PERFORMANCE_PROFILE_HEATMAP_KEYS = new Set(["topsis-collective-performance-profile", "waspas-normalized-profile"]);
 
 const chartHeight = () => COMPACT_CHART_HEIGHT;
 const categoricalChartWidth = (itemCount, pixelsPerItem, threshold) => itemCount > threshold ? itemCount * pixelsPerItem : undefined;
@@ -58,7 +58,7 @@ export const getVisualizationLayout = (visualization) => {
     const columnCount = collectionLength(data.columns);
     const mccAdjustmentMap = visualization.key === "mcc-adjustment-map";
     const twoTupleHeatmap = TWO_TUPLE_HEATMAP_KEYS.has(visualization.key);
-    const topsisProfile = TOPSIS_PROFILE_HEATMAP_KEYS.has(visualization.key);
+    const topsisProfile = PERFORMANCE_PROFILE_HEATMAP_KEYS.has(visualization.key);
     return {
       span: 1,
       chartHeight: dynamicChartHeight(

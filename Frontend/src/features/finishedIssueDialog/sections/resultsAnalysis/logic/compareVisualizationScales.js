@@ -1,6 +1,9 @@
 import { buildAlternativeColors } from "../../../../../components/analyticalGraphs/logic/alternativeColors.js";
 
 const numericBase = (execution) => {
+  const waspas = execution?.rawOutput?.waspasRanking;
+  if (waspas?.version === 1 && waspas.variant === "dss-range-1-to-2-v1") return { alternativeIds: waspas.alternativeIds, criterionIds: waspas.criterionIds,
+    directions: waspas.directions, matrix: waspas.exactMatrix, weights: waspas.weights, lambda: waspas.lambda, model: "waspas" };
   const aras = execution?.rawOutput?.arasRanking;
   return aras?.version === 1 ? { alternativeIds: aras.alternativeIds, criterionIds: aras.criterionIds,
     directions: aras.directions, matrix: aras.exactMatrix, model: "aras" } : execution?.rawOutput?.numericEvidence?.base;
@@ -10,7 +13,7 @@ export const sameNumericSpace = (executions) => {
   if (bases.some((base) => !base || !Array.isArray(base.matrix) || !base.matrix.length
     || !Array.isArray(base.alternativeIds) || !base.alternativeIds.length
     || !Array.isArray(base.criterionIds) || !base.criterionIds.length || !Array.isArray(base.directions))) return false;
-  const signature = (base) => JSON.stringify([base.model ?? "topsis", base.alternativeIds, base.criterionIds, base.directions, base.matrix]);
+  const signature = (base) => JSON.stringify([base.model ?? "topsis", base.alternativeIds, base.criterionIds, base.directions, base.matrix, base.weights, base.lambda]);
   return bases.every((base) => signature(base) === signature(bases[0]));
 };
 
@@ -35,6 +38,12 @@ export function compareVisualizationScales({ executions, entries }) {
     const values = descriptors.flatMap((d) => (d.data?.series || []).flatMap((s) => (s.points || []).flatMap((p) => [p.x, p.y]))).filter(Number.isFinite);
     const max = Math.max(0, ...values) || 1;
     scale = { xAxis: { min: 0, max }, yAxis: { min: 0, max } };
+  } else if (["waspas-components", "waspas-normalized-profile"].includes(key)) {
+    if (key === "waspas-normalized-profile") scale = { scale: { min: 1, max: 2 } };
+    else {
+      const max = Math.max(1, ...descriptors.flatMap((d) => (d.data?.series || []).flatMap((s) => s.values || [])).filter(Number.isFinite));
+      scale = { valueAxis: { min: 0, max: Math.max(2, max) } };
+    }
   } else if (["topsis-positive-distance-contributions", "topsis-negative-distance-contributions", "aras-weighted-contributions"].includes(key)) {
     const totals = descriptors.flatMap((d) => (d.data?.categories || []).map((_, i) =>
       (d.data?.series || []).reduce((sum, s) => sum + (Number.isFinite(s.values?.[i]) ? s.values[i] : 0), 0)));

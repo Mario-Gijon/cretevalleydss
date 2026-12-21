@@ -7,7 +7,7 @@ import { buildSensitivitySeries } from "../logic/sensitivitySeries.js";
 
 ChartJS.register(LinearScale, LineController, LineElement, PointElement, Legend, Tooltip);
 
-export default function VikorCurveChart({ alternatives, entries, xLabel, label, sampled = false, valueLabel = "VIKOR index (Q)", valueName = "Q", showSamples = false }) {
+export default function VikorCurveChart({ alternatives, entries, xLabel, label, sampled = false, valueLabel = "VIKOR index (Q)", valueName = "Q", showSamples = false, yMax = 1 }) {
   const theme = useTheme();
   const chart = useRef(null);
   const [selected, setSelected] = useState(0);
@@ -16,7 +16,7 @@ export default function VikorCurveChart({ alternatives, entries, xLabel, label, 
   }, entries, 0), [alternatives, entries]);
   if (showSamples) datasets.forEach((dataset) => { dataset.pointRadius = 2; dataset.pointHoverRadius = 4; dataset.spanGaps = false; });
   const options = buildCartesianChartOptions({
-    xAxis: { label: xLabel, min: 0, max: 1 }, yAxis: { label: valueLabel, min: 0, max: 1 },
+    xAxis: { label: xLabel, min: 0, max: 1 }, yAxis: { label: valueLabel, min: 0, max: yMax },
     tooltipLabel: (c) => sampled ? `${c.dataset.label} · weight ${String(c.raw.x)} · ${valueName} ${String(c.raw.y)}`
       : `${c.dataset.label} · ${valueName} ${String(c.raw.y)}`,
   });

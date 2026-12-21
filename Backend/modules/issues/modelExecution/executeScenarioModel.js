@@ -1,6 +1,7 @@
 import { executeTrackedDecisionModelRequest } from "./executionEvidence.js";
 import { isValidBordaRankingEvidence } from "./validateBordaRankingEvidence.js";
 import { isValidEdasRankingEvidence } from "./validateEdasRankingEvidence.js";
+import { isValidWaspasRankingEvidence } from "./validateWaspasRankingEvidence.js";
 import { isValidArasRankingEvidence } from "./validateArasRankingEvidence.js";
 import { createInternalError } from "../../../utils/common/errors.js";
 import { normalizeModelExecutionResult } from "./normalizeModelExecutionResult.js";
@@ -43,6 +44,10 @@ export const executeScenarioModel = async ({
         throw createInternalError("Unsupported Borda ranking evidence", { field: "result.rawOutput.bordaRanking" });
       }
       const bordaV2 = targetRuntimeSnapshot.targetApiModelKey === "borda" && modelOutput?.rawOutput?.bordaRanking?.version === 2;
+      const waspas = targetRuntimeSnapshot.targetApiModelKey === "waspas" && modelOutput?.rawOutput?.waspasRanking != null;
+      if (waspas && !isValidWaspasRankingEvidence(modelOutput)) {
+        throw createInternalError("Invalid WASPAS ranking evidence", { field: "result.rawOutput.waspasRanking" });
+      }
       const aras = targetRuntimeSnapshot.targetApiModelKey === "aras" && modelOutput?.rawOutput?.arasRanking != null;
       if (aras && !isValidArasRankingEvidence(modelOutput)) {
         throw createInternalError("Invalid ARAS ranking evidence", { field: "result.rawOutput.arasRanking" });
@@ -60,8 +65,8 @@ export const executeScenarioModel = async ({
         options: {
           requireResultObject: false,
           validateAlternativeIdType: false,
-          enforceRankOrdering: bordaV2 || edas || aras,
-          allowTies: bordaV2 || edas || aras,
+          enforceRankOrdering: bordaV2 || edas || aras || waspas,
+          allowTies: bordaV2 || edas || aras || waspas,
         },
       });
     },

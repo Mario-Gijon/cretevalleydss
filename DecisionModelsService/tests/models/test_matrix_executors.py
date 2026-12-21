@@ -199,15 +199,12 @@ def test_waspas_executor_passes_ordered_expert_weights(monkeypatch) -> None:
     )
     payload["evaluations"][0]["weight"] = 0.2
 
-    def fake_run_waspas(matrices, weights, criterion_type, lambda_value, expert_weights):
+    from models.waspas.run import run_waspas
+
+    def fake_run_waspas(matrices, **kwargs):
         captured["matrices"] = matrices
-        captured["expert_weights"] = expert_weights
-        return {
-            "collective_matrix": [[3.0], [8.5]],
-            "collective_scores": [0.3, 0.8],
-            "collective_ranking": [1, 0],
-            "plots_graphic": {},
-        }
+        captured["expert_weights"] = kwargs["expert_weights"]
+        return run_waspas(matrices, **kwargs)
 
     monkeypatch.setattr("models.waspas.executor.run_waspas", fake_run_waspas)
     result = _payload_result(
@@ -215,4 +212,4 @@ def test_waspas_executor_passes_ordered_expert_weights(monkeypatch) -> None:
     )
 
     assert result["success"] is True
-    assert captured["expert_weights"] == [0.2, 0.8]
+    assert list(map(float, captured["expert_weights"])) == [0.2, 0.8]

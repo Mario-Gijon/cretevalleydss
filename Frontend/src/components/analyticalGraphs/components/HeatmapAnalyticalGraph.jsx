@@ -10,7 +10,7 @@ const TWO_TUPLE_HEATMAP_KEYS = new Set([
   "collective-beta-heatmap",
   "alpha-heatmap",
 ]);
-const TOPSIS_PROFILE_HEATMAP_KEYS = new Set(["topsis-collective-performance-profile"]);
+const PERFORMANCE_PROFILE_HEATMAP_KEYS = new Set(["topsis-collective-performance-profile", "waspas-normalized-profile"]);
 const ALTERNATIVE_RELATIONSHIPS_HEATMAP_KEYS = new Set(["alternative-relationships"]);
 const humanizeKey = (key) => String(key).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").replace(/^./, (character) => character.toUpperCase());
 const formatValue = (value, precision = 8) => typeof value === "number" && Number.isFinite(value) ? Number(value.toPrecision(precision)).toString() : String(value);
@@ -40,7 +40,7 @@ const HeatmapAnalyticalGraph = ({ visualization, accessible = false }) => {
   const truncateLabels = visualization?.truncateLabels === true;
   const mccAdjustmentMap = visualization?.key === "mcc-adjustment-map";
   const twoTupleHeatmap = TWO_TUPLE_HEATMAP_KEYS.has(visualization?.key);
-  const topsisProfile = TOPSIS_PROFILE_HEATMAP_KEYS.has(visualization?.key);
+  const topsisProfile = PERFORMANCE_PROFILE_HEATMAP_KEYS.has(visualization?.key);
   const alternativeRelationships = ALTERNATIVE_RELATIONSHIPS_HEATMAP_KEYS.has(visualization?.key);
   const showColumnTooltips = truncateLabels || mccAdjustmentMap || twoTupleHeatmap || topsisProfile;
   const labelColumn = mccAdjustmentMap

@@ -2,11 +2,12 @@ import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Alert, Button, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from "@mui/material";
 import { FinishedIssueDialogContext } from "../../../context/finishedIssueDialog.context";
 import { readNumericSensitivity } from "../../../../../services/numericSensitivity.service.js";
+import { numericScoreScales, waspasChartMax } from "../logic/numericScoreScales.js";
 import ResultsChartCard from "./ResultsChartCard.jsx";
 import VikorCurveChart from "./VikorCurveChart.jsx";
 
 const unit = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
-export function validNumericSamples(data, criterion, facts) {
+export function validNumericSamples(data, criterion, facts, model = "aras") {
   const ids = data?.alternativeIds, samples = data?.samples;
   if (data?.version !== 1 || data.criterionId !== criterion.id || data.base?.executionAttemptId !== facts.attemptId
     || !/^[a-f\d]{64}$/.test(data.base?.snapshotHash || "") || !Array.isArray(ids)
@@ -16,8 +17,8 @@ export function validNumericSamples(data, criterion, facts) {
   const grid = new Set(samples.map((s) => s.weight));
   if (!Array.from({ length: 101 }, (_, i) => i / 100).every((v) => grid.has(v))) return false;
   if (samples.some((s, i) => !unit(s.weight) || (i && s.weight <= samples[i - 1].weight)
-    || (s.status === "undefined" ? s.scores !== null || s.ranks !== null
-      : s.status !== "valid" || !Array.isArray(s.scores) || s.scores.length !== ids.length || !s.scores.every(unit)
+    || (s.status === "undefined" ? model === "waspas" || s.scores !== null || s.ranks !== null
+      : s.status !== "valid" || !Array.isArray(s.scores) || s.scores.length !== ids.length || !s.scores.every(numericScoreScales[model]?.(facts, criterion, s.weight) ?? (() => false))
         || !Array.isArray(s.ranks) || s.ranks.length !== ids.length
         || s.ranks.some((r) => !Number.isInteger(r) || r < 1 || r > ids.length)))) return false;
   const official = samples.find((s) => s.weight === criterion.weight);
@@ -53,7 +54,7 @@ export default function NumericWeightSensitivity({ execution, model, readSensiti
       snapshotHash: snapshot.current.hash }, controller.signal).then((response) => {
       if (!active) return;
       const data = response?.data;
-      if (!response?.success || !validNumericSamples(data, criterion, facts)
+      if (!response?.success || !validNumericSamples(data, criterion, facts, model)
         || (snapshot.current.hash && snapshot.current.hash !== data.base.snapshotHash)) {
         setStatus("error"); return;
       }
@@ -69,7 +70,7 @@ export default function NumericWeightSensitivity({ execution, model, readSensiti
   return <ResultsChartCard component="section" aria-label={`${model.toUpperCase()} Weight Sensitivity`}>
     <Stack spacing={1.5}>
       <Typography component="h3" variant="h6">Weight Sensitivity</Typography>
-      <Typography variant="body2" color="text.secondary">Each line shows an alternative&apos;s {model === "edas" ? "EDAS appraisal" : "ARAS score"} at sampled weights for the selected criterion. The other weights retain their relative proportions. Higher scores are preferred when the criteria distinguish the alternatives. Lines connect samples for readability and do not establish values between them. Undefined samples leave gaps.</Typography>
+      <Typography variant="body2" color="text.secondary">Each line shows an alternative&apos;s {model === "edas" ? "EDAS appraisal" : model === "waspas" ? "WASPAS score" : "ARAS score"} at sampled weights for the selected criterion. The other weights retain their relative proportions. Higher scores are preferred when the criteria distinguish the alternatives. Lines connect samples for readability and do not establish values between them. Undefined samples leave gaps.</Typography>
       <FormControl color="secondary" size="small" sx={{ width: { xs: "100%", sm: 300 } }}>
         <InputLabel id={label}>Criterion</InputLabel>
         <Select labelId={label} label="Criterion" value={index} onChange={(e) => setIndex(Number(e.target.value))}>
@@ -77,7 +78,7 @@ export default function NumericWeightSensitivity({ execution, model, readSensiti
         </Select>
       </FormControl>
       {entries && <VikorCurveChart key={criterion.id} alternatives={facts.items} entries={entries} sampled showSamples
-        xLabel="Criterion weight" label={`Calculated ${model === "edas" ? "EDAS appraisal" : "ARAS score"} by criterion weight`} valueLabel={model === "edas" ? "EDAS appraisal" : "ARAS score"} valueName="score" />}
+        yMax={model === "waspas" ? waspasChartMax(facts) : 1} xLabel="Criterion weight" label={`Calculated ${model === "edas" ? "EDAS appraisal" : model === "waspas" ? "WASPAS score" : "ARAS score"} by criterion weight`} valueLabel={model === "edas" ? "EDAS appraisal" : model === "waspas" ? "WASPAS score" : "ARAS score"} valueName="score" />}
       <Stack aria-live="polite">
         {status === "loading" && <Typography variant="body2">Loading sensitivity samples…</Typography>}
         {status === "error" && <Alert severity="warning" action={<Button color="secondary" onClick={() => setRetry((n) => n + 1)}>Retry</Button>}>Weight sensitivity is unavailable. Reload the issue if its execution changed.</Alert>}

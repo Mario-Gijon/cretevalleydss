@@ -61,6 +61,14 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
     "Relative closeness (C)",
     "Each bar shows the executed TOPSIS relative closeness C, from 0 to 1. Higher values are closer to the most desirable reference relative to both references. Equal displayed values may hide smaller differences; consult the ranking for technical ties.",
   ),
+  "waspas-components": guide(
+    "Sum, product and combined score",
+    "Each group shows an alternative's weighted sum, weighted product and their combination. Compare the first two bars to see how the two ways of combining criteria differ. The combined bar lies between them at the recorded balance.",
+  ),
+  "waspas-normalized-profile": guide(
+    "Range-normalized profiles",
+    "Each cell shows where an alternative falls between the worst and best observed values for that criterion. One marks the less favorable end and two the more favorable end. Each criterion uses its own observed range.",
+  ),
   "aras-weighted-contributions": guide(
     "Weighted contributions to the ideal",
     "Each segment shows a criterion's normalized contribution after applying its weight. The full bar adds these contributions. Compare each alternative with the observed ideal to see which criteria account for the gap. The ideal combines the best observed values and may be unattainable.",

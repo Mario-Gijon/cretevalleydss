@@ -11,8 +11,28 @@ const digest = (v) => createHash("sha256").update(JSON.stringify(stable(v))).dig
 const same = (a, b) => a === undefined || b === undefined ? a === b : digest(a) === digest(b);
 const sameRaw = (a, b) => a && b && same({ ...a, plots_graphic: a.plots_graphic ?? {} }, { ...b, plots_graphic: b.plots_graphic ?? {} });
 const unit = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+// Each model declares its own score scale. WASPAS retains the weights of
+// varying columns, so its bounds depend on the sampled weights and lambda.
+const scoreScales = {
+  aras: () => (v) => unit(v),
+  edas: () => (v) => unit(v),
+  waspas: (e, index, value) => {
+    const rest = e.weights.reduce((a, b, j) => a + (j === index ? 0 : b), 0);
+    const weights = value === e.weights[index] ? e.weights : e.weights.map((w, j) =>
+      j === index ? value : (1 - value) * w / rest);
+    const active = weights.filter((w, j) => w > 0 && e.exactMatrix.some((r) => r[j] !== e.exactMatrix[0][j]));
+    const sum = active.reduce((a, b) => a + b, 0), l = e.lambda;
+    const lo = active.length ? l * sum + (1 - l) : 1;
+    const hi = active.length ? l * 2 * sum + (1 - l) * 2 ** sum : 1;
+    return (v) => Number.isFinite(v) && v >= lo - 3e-13 && v <= hi + 3e-13;
+  },
+};
+export function scoreWithinNumericScale(model, evidence, index, weight, score) {
+  return Object.hasOwn(scoreScales, model) && scoreScales[model](evidence, index, weight)(score);
+}
 // Shared authenticated, read-only snapshot checks for numeric weight sensitivity.
 export function createNumericWeightSensitivity({ model, validateEvidence }) {
+  if (!Object.hasOwn(scoreScales, model)) throw new TypeError("Unsupported numeric sensitivity model");
   const upper = model.toUpperCase();
   const conflict = () => createConflictError(`The official ${upper} snapshot is unavailable or changed.`, { code: upper + "_BASE_STALE" });
   const unavailable = () => new AppError(`${upper} sensitivity is unavailable. Retry shortly.`, { statusCode: 503, code: upper + "_UNAVAILABLE" });
@@ -50,6 +70,7 @@ export function createNumericWeightSensitivity({ model, validateEvidence }) {
       || !same(e?.alternativeIds, alternatives.map((a) => a.id)) || !same(e?.criterionIds, criteria.map((c) => c.id))
       || !same(e?.directions, criteria.map((c) => ({ benefit: "max", max: "max", cost: "min", min: "min" })[c.type]))
       || !same(params, issue.modelParameters) || !same(e?.weights, criteria.map((c) => params?.weights?.[c.id]))
+      || (model === "waspas" && e?.lambda !== (params?.lambda ?? 0.5))
       || (Object.hasOwn(context || {}, "weights") && !same(context.weights, params.weights))
       || Math.abs(e.weights.reduce((a, b) => a + b, 0) - 1) > 1e-12
       || alternatives.some((a) => !standard.rankedAlternatives.some((r) => r.alternativeId === a.id && r.name === a.name))
@@ -97,8 +118,9 @@ export function createNumericWeightSensitivity({ model, validateEvidence }) {
       if (response?.data?.success !== true || data?.version !== 1 || data.criterionId !== query.criterionId
         || !same(data.alternativeIds, e.alternativeIds) || !Array.isArray(data.samples) || data.samples.length !== values.length
         || data.samples.some((s, i) => s?.weight !== values[i] || (s.status === "undefined"
-          ? s.scores !== null || s.ranks !== null
-          : s.status !== "valid" || !Array.isArray(s.scores) || s.scores.length !== n || !s.scores.every(unit)
+          ? model === "waspas" || s.scores !== null || s.ranks !== null
+          : s.status !== "valid" || !Array.isArray(s.scores) || s.scores.length !== n
+            || !s.scores.every((score) => scoreWithinNumericScale(model, e, index, s.weight, score))
             || !Array.isArray(s.ranks) || s.ranks.length !== n || !s.ranks.every((r) => Number.isInteger(r) && r >= 1 && r <= n))))
         throw unavailable();
       const official = data.samples.find((s) => s.weight === e.weights[index]);

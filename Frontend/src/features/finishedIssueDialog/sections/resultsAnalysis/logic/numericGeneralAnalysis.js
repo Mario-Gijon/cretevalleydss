@@ -1,9 +1,10 @@
+import { selectWaspasDecoration } from "../../dashboard/logic/selectWaspasEvidence.js";
 import { selectNumericDecoration } from "../../dashboard/logic/selectNumericDecoration.js";
 
 // Older EDAS runs lack exact score evidence. Do not infer a winner from ordinal rows.
 export function numericGeneralAnalysis(analysis, execution, model) {
   if (!analysis) return analysis;
-  const verified = Boolean(selectNumericDecoration(execution, execution.ranking, model));
+  const verified = Boolean(model === "waspas" ? selectWaspasDecoration(execution, execution.ranking) : selectNumericDecoration(execution, execution.ranking, model));
   const omitted = new Set(["Overall outcome", ...(verified ? [] : ["Alternative relationships", "Decision process"])]);
   const interpretation = typeof analysis.interpretation === "string"
     ? analysis.interpretation.split(/(?=^### )/m).filter((section) => {

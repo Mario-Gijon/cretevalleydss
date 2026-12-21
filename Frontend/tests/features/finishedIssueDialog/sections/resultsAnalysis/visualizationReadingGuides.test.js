@@ -7,6 +7,11 @@ import {
 } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/visualizationReadingGuides.js";
 
 const MODEL_CHART_KEYS = [
+  "aras-weighted-contributions",
+  "edas-average-distances",
+  "edas-weighted-distances",
+  "waspas-components",
+  "waspas-normalized-profile",
   "borda-criterion-points",
   "vikor-s-r",
   "vikor-q",
