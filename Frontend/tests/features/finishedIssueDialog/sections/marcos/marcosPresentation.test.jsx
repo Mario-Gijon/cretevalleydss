@@ -62,7 +62,10 @@ describe("MARCOS presentation", () => {
     render(page()); await screen.findByTestId("curve");
     expect(api.read).toHaveBeenCalledWith("marcos", "1".repeat(24), { criterionId: "x",
       executionAttemptId: facts.attemptId, snapshotHash: undefined }, expect.any(AbortSignal));
-    expect(screen.getByText(/undefined samples leave gaps/i)).toBeInTheDocument();
+    expect(screen.queryByText(/undefined samples leave gaps/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "About Weight Sensitivity" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/undefined samples leave gaps/i);
+    fireEvent.keyDown(screen.getByRole("button", { name: "About Weight Sensitivity" }), { key: "Escape" });
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Criterion" }));
     fireEvent.click(screen.getByRole("option", { name: "Cost" }));
     await waitFor(() => expect(api.read).toHaveBeenLastCalledWith("marcos", "1".repeat(24), {

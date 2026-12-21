@@ -73,6 +73,10 @@ describe("VIKOR coefficient sensitivity", () => {
     expect(screen.queryByText(/calculated crossings/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     await user.tab();
+    expect(screen.getByRole("button", { name: "About Strategy sensitivity" })).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/criterion weights/);
+    await user.keyboard("{Escape}");
+    await user.tab();
     expect(screen.getByRole("group", { name: /strategy coefficient.*arrows/i })).toHaveFocus();
     await user.keyboard("{ArrowRight}");
     expect(screen.getByText(/Strategy coefficient \(v\) 0.01/)).toBeInTheDocument();

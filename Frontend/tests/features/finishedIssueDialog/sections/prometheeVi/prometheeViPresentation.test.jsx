@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { selectRankingDecoration } from "../../../../../src/features/finishedIssueDialog/sections/dashboard/logic/selectRankingDecoration.js";
 import PrometheeViPathSensitivity from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/PrometheeViPathSensitivity.jsx";
@@ -20,7 +20,9 @@ describe("PROMETHEE VI presentation",() => {
     expect(selectRankingDecoration({},execution,execution.ranking)).toEqual({allTied:false,leaderIds:["a"],lastIds:["b"]});
     render(<PrometheeViPathSensitivity execution={execution} />);
     expect(screen.getByTestId("curve")).toBeInTheDocument();
-    expect(screen.getByText(/Other combinations of weights are outside this view/)).toBeInTheDocument();
+    expect(screen.queryByText(/does not cover other combinations/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "About Weight path sensitivity" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/does not cover other combinations/i);
     const old=fixture(); delete old.rawOutput.prometheeViRanking;
     expect(selectRankingDecoration({},old,old.ranking).neutral).toBe(true);
   });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Box, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from "@mui/material";
 import { chartColor } from "../../../../../components/analyticalGraphs/chartTheme.js";
 import { topsisCell } from "../../../../../components/analyticalGraphs/components/heatmapColors.js";
-import ColorScaleInfo from "../../../../../components/analyticalGraphs/components/ColorScaleInfo.jsx";
+import AnalysisChartHeading from "../../../../../components/analyticalGraphs/components/AnalysisChartHeading.jsx";
 
 const format = (value) => String(Number(value.toFixed(3)));
 
@@ -15,17 +15,20 @@ export default function BordaCriterionPoints({ descriptor }) {
   const maximum = descriptor.totalMax;
   const label = (i, j) => `${rows[i].label}, ${columns[j].label}: ${format(values[i][j])} points`;
   return <Stack spacing={1.5} sx={{ minWidth: 0, color: "text.primary" }}>
-    <Typography variant="h6" component="h3">{descriptor.title}</Typography>
-    <Typography variant="body2" color="text.secondary">
-      Compare the points each alternative earns on each criterion. Higher positions earn more points, and tied positions share their points.
-    </Typography>
+    <AnalysisChartHeading title={descriptor.title}
+      description={view === "matrix"
+        ? "Compare points earned on each criterion. Higher values mean a better position on that criterion."
+        : "Compare total points across alternatives. Each colored segment shows a criterion’s share of the total."}
+      info={{ ...(view === "matrix" ? {
+        label: "Position points scale",
+        colors: [topsisCell(1, 1, rows.length).background, topsisCell(rows.length, 1, rows.length).background],
+        minimum: "1", maximum: String(rows.length),
+      } : { minimum: "0", maximum: format(maximum) }),
+      details: "Tied positions share their points. Differences in raw evaluations do not change points unless the order changes." }} />
     <ToggleButtonGroup exclusive size="small" color="secondary" value={view} aria-label="Criterion points representation"
       onChange={(_, next) => next && setView(next)} sx={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
       <ToggleButton value="matrix">Matrix</ToggleButton><ToggleButton value="bars">Stacked bars</ToggleButton>
     </ToggleButtonGroup>
-    {view === "matrix" && <ColorScaleInfo label="Position points scale"
-      colors={[topsisCell(1, 1, rows.length).background, topsisCell(rows.length, 1, rows.length).background]}
-      minimum="1" maximum={String(rows.length)} />}
     {view === "matrix" ? <Box role="region" aria-label="Criterion points matrix, scroll for more" tabIndex={0}
       sx={{ overflowX: "auto", maxWidth: "100%" }}>
       <Box component="table" sx={{ borderCollapse: "separate", borderSpacing: 0.5, width: "100%", minWidth: 190 + columns.length * 90,
@@ -58,7 +61,6 @@ export default function BordaCriterionPoints({ descriptor }) {
             sx={{ width: `${values[i][j] / maximum * 100}%`, bgcolor: colors.get(c.key), minWidth: 0 }} /></Tooltip>)}
         </Box>
       </Stack>)}
-      <Typography variant="caption" color="text.secondary">Common scale: 0–{format(maximum)} points. Each segment shows one criterion.</Typography>
     </Stack>}
   </Stack>;
 }

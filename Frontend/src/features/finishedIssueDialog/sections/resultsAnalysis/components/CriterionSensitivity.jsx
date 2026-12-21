@@ -60,10 +60,11 @@ export default function CriterionSensitivity({ context, labData }) {
     if (status === "stale" || !contract) { setContract(null); setStatus("loading"); setAttempt((n) => n + 1); }
     else { cache.current.delete(contract.criterionIds[index]); setSampleAttempt((n) => n + 1); }
   };
-  return <ResultsChartCard component="section" aria-label="Weight Sensitivity">
+  return <ResultsChartCard component="section" aria-label="Weight Sensitivity"
+      title="Weight Sensitivity" description="See how each alternative’s score changes with the selected criterion’s weight. Higher lines indicate results closer to the best reference."
+      info={{ details: "Other weights retain their relative proportions. Tooltips show exact calculated samples; the lines do not establish intermediate values or crossing points. The official result stays unchanged." }}>
     <Stack spacing={1.5}>
-      <Typography component="h3" variant="h6">Weight Sensitivity</Typography>
-      <Typography variant="body2" color="text.secondary">Explore how TOPSIS C changes as one criterion weight varies. Other weights retain their relative proportions. Each line represents an alternative. Straight segments guide the eye between exact samples. Values between samples have not been calculated. Tooltips show exact samples only. The official result stays unchanged.</Typography>
+
       {contract && <>
         <FormControl color="secondary" size="small" sx={{ width: { xs: "100%", sm: 300 } }}>
           <InputLabel id={criterionLabel}>Criterion</InputLabel>

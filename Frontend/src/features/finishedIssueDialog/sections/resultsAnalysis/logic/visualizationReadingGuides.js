@@ -232,3 +232,76 @@ export const getVisualizationReadingGuide = (visualization) => {
 };
 
 export default getVisualizationReadingGuide;
+
+// Analysis uses a short visible reading guide, not the underlying calculation notes.
+const ANALYSIS_SUMMARIES = Object.freeze({
+  "individual-preference-distribution": "Compare how experts rank each criterion. A point farther left marks a higher preference.",
+  "collective-criterion-importance": "Compare the collective weights. Longer bars mean a criterion counts more in the evaluation.",
+  "mcc-adjustment-map": "See how each expert’s weights changed. Positive cells increased; negative cells decreased.",
+  "mcc-adjustment-effort-by-expert": "Compare how much each expert’s weights moved. A longer bar means more total adjustment.",
+  "mcc-adjustment-effort-by-criterion": "Compare total adjustments by criterion. A longer bar means more weight shifted.",
+  "topsis-collective-performance-profile": "Compare alternatives criterion by criterion. Lighter cells show higher relative values; Benefit and Cost show which direction is preferable.",
+  "topsis-numeric-ideal-distances": "Compare alternatives with the best and worst reference profiles. Upper-left points are closer to the best and farther from the worst.",
+  "topsis-positive-distance-contributions": "See which criteria account for each alternative’s gap from the best reference. Larger segments add more to that distance.",
+  "topsis-negative-distance-contributions": "See which criteria separate each alternative from the worst reference. Larger segments add more to that distance.",
+  "edas-average-distances": "Compare alternatives against the average for each criterion. Positive cells are on the favorable side; negative cells are on the unfavorable side.",
+  "edas-weighted-distances": "Compare each alternative’s weighted favorable and unfavorable gaps from the average. Look for larger favorable bars and smaller unfavorable bars.",
+  "aras-weighted-contributions": "Compare each alternative’s bar with the ideal. Wider segments show criteria that contribute more to its score.",
+  "waspas-components": "Compare an alternative’s scores under the sum and product methods. The combined bar shows the result at the chosen balance.",
+  "waspas-normalized-profile": "Compare how alternatives perform within each criterion. A value closer to two means a more favorable result for that criterion.",
+  "marcos-weighted-contributions": "Compare each alternative with the best and worst reference bars. The colored segments show how much each criterion contributes.",
+  "promethee-vi-criterion-flows": "Compare each criterion’s preference for an alternative against the rest. Positive cells favor that option; negative cells favor the others.",
+  "promethee-vi-pairwise": "Compare the row alternative against the column alternative. A higher value means stronger preference for the row.",
+  "vikor-s-r": "Compare the total shortfall and the largest single shortfall for each option. Shorter bars show smaller gaps.",
+  "vikor-q": "Compare alternatives at the recorded balance between overall and largest shortfalls. Shorter bars rank ahead on Q.",
+  "two-tuple-alpha-heatmap": "See how far each assessment sits above or below its chosen linguistic label. Zero sits on the label.",
+  "alpha-heatmap": "See how far each assessment sits above or below its chosen linguistic label. Zero sits on the label.",
+  "collective-beta-heatmap": "Compare the collective positions on each criterion’s linguistic scale. Larger values mean a higher label.",
+  rankingEvolution: "Follow each alternative’s rank across phases. Moving toward rank 1 means it improved.",
+  rankingStability: "Compare how each alternative’s rank moved over time. Best and Worst show the highest and lowest positions reached.",
+  rankingAgreement: "Compare rankings between neighboring rounds. Values nearer one mean the order stayed more alike.",
+});
+
+const ANALYSIS_DETAILS = Object.freeze({
+  "individual-preference-distribution": "Small offsets separate equal ranks without changing the rank value.",
+  "collective-criterion-importance": "The bars encode final weights, not the number of experts who ranked each criterion first.",
+  "mcc-adjustment-map": "Zero indicates no adjustment. This is a calculated weight change, not a change in the expert’s stated preference.",
+  "mcc-adjustment-effort-by-expert": "Movement adds increases and decreases in total. It is not a measure of agreement.",
+  "mcc-adjustment-effort-by-criterion": "Both increases and decreases add to the total movement.",
+  "topsis-collective-performance-profile": "Each criterion is scaled separately to its observed range. Hover for raw collective evaluations and configured weights.",
+  "topsis-numeric-ideal-distances": "The horizontal axis measures distance to the best reference (D+); the vertical axis measures distance to the worst (D−). The dashed line marks equal distances.",
+  "topsis-positive-distance-contributions": "The segments add to squared distance to the best reference, not directly to closeness or rank.",
+  "topsis-negative-distance-contributions": "The segments add to squared distance to the worst reference, not directly to closeness or rank.",
+  "edas-average-distances": "Lower costs count as favorable. Values are relative to the average for their own criterion, not absolute measures of quality.",
+  "edas-weighted-distances": "EDAS applies the recorded weights and normalizes each side separately before combining them in the appraisal.",
+  "aras-weighted-contributions": "Contributions use normalized weighted values. The observed ideal combines the best observed value per criterion and need not be attainable.",
+  "waspas-components": "The recorded balance controls the combination of the weighted sum and weighted product.",
+  "waspas-normalized-profile": "The DSS uses its own 1–2 range normalization. Each criterion uses its own observed range.",
+  "marcos-weighted-contributions": "These are normalized, weighted contributions. The ideal and anti-ideal combine observed best and worst values, not necessarily attainable alternatives.",
+  "promethee-vi-criterion-flows": "The values describe net preference on the criterion, not performance in original units. Hover to see the reference weight.",
+  "promethee-vi-pairwise": "Preferences use the recorded reference weights. Opposite cells describe different directions and need not be equal.",
+  "vikor-s-r": "S adds weighted disadvantages; R is the largest weighted disadvantage.",
+  "vikor-q": "Q combines normalized S and R using the recorded v. A leading Q is distinct from the scientific compromise set.",
+  "two-tuple-alpha-heatmap": "The signed shift α describes position on the linguistic scale, not confidence or uncertainty.",
+  "alpha-heatmap": "The signed shift α describes position on the linguistic scale, not confidence or uncertainty.",
+  "collective-beta-heatmap": "The number is the linguistic position (β), not a direct measure of desirability. Higher input labels can be worse for cost criteria.",
+  rankingEvolution: "The axis is ordinal rank, not a difference in score.",
+  rankingStability: "Total movement adds the magnitude of rank changes between phases.",
+  rankingAgreement: "Values near −1 indicate reversal; values near 0 indicate little consistent rank relationship.",
+});
+
+const CHART_READING_BY_TYPE = Object.freeze({
+  bar: "Use bar lengths within the same scale to compare the values.",
+  line: "Follow each line across the horizontal axis to compare changes.",
+  scatter: "Compare point positions using the labels on both axes.",
+  heatmap: "Compare cells by row and column using the values and color scale.",
+  image: "Use the labels in the figure to compare the displayed results.",
+});
+
+export function getAnalysisChartGuide(visualization) {
+  const reading = getVisualizationReadingGuide(visualization);
+  const summary = ANALYSIS_SUMMARIES[visualization?.key] || ANALYSIS_SUMMARIES[visualization?.type];
+  const description = summary || (CHART_READING_BY_TYPE[visualization?.type] || FALLBACK_GUIDE);
+  return { description, details: ANALYSIS_DETAILS[visualization?.key] || ANALYSIS_DETAILS[visualization?.type]
+    || (reading.text === FALLBACK_GUIDE || reading.text === description ? undefined : reading.text) };
+}

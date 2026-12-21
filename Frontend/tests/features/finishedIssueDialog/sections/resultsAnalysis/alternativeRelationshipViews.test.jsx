@@ -46,7 +46,7 @@ describe("alternative relationships", () => {
     expect(screen.getAllByRole("table", { name: "Alternative relationships distance matrix" })).toHaveLength(3);
     fireEvent.click(within(group).getByRole("button", { name: "Distance Bars" }));
     expect(screen.getAllByRole("combobox", { name: "Alternative" })).toHaveLength(3);
-    expect(screen.getByText("Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative.")).toBeInTheDocument();
+    expect(screen.getByText("Compare each score with the selected alternative. Shorter bars indicate closer results.")).toBeInTheDocument();
     expect(screen.getAllByTestId("distance-bars")).toHaveLength(3);
   });
 
@@ -92,7 +92,7 @@ describe("alternative relationships", () => {
     const cell = screen.getByLabelText(/Alternative 1, Alternative 0. Score distance: 0/);
     expect(cell).toHaveStyle({ color: "#000" });
     expect(cell).toHaveAttribute("tabindex", "0");
-    expect(screen.getByText("Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results.")).toBeInTheDocument();
+    expect(screen.getByText("Compare distances between alternative scores. Lighter cells indicate closer results.")).toBeInTheDocument();
   });
 
   it.each(["topsis", "vikor", "borda", "edas", "aras", "waspas", "marcos", "promethee_vi"])(

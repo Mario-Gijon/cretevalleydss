@@ -17,10 +17,11 @@ export default function PrometheeViPathSensitivity({ execution }) {
   const alternatives=e.alternativeIds.map((id) => execution.ranking.find((a) => a.id===id));
   if (alternatives.some((a) => !a)) return null;
   const entries=samples.map((s) => ({weights:[s.t],scores:s.scores || alternatives.map(() => null)}));
-  return <ResultsChartCard component="section" aria-label="PROMETHEE VI weight path">
+  return <ResultsChartCard component="section" aria-label="PROMETHEE VI weight path"
+      title="Weight path sensitivity" description="Compare alternatives as weights move together from their lower to upper bounds. Higher lines show stronger net preference."
+      info={{ details: "The horizontal axis gives position along this single configured path. Only the displayed positions were calculated; the chart does not cover other combinations of weights." }}>
     <Stack spacing={1.5}>
-      <Typography component="h3" variant="h6">Weight path sensitivity</Typography>
-      <Typography variant="body2" color="text.secondary">Each line follows an alternative’s net preference as all raw weights move together from their lower to upper bounds. The horizontal axis gives the shared path position. Points are calculated at the displayed positions. Other combinations of weights are outside this view.</Typography>
+
       <SampledSensitivityChart alternatives={alternatives} entries={entries} sampled yMin={-1} yMax={1}
         xLabel="Path position" sampleLabel="path position" label="Net preference along the configured weight path"
         valueLabel="Net preference flow" valueName="net flow" />

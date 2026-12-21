@@ -1,5 +1,5 @@
 import { ThemeProvider, createTheme } from "@mui/material/styles";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import VisualizationsPanel from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/VisualizationsPanel.jsx";
@@ -54,10 +54,14 @@ describe("reading guides in Finished Issue visualizations", () => {
     expect(screen.getAllByTestId("semantic-section-pane-divider")).toHaveLength(1);
     const graphs = screen.getAllByTestId("analytical-graph-heatmap");
     expect(graphs[0].querySelector("h3")).toHaveTextContent("Weight changes by expert and criterion");
-    expect(graphs[0].querySelector('[data-testid="visualization-reading-guide"]')).toHaveTextContent("positive means raised");
-    expect(graphs[0].querySelector('[data-testid="visualization-reading-guide"]')).toHaveTextContent("does not show a change in the expert's stated preference");
+    expect(graphs[0].querySelector('[data-testid="visualization-reading-guide"]')).toHaveTextContent("Positive cells increased");
+    expect(within(graphs[0]).getAllByTestId("visualization-reading-guide")).toHaveLength(1);
+    expect(screen.queryByText(/not a change in the expert/)).not.toBeInTheDocument();
+    fireEvent.click(within(graphs[0]).getByRole("button", { name: /About Weight changes/ }));
+    expect(within(screen.getByRole("tooltip")).getByText(/not a change in the expert/)).toBeInTheDocument();
+    fireEvent.keyDown(within(graphs[0]).getByRole("button", { name: /About Weight changes/ }), { key: "Escape" });
     expect(graphs[1].querySelector("h3")).toHaveTextContent("Symbolic translation α");
-    expect(graphs[1].querySelector('[data-testid="visualization-reading-guide"]')).toHaveTextContent("not confidence or uncertainty");
+    expect(graphs[1].querySelector('[data-testid="visualization-reading-guide"]')).toHaveTextContent("above or below its chosen linguistic label");
     expectTitleGuideChartOrder(graphs[0]);
     expectTitleGuideChartOrder(graphs[1]);
     expect(screen.queryByText("A result-specific adjustment conclusion.")).not.toBeInTheDocument();
@@ -89,7 +93,7 @@ describe("reading guides in Finished Issue visualizations", () => {
     expect(graphs[0].querySelector("h3")).toHaveTextContent("Base collective positions");
     expect(graphs[1].querySelector("h3")).toHaveTextContent("Scenario collective positions");
     graphs.forEach((graph) => {
-      expect(graph.querySelector('[data-testid="visualization-reading-guide"]')).toHaveTextContent("position (β)");
+      expect(graph.querySelector('[data-testid="visualization-reading-guide"]')).toHaveTextContent("positions on each criterion’s linguistic scale");
       expectTitleGuideChartOrder(graph);
     });
     expect(screen.getByText("Base")).toBeInTheDocument();

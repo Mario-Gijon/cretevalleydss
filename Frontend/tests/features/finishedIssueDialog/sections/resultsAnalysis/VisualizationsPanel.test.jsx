@@ -93,7 +93,12 @@ describe("VisualizationsPanel", () => {
     /></ThemeProvider>);
 
     const title = screen.getByRole("heading", { name: "Consensus evolution" });
-    const guide = screen.getByText(/vertical scale runs from 0% to 100%/);
+    const guide = screen.getByText(/Higher points mean more agreement/);
+    expect(screen.queryByText(/vertical scale runs from 0% to 100%/)).not.toBeInTheDocument();
+    const info = screen.getByRole("button", { name: "About Consensus evolution" });
+    fireEvent.click(info);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/vertical scale runs from 0% to 100%/);
+    fireEvent.keyDown(info, { key: "Escape" });
     const chart = screen.getByText("Consensus chart");
     expect(title.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(guide.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -336,13 +341,13 @@ describe("VisualizationsPanel", () => {
     expect(screen.getByTestId("analytical-scatter")).toBeInTheDocument();
     expect(screen.getByTestId("expert-collective-selected-view")).toHaveAttribute("data-view", "map");
     expect(screen.getByRole("group", { name: "Expert collective representation" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "MAP" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "DISTANCES" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Map" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Distances" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("projected-distance-bars")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reset zoom" })).not.toBeInTheDocument();
     const matrix = screen.getByRole("table", { name: "Alternative relationships distance matrix" });
     expect(within(matrix).getAllByText("0.23")).toHaveLength(2);
-    expect(screen.getByText("Round 1")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Phase" })).not.toBeInTheDocument();
     expect(screen.getByTestId("alternative-relationships-section")).toBeInTheDocument();
     const primaryRow = screen.getByTestId("general-visualization-primary-row");
     expect(primaryRow).toHaveAttribute("data-consensus-layout", "disabled");
@@ -354,21 +359,21 @@ describe("VisualizationsPanel", () => {
     expect(within(screen.getByTestId("alternative-relationships-section")).queryByTestId("alternative-relationship-scale")).not.toBeInTheDocument();
     expect(screen.getByText(/Lighter cells indicate closer results./)).toBeInTheDocument();
     expect(screen.queryByText("Relationship network")).not.toBeInTheDocument();
-    expect(screen.getByText(/axes are not geographic coordinates/)).toBeInTheDocument();
-    expect(screen.queryByText(/projection distances, not geographic distances/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Points that are closer together are more similar/)).toBeInTheDocument();
+    expect(screen.queryByText(/A shorter bar means a closer match/)).not.toBeInTheDocument();
     expect(screen.queryByText("Dispersion chart")).not.toBeInTheDocument();
     expect(screen.queryByText("Bar chart")).not.toBeInTheDocument();
     expect(screen.queryByText("Projected distance to collective")).not.toBeInTheDocument();
     expect(screen.queryByText("Base")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "DISTANCES" }));
+    fireEvent.click(screen.getByRole("button", { name: "Distances" }));
     expect(screen.getByTestId("expert-collective-selected-view")).toHaveAttribute("data-view", "distances");
     expect(screen.queryByTestId("analytical-scatter")).not.toBeInTheDocument();
     expect(screen.getByTestId("projected-distance-bars")).toHaveAttribute("data-labels", "Expert 1|Expert 2");
-    expect(screen.getByText(/projection distances, not geographic distances/)).toBeInTheDocument();
-    expect(screen.queryByText(/axes are not geographic coordinates/)).not.toBeInTheDocument();
+    expect(screen.getByText(/A shorter bar means a closer match/)).toBeInTheDocument();
+    expect(screen.queryByText(/Points that are closer together are more similar/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "MAP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
     expect(screen.getByTestId("expert-collective-selected-view")).toHaveAttribute("data-view", "map");
     expect(screen.getByTestId("analytical-scatter")).toBeInTheDocument();
     expect(screen.queryByTestId("projected-distance-bars")).not.toBeInTheDocument();
@@ -602,7 +607,7 @@ describe("VisualizationsPanel", () => {
 
     expect(screen.queryByRole("group", { name: "Expert collective representation" })).not.toBeInTheDocument();
     expect(screen.getByTestId("analytical-scatter")).toBeInTheDocument();
-    expect(screen.getByText(/axes are not geographic coordinates/)).toBeInTheDocument();
+    expect(screen.getByText(/Points that are closer together are more similar/)).toBeInTheDocument();
     expect(screen.queryByTestId("projected-distance-bars")).not.toBeInTheDocument();
   });
 
@@ -620,8 +625,8 @@ describe("VisualizationsPanel", () => {
     expect(screen.getByTestId("expert-collective-selected-view")).toHaveAttribute("data-view", "distances");
     expect(screen.queryByTestId("analytical-scatter")).not.toBeInTheDocument();
     expect(screen.getByTestId("projected-distance-bars")).toBeInTheDocument();
-    expect(screen.getByText(/Each bar measures the distance/)).toBeInTheDocument();
-    expect(screen.queryByText(/axes are not geographic coordinates/)).not.toBeInTheDocument();
+    expect(screen.getByText(/A shorter bar means a closer match/)).toBeInTheDocument();
+    expect(screen.queryByText(/Points that are closer together are more similar/)).not.toBeInTheDocument();
   });
 
   it("switches the comparison map and distances using expert identities from valid projections", () => {
@@ -648,9 +653,9 @@ describe("VisualizationsPanel", () => {
     /></ThemeProvider>);
 
     expect(screen.getByTestId("comparative-scatter")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "MAP" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Map" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByTestId("projected-distance-bars")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "DISTANCES" }));
+    fireEvent.click(screen.getByRole("button", { name: "Distances" }));
     expect(screen.queryByTestId("comparative-scatter")).not.toBeInTheDocument();
     expect(screen.getByTestId("projected-distance-bars")).toHaveAttribute("data-labels", "Expert 1|Expert 2");
   });
@@ -672,7 +677,7 @@ describe("VisualizationsPanel", () => {
     render(<ThemeProvider theme={createTheme()}><VisualizationsPanel executions={[{ key: "base", displayLabel: "Base", genericAnalysis: rankingAnalysis() }, { key: "test-1", displayLabel: "Test 1", genericAnalysis: rankingAnalysis([2, 1]) }]} visualizations={{ mode: "single", consensus: { enabled: false } }} /></ThemeProvider>);
 
     expect(screen.getAllByText("Ranking evolution")).toHaveLength(1);
-    expect(screen.getByText(/Each colored line follows one alternative across phases/)).toBeInTheDocument();
+    expect(screen.getByText(/Follow each alternative’s rank across phases/)).toBeInTheDocument();
     expect(screen.getAllByText("Base")[0]).toBeInTheDocument();
     expect(screen.getAllByText("Test 1")[0]).toBeInTheDocument();
     expect(screen.getAllByTestId("ranking-evolution-divider")).toHaveLength(1);
@@ -731,8 +736,8 @@ describe("VisualizationsPanel", () => {
     const genericAnalysis = { visualizations: [{ type: "rankingStability", alternatives: [] }, { type: "rankingAgreement", transitions: [{ fromPhase: 0, toPhase: 1, coefficient: 0 }] }] };
     render(<ThemeProvider theme={createTheme()}><VisualizationsPanel executions={[{ key: "base", displayLabel: "Base", genericAnalysis }]} visualizations={{ mode: "single", consensus: { enabled: false } }} /></ThemeProvider>);
     expect(screen.getByTestId("secondary-visualizations-single-layout")).toBeInTheDocument();
-    expect(screen.getByText(/Best and Worst show the smallest and largest rank numbers/)).toBeInTheDocument();
-    expect(screen.getByText(/near 1 means the order stayed alike/)).toBeInTheDocument();
+    expect(screen.getByText(/Best and Worst show the highest and lowest positions/)).toBeInTheDocument();
+    expect(screen.getByText(/Values nearer one mean the order stayed more alike/)).toBeInTheDocument();
   });
 
   it("keeps secondary visualizations as separate rows for multiple executions", () => {

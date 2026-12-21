@@ -208,3 +208,16 @@ sharing model-specific findings.
   examples see [DMS analysis tests](../DecisionModelsService/tests/results_analysis/test_topsis_h3.py)
   and [Lab integration tests](../Backend/tests/issues/experimentalLab/experimentalLab.integration.test.js).
   Use isolated synthetic data, not a production or shared issue.
+
+
+### Presentation contract for Analysis charts
+
+Use `AnalysisChartHeading` directly or through `ResultsChartCard`: a title,
+one short English reading guide, and then the chart with its existing selectors,
+axes and necessary legend. Say what the chart represents and how to read it.
+Keep formulae, normalization, scale limits and caveats in the same accessible
+Info button as the color scale, not a second visible explanation. Preserve
+loading, missing-data and error messages as visible states. Add a concise
+reading guide for each new chart in the frontend catalog; the quantitative facts
+and capabilities remain the plugin’s responsibility. This applies to General,
+Criteria weighting and Alternative evaluation, not Interpretation or Lab.

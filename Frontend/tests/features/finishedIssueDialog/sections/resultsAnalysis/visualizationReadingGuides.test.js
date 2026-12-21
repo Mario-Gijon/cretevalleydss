@@ -16,6 +16,8 @@ const MODEL_CHART_KEYS = [
   "borda-criterion-points",
   "vikor-s-r",
   "vikor-q",
+  "promethee-vi-criterion-flows",
+  "promethee-vi-pairwise",
   "individual-preference-distribution",
   "collective-criterion-importance",
   "mcc-adjustment-map",

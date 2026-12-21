@@ -29,7 +29,7 @@ import { RANKING_ALTERNATIVE_COLORS } from "../logic/rankingAlternativeColors.js
 import { buildVisualizationLayout } from "../logic/modelVisualizationLayout.js";
 import { compareVisualizationScales, groupCorrespondingVisualizations } from "../logic/compareVisualizationScales.js";
 import { buildModelAnalysisSections, scopedEntities, visualizationsForScope } from "../logic/modelAnalysisSections.js";
-import { getVisualizationReadingGuide } from "../logic/visualizationReadingGuides.js";
+import { getAnalysisChartGuide, getVisualizationReadingGuide } from "../logic/visualizationReadingGuides.js";
 import { buildGeneralVisualizationsLayout } from "../logic/buildGeneralVisualizationsLayout.js";
 import { buildProjectedExpertDistances } from "../logic/buildProjectedExpertDistances.js";
 import { finishedIssueScrollbarSx } from "../resultsAnalysis.styles.js";
@@ -41,7 +41,7 @@ import EdasWeightSensitivity from "./EdasWeightSensitivity.jsx";
 import NumericWeightSensitivity from "./NumericWeightSensitivity.jsx";
 import VikorSensitivityPanel from "./VikorSensitivityPanel.jsx";
 import VisualizationUnavailableState from "./VisualizationUnavailableState.jsx";
-import VisualizationReadingGuide from "./VisualizationReadingGuide.jsx";
+import AnalysisChartHeading from "../../../../../components/analyticalGraphs/components/AnalysisChartHeading.jsx";
 import BordaCriterionPoints from "./BordaCriterionPoints.jsx";
 
 const cardSx = resultsChartCardSx;
@@ -76,10 +76,11 @@ const unavailableMessage = (reason) => {
   return "No stored expert–collective analytical projection is available for this execution.";
 };
 
-const EXPERT_COLLECTIVE_MAP_GUIDE = "Each dot marks an expert or the collective result in a simplified view of the stored projection. Dots closer together are more similar in this displayed representation; the axes are not geographic coordinates.";
-const EXPERT_COLLECTIVE_DISTANCES_GUIDE = "Each bar measures the distance from one expert's point to the collective point in the stored projection. Shorter bars mean closer positions in that display; these are projection distances, not geographic distances.";
-const RANKING_STABILITY_GUIDE = getVisualizationReadingGuide({ type: "rankingStability" });
-const RANKING_AGREEMENT_GUIDE = getVisualizationReadingGuide({ type: "rankingAgreement" });
+const EXPERT_COLLECTIVE_MAP_GUIDE = "Compare experts with the collective result. Points that are closer together are more similar in the displayed projection.";
+const EXPERT_COLLECTIVE_DISTANCES_GUIDE = "Compare how far each expert is from the collective result in the projection. A shorter bar means a closer match in this view.";
+const rankingGuide = (type) => ({ ...getVisualizationReadingGuide({ type }), ...getAnalysisChartGuide({ type }) });
+const RANKING_STABILITY_GUIDE = rankingGuide("rankingStability");
+const RANKING_AGREEMENT_GUIDE = rankingGuide("rankingAgreement");
 
 const renderableDistanceProjections = (projections) =>
   (Array.isArray(projections) ? projections : []).filter(
@@ -112,14 +113,10 @@ const representedExpertCount = (visualizations) => {
   return identities.size;
 };
 
-const Header = ({ title, subtitle }) => (
-  <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mb: 1.25, minWidth: 0 }}>
-    <AnalyticsIcon fontSize="small" color="secondary" sx={{ mt: 0.3, flexShrink: 0 }} />
-    <Box sx={{ minWidth: 0 }}>
-      <Typography variant="h6" component="h2">{title}</Typography>
-      {subtitle ? <Typography component="p" data-testid="visualization-reading-guide" variant="body2" color="text.secondary">{subtitle}</Typography> : null}
-    </Box>
-  </Stack>
+const Header = ({ title, subtitle, details }) => (
+  <AnalysisChartHeading title={title} component="h2" description={subtitle}
+    info={details ? { details } : null}
+    icon={<AnalyticsIcon fontSize="small" color="secondary" sx={{ mt: 0.3, flexShrink: 0 }} />} />
 );
 
 const GroupChips = ({ group }) => (
@@ -148,7 +145,7 @@ const GroupChips = ({ group }) => (
 
 const ConsensusCard = ({ consensus }) => (
   <Box sx={cardSx} data-testid="consensus-level-visualization">
-    <Header title="Consensus evolution" subtitle="Each line follows consensus across phases from left to right. The vertical scale runs from 0% to 100%: higher values mean more agreement, while a rise or fall shows agreement increasing or decreasing." />
+    <Header title="Consensus evolution" subtitle="Follow consensus over the recorded phases. Higher points mean more agreement." details="The vertical scale runs from 0% to 100% and represents the recorded consensus measure." />
     {consensus.available ? (
       <Box sx={chartFrameSx}>
         <AnalyticalConsensusLineChart data={consensus.graph} />
@@ -325,7 +322,8 @@ const RankingEvolution = ({ executions }) => (
   <Box sx={cardSx}>
     <Header
       title="Ranking evolution"
-      subtitle="Each colored line follows one alternative across phases from left to right. The vertical position is its rank: 1 is best, so moving toward a smaller number means it rose in the ranking and a larger number means it fell."
+      subtitle="Follow each alternative’s rank across phases. Moving toward rank 1 means it improved."
+      details="The horizontal axis follows recorded phases; the vertical axis shows ordinal rank, not differences in score."
     />
     <ExecutionComparisonLayout
       executions={executions}
@@ -445,7 +443,7 @@ const RankingStabilityChart = ({ visualization }) => {
 const RankingStabilityContent = ({ execution, executions, showHeading = false }) => {
   const visualization = visualizationFor(execution, "rankingStability");
   return <Box data-testid="ranking-stability" sx={{ minWidth: 0 }}>
-    {showHeading ? <Box sx={{ mb: 1 }}><Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{RANKING_STABILITY_GUIDE.title}</Typography><VisualizationReadingGuide>{RANKING_STABILITY_GUIDE.text}</VisualizationReadingGuide></Box> : null}
+    {showHeading ? <AnalysisChartHeading title={RANKING_STABILITY_GUIDE.title} variant="subtitle1" description={RANKING_STABILITY_GUIDE.description} info={{ details: RANKING_STABILITY_GUIDE.details }} /> : null}
     <ExecutionLabel execution={execution} visible={executions.length > 1} />
     {visualization ? <RankingStabilityChart visualization={visualization} /> : <VisualizationUnavailableState minHeight={130} />}
   </Box>;
@@ -542,7 +540,7 @@ const RankingAgreementChart = ({ visualization, color }) => {
 const RankingAgreementContent = ({ execution, executions, showHeading = false }) => {
   const visualization = visualizationFor(execution, "rankingAgreement");
   return <Box data-testid="ranking-agreement" sx={{ minWidth: 0, display: "flex", flexDirection: "column", height: "100%" }}>
-    {showHeading ? <Box sx={{ mb: 1 }}><Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{RANKING_AGREEMENT_GUIDE.title}</Typography><VisualizationReadingGuide>{RANKING_AGREEMENT_GUIDE.text}</VisualizationReadingGuide></Box> : null}
+    {showHeading ? <AnalysisChartHeading title={RANKING_AGREEMENT_GUIDE.title} variant="subtitle1" description={RANKING_AGREEMENT_GUIDE.description} info={{ details: RANKING_AGREEMENT_GUIDE.details }} /> : null}
     <ExecutionLabel execution={execution} visible={executions.length > 1} />
     {visualization ? <RankingAgreementChart visualization={visualization} color={execution.color || "#27d5e4"} /> : <VisualizationUnavailableState minHeight={130} />}
   </Box>;
@@ -556,7 +554,7 @@ const RankingTemporalSection = ({ executions }) => {
   const groups = executions;
   const onlyGuide = hasStability ? RANKING_STABILITY_GUIDE : RANKING_AGREEMENT_GUIDE;
   return <Box sx={cardSx} data-testid={executions.length === 1 ? "secondary-visualizations-single-layout" : "ranking-temporal-card"}>
-    <Header title={both ? "Ranking history" : onlyGuide.title} subtitle={both ? null : onlyGuide.text} />
+    <Header title={both ? "Ranking history" : onlyGuide.title} subtitle={both ? null : onlyGuide.description} details={both ? null : onlyGuide.details} />
     <Stack spacing={1.4} divider={groups.length > 1 ? <Box sx={{ borderTop: "1px solid rgba(83,198,214,0.16)" }} /> : null}>
       {groups.map((execution) => <Box key={execution.key} sx={{ minWidth: 0 }}>
         {executions.length > 1 ? <ExecutionLabel execution={execution} /> : null}
@@ -601,6 +599,9 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
       <Header
         title="Expert–collective relationship"
         subtitle={relationshipGuide}
+        details={showMap
+          ? "The positions come from a simplified projection. The axes are not geographic coordinates. Closeness in this display does not establish influence or formal consensus."
+          : "Bars measure distance in the displayed projection, not geographic distance or an expert’s influence."}
       />
       {toggleMode && <ToggleButtonGroup color="secondary" exclusive size="small" value={representation}
         onChange={(_, value) => value && setRepresentation(value)} aria-label="Expert collective representation"
@@ -718,8 +719,8 @@ const SemanticSection = ({ section }) => {
 };
 
 const MODEL_ANALYSIS_STAGES = [
-  { key: "criteriaWeighting", title: "Criteria weighting visualizations", description: "Model-specific analytical views of the criteria-weighting result." },
-  { key: "alternativeEvaluation", title: "Alternative evaluation visualizations", description: "Model-specific analytical views of the alternative-evaluation result." },
+  { key: "criteriaWeighting", title: "Criteria weighting visualizations" },
+  { key: "alternativeEvaluation", title: "Alternative evaluation visualizations" },
 ];
 
 const StageVisualizations = ({ executions, stage }) => {
@@ -731,7 +732,7 @@ const StageVisualizations = ({ executions, stage }) => {
   const waspas = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "waspas" && execution.key === "base");
   const edas = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "edas" && execution.key === "base");
   if (!sections.length && !vikor?.length && !edas?.length && !aras?.length && !waspas?.length && !marcos?.length && !promethee?.length) return null;
-  return <Box><Typography variant="h5" component="h2" sx={{ mb: 0.4, fontWeight: 900 }}>{stage.title}</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 1.2 }}>{stage.description}</Typography><Stack spacing={1.4}>
+  return <Box><Typography variant="h5" component="h2" sx={{ mb: 0.4, fontWeight: 900 }}>{stage.title}</Typography><Stack spacing={1.4}>
     {sections.map((section) => <SemanticSection key={section.id} section={section} />)}
     {vikor && vikor.map((execution) => <VikorSensitivityPanel key={execution.key} execution={execution} />)}
     {waspas && waspas.map((execution) => <WaspasLambdaSensitivity key={execution.key} execution={execution} />)}
@@ -783,9 +784,6 @@ const VisualizationsPanel = ({ visualizations = {}, executions = [], labData, re
           sx={{ mb: 0.4, fontWeight: 900 }}
         >
           General visualizations
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.2 }}>
-          General analytical views of the completed decision process.
         </Typography>
         {hasRankingEvolution ? (
           <Stack spacing={1.4}>

@@ -1,10 +1,9 @@
 import { useId, useMemo, useState } from "react";
 import { visuallyHidden } from "@mui/utils";
 import { Box, FormControl, InputLabel, MenuItem, Select, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
-import ColorScaleInfo from "../../../../../components/analyticalGraphs/components/ColorScaleInfo.jsx";
+import ResultsChartCard from "./ResultsChartCard.jsx";
 import { buildRelationshipViews, relationshipLeaders, relationshipNeighbors } from "../logic/alternativeRelationshipViews.js";
 import { hasAlternativeRelationshipsVisualization } from "../logic/hasAlternativeRelationshipsVisualization.js";
-import { resultsChartCardSx } from "../resultsChart.styles.js";
 import { formatDistance, relationshipColor, RelationshipDistanceMatrix } from "./RelationshipViews.jsx";
 import BarAnalyticalGraph from "../../../../../components/analyticalGraphs/components/BarAnalyticalGraph.jsx";
 
@@ -48,11 +47,8 @@ function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, represe
       <Select labelId={`${id}-phase`} label="Phase" value={selected.phase.phase} onChange={(e) => setPhase(e.target.value)}>
         {phases.map((p) => <MenuItem key={p.phase.phase} value={p.phase.phase}>{phaseLabel(p.phase.phase)}</MenuItem>)}
       </Select></FormControl> : null}
-    {!map && <Typography variant="body2" color="text.secondary">
-      Distances are relative to the spread of scores in this execution.
-      {selected.view.matrix.allScoresEqual && " All displayed distances are zero."}
-      {selected.view.matrix.hasMissingPairs && " Unavailable pairs are shown with a dash."}
-    </Typography>}
+    {!map && selected.view.matrix.allScoresEqual && <Typography role="status" variant="body2">All displayed distances are zero.</Typography>}
+    {!map && selected.view.matrix.hasMissingPairs && <Typography role="status" variant="body2">Unavailable pairs are shown with a dash.</Typography>}
     {map?.rangeZero && <Typography variant="body2">All scores in this result are equal.</Typography>}
     {map && representation === "bars"
       ? <Bars map={map} anchor={anchor} setAnchor={setAnchor} scale={scale} />
@@ -80,21 +76,29 @@ export default function AlternativeRelationshipsVisualization({ executions = [],
   const defaultAnchor = firstMap ? relationshipLeaders(firstMap)[0]?.key : null;
   const hasRelative = visible.some(({ phases }) => phases.some(({ view }) => view && !view.map));
   if (!visible.length) return null;
-  return <Box sx={resultsChartCardSx} data-testid="alternative-relationships-section">
+  const description = representation === "bars"
+    ? "Compare each score with the selected alternative. Shorter bars indicate closer results."
+    : maps.length
+      ? "Compare distances between alternative scores. Lighter cells indicate closer results."
+      : "Compare the relative distances between alternative scores within this execution. Lighter cells indicate closer results.";
+  const showAbsoluteColors = maps.length > 0 && representation === "matrix";
+  const showColors = showAbsoluteColors || hasRelative;
+  const details = [
+    maps.length > 0 && "Absolute distances are differences between recorded scores. Detail Scale zooms in on the visible distances; Full Scale uses the full score-distance range.",
+    hasRelative && "Relative distances are measured against the spread of scores within each execution, on a separate 0–1 scale. Do not compare colors across different units or execution-specific ranges.",
+    "Distance between scores does not measure similarity across individual criteria.",
+  ].filter(Boolean).join(" ");
+  return <ResultsChartCard data-testid="alternative-relationships-section" title="Alternative Relationships"
+    description={description} info={{
+      label: showColors ? "Distance color scale" : "About Alternative Relationships",
+      ...(showColors ? {
+        colors: [relationshipColor(0, 1, showAbsoluteColors ? effectiveDetail : true).background,
+          relationshipColor(1, 1, showAbsoluteColors ? effectiveDetail : true).background],
+        minimum: "0", maximum: formatDistance(showAbsoluteColors ? scale : 1),
+      } : {}),
+      details,
+    }}>
     <Stack spacing={1.5}>
-      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
-        <Typography variant="h6" component="h2">Alternative Relationships</Typography>
-        {(representation === "matrix" || hasRelative) && <ColorScaleInfo label="Distance color scale"
-          colors={[relationshipColor(0, 1, maps.length ? effectiveDetail : true).background,
-            relationshipColor(1, 1, maps.length ? effectiveDetail : true).background]}
-          minimum="0" maximum={formatDistance(scale)}
-          guidance={hasRelative ? (maps.length
-            ? "Relative distances use a separate 0–1 scale within each execution; do not compare colors across different units."
-            : "Relative distances use each execution’s score spread. Colors do not compare differences in original units.") : undefined} />}
-      </Stack>
-      <Typography variant="body2">{representation === "matrix"
-          ? "Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results."
-          : "Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative."}</Typography>
       {maps.length > 0 && <>
         <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ md: "center" }} gap={1} flexWrap="wrap">
         <ToggleButtonGroup exclusive size="small" color="secondary" value={representation} aria-label="Alternative relationship representation"
@@ -114,5 +118,5 @@ export default function AlternativeRelationshipsVisualization({ executions = [],
         }} representation={representation} scale={scale} detail={effectiveDetail} anchor={anchor ?? defaultAnchor} setAnchor={setAnchor} />
       </Box>)}
     </Stack>
-  </Box>;
+  </ResultsChartCard>;
 }

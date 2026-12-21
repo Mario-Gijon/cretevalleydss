@@ -75,10 +75,15 @@ export default function NumericWeightSensitivity({ execution, model, readSensiti
   const entries = status === "ready" && result?.base?.executionAttemptId === facts.attemptId && result?.criterionId === criterion.id ? result.samples.map((s) => ({
     weights: [s.weight], scores: facts.items.map((a) => s.status === "valid" ? s.scores[result.alternativeIds.indexOf(a.id)] : null),
   })) : null;
-  return <ResultsChartCard component="section" aria-label={`${model.toUpperCase()} Weight Sensitivity`}>
+  const valueLabel = { edas: "EDAS appraisal", waspas: "WASPAS score", marcos: "MARCOS utility", aras: "ARAS score" }[model];
+  const redistribution = model === "marcos"
+    ? "Other weights retain their relative proportions when possible; if none is positive, the remainder is shared equally. Both references are recalculated at each sample."
+    : "Other weights retain their relative proportions.";
+  return <ResultsChartCard component="section" aria-label={`${model.toUpperCase()} Weight Sensitivity`}
+    title="Weight Sensitivity"
+    description={`See how each alternative’s ${valueLabel} changes with the selected criterion’s weight. Higher lines rank ahead when alternatives differ.`}
+    info={{ details: `${redistribution} Tooltips show exact samples; connecting lines do not establish intermediate values. Undefined samples leave gaps.` }}>
     <Stack spacing={1.5}>
-      <Typography component="h3" variant="h6">Weight Sensitivity</Typography>
-      <Typography variant="body2" color="text.secondary">Each line shows an alternative&apos;s {model === "edas" ? "EDAS appraisal" : model === "waspas" ? "WASPAS score" : model === "marcos" ? "MARCOS utility" : "ARAS score"} at sampled weights for the selected criterion. The other weights retain their relative proportions. {model === "marcos" && "When no other weight is positive, the remainder is shared equally. Both references are recalculated at each sample. "}Higher scores are preferred when the criteria distinguish the alternatives. Lines connect samples for readability and do not establish values between them. Undefined samples leave gaps.</Typography>
       <FormControl color="secondary" size="small" sx={{ width: { xs: "100%", sm: 300 } }}>
         <InputLabel id={label}>Criterion</InputLabel>
         <Select labelId={label} label="Criterion" value={Math.max(0, criteria.indexOf(criterion))} onChange={(e) => setIndex(Number(e.target.value))}>
@@ -86,7 +91,7 @@ export default function NumericWeightSensitivity({ execution, model, readSensiti
         </Select>
       </FormControl>
       {entries && <SampledSensitivityChart key={criterion.id} alternatives={facts.items} entries={entries} sampled
-        yMax={model === "waspas" ? waspasChartMax(facts) : 1} xLabel="Criterion weight" label={`Calculated ${model === "edas" ? "EDAS appraisal" : model === "waspas" ? "WASPAS score" : model === "marcos" ? "MARCOS utility" : "ARAS score"} by criterion weight`} valueLabel={model === "edas" ? "EDAS appraisal" : model === "waspas" ? "WASPAS score" : model === "marcos" ? "MARCOS utility" : "ARAS score"} valueName="score" />}
+        yMax={model === "waspas" ? waspasChartMax(facts) : 1} xLabel="Criterion weight" label={`Calculated ${valueLabel} by criterion weight`} valueLabel={valueLabel} valueName="score" />}
       <Stack aria-live="polite">
         {status === "loading" && <Typography variant="body2">Loading sensitivity samples…</Typography>}
         {status === "error" && <Alert severity="warning" action={<Button color="secondary" onClick={() => setRetry((n) => n + 1)}>Retry</Button>}>Weight sensitivity is unavailable. Reload the issue if its execution changed.</Alert>}

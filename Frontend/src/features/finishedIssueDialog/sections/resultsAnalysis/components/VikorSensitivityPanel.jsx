@@ -1,5 +1,5 @@
 import { useContext, useMemo } from "react";
-import { Stack, Typography } from "@mui/material";
+import { Stack } from "@mui/material";
 import { FinishedIssueDialogContext } from "../../../context/finishedIssueDialog.context";
 import { readVikorSensitivity } from "../logic/vikorSensitivity.js";
 import { supportsVikorWeightView } from "../logic/vikorLabExecution.js";
@@ -20,10 +20,11 @@ export default function VikorSensitivityPanel({ execution }) {
     || issue.enableExperimentalLab === true;
   if (!contract) return null;
   return <Stack spacing={1.4} sx={{ minWidth: 0 }}>
-    <ResultsChartCard component="section" aria-label="VIKOR strategy sensitivity">
+    <ResultsChartCard component="section" aria-label="VIKOR strategy sensitivity"
+      title="Strategy sensitivity" description="See how each alternative’s Q responds to the balance between the two shortfalls. Move right to put more emphasis on the overall shortfall; lower lines rank ahead."
+      info={{ details: "Overall and largest shortfalls are held fixed. This view changes the strategy coefficient v, not the criterion weights." }}>
       <Stack spacing={1.5}>
-        <Typography component="h3" variant="h6">Strategy sensitivity</Typography>
-        <Typography variant="body2" color="text.secondary">Each line shows an alternative&apos;s Q as the balance between overall and individual shortfalls changes. Move right to give more importance to the overall shortfall. Lower Q ranks ahead. With the recorded shortfalls held fixed, the lines show where the order can change as the balance shifts.</Typography>
+
         <VikorCurveChart alternatives={contract.lines} entries={entries}
           xLabel="Strategy coefficient (v)" label="VIKOR Q by strategy coefficient" />
       </Stack>

@@ -67,10 +67,11 @@ export default function VikorWeightSensitivity({ issueId, facts, lines, refreshP
     cache.current.delete(criterion.id);
     setRetry((n) => n + 1);
   };
-  return <ResultsChartCard component="section" aria-label="VIKOR Weight Sensitivity">
+  return <ResultsChartCard component="section" aria-label="VIKOR Weight Sensitivity"
+      title="Weight Sensitivity" description="See how each alternative’s Q changes with the selected criterion’s weight. Lower lines rank ahead."
+      info={{ details: "Other weights retain their relative proportions. The recorded balance between overall and largest shortfalls is fixed. Tooltips show exact samples, not interpolated values." }}>
     <Stack spacing={1.5}>
-      <Typography component="h3" variant="h6">Weight Sensitivity</Typography>
-      <Typography variant="body2" color="text.secondary">Each line shows an alternative&apos;s Q as the selected criterion becomes more or less important. The other weights keep their relative proportions, and the recorded balance between overall and individual shortfalls stays fixed. Lower Q ranks ahead. Compare the sampled points to see how sensitive the ranking is to this weight. Lines connect samples for readability and do not show calculated values between them.</Typography>
+
       <FormControl color="secondary" size="small" sx={{ width: { xs: "100%", sm: 300 } }}>
         <InputLabel id={criterionLabel}>Criterion</InputLabel>
         <Select labelId={criterionLabel} label="Criterion" value={index} onChange={(e) => setIndex(Number(e.target.value))}>
