@@ -4,7 +4,7 @@ const idKey = (value) => {
   if (typeof value === "number" && Number.isFinite(value)) return `number:${value}`;
   return null;
 };
-const pairKey = (left, right) => [left, right].sort().join("\u0000");
+const pairKey = (left, right) => JSON.stringify([left, right].sort());
 
 /** Adapt generic pair facts to the existing model-independent heatmap contract. */
 export const buildAlternativeRelationshipsHeatmap = (phase) => {

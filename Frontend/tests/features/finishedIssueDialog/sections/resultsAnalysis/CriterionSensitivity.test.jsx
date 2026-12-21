@@ -43,8 +43,7 @@ describe("Weight Sensitivity", () => {
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: /Calculated weight/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Ranking for selected weights/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText("Exact sample values"));
-    expect(await screen.findByRole("table")).toHaveTextContent("0.8");
+    expect(await screen.findByRole("table", { name: "Exact sample values" })).toHaveTextContent("0.8");
     expect(experimentalLabClient.run).not.toHaveBeenCalled();
   });
 

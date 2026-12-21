@@ -98,12 +98,21 @@ internal view key remains `models`.
   denominator is nonzero. The collective performance profile uses per-
   criterion direction; Benefit/Cost labels remain meaningful. Alternative
   Relationships (Distance Matrix and Distance Bars) shows distance **between
-  final scores**, not similarity of multicriteria profiles. Keep Detail and
+  final scores**, not similarity of multicriteria profiles. All compatible
+  executions use `TriangularRelationshipMatrix`, with one cell per verified
+  unordered pair, stable alternative IDs, a model-appropriate distance label
+  and up to three visible decimals. Missing or conflicting pairs remain
+  unavailable. The adapter may supply verified absolute distances plus a
+  compatible Detail/Full scale; otherwise the stored execution-relative
+  distances keep their own scale. Equal styling does not imply equal units. Keep Detail and
   Full scales honest and shared only when compatible. The separate closeness
   bar is omitted from Analysis because the ranking already reports it.
 - **Weight Sensitivity is read-only.** Place it at the end of Alternative
   evaluation for the eligible official base. Use the criterion selector and
-  one curve per alternative, with tooltips on real samples. In this pilot the
+  one solid marker-free curve per alternative, even when a sample has focus.
+  Reuse `SampledSensitivityChart` for responsive height, theme, legend and
+  exact-sample tooltips (pointer and keyboard). Leave gaps for undefined
+  samples. Keep each model’s actual units and range. In this pilot the
   sampled weight varies from 0 to 1 in steps of 0.1, with the exact base also
   available; other weights retain their relative proportions where
   redistribution is valid. Connecting segments guide the eye: do not claim

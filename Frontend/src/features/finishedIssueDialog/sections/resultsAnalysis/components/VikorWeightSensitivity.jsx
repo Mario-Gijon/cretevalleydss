@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Alert, Button, CircularProgress, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from "@mui/material";
 import { vikorStrategyClient } from "../../../../../services/experimentalLab.service.js";
-import VikorCurveChart from "./VikorCurveChart.jsx";
+import SampledSensitivityChart from "./SampledSensitivityChart.jsx";
 import ResultsChartCard from "./ResultsChartCard.jsx";
 
 const unit = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
@@ -77,8 +77,8 @@ export default function VikorWeightSensitivity({ issueId, facts, lines, refreshP
           {criteria.map((c, i) => <MenuItem key={c.id} value={i}>{c.name}</MenuItem>)}
         </Select>
       </FormControl>
-      {status === "ready" && result?.criterionId === criterion?.id && <VikorCurveChart key={criterion.id} alternatives={lines} entries={result.entries} sampled
-        xLabel="Criterion weight" label="Calculated VIKOR Q by criterion weight" />}
+      {status === "ready" && result?.criterionId === criterion?.id && <SampledSensitivityChart key={criterion.id} alternatives={lines} entries={result.entries} sampled
+        xLabel="Criterion weight" label="Calculated VIKOR Q by criterion weight" valueLabel="VIKOR index (Q)" valueName="Q" />}
       {status === "ready" && source === "legacy" && <Typography variant="caption" color="text.secondary">
         No stored grid was available. These samples were calculated on demand.
       </Typography>}

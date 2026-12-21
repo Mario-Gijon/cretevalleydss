@@ -520,7 +520,7 @@ describe("VisualizationsPanel", () => {
     /></ThemeProvider>);
 
     expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
-    expect(screen.getByText(/All distances are zero/)).toBeInTheDocument();
+    expect(screen.getByText(/All displayed distances are zero/)).toBeInTheDocument();
   });
 
   it("does not show a misleading chart for globally degenerate scores or absent descriptors", () => {
@@ -541,7 +541,7 @@ describe("VisualizationsPanel", () => {
     /></ThemeProvider>);
 
     expect(screen.getByRole("table", { name: "Triangular alternative relationships matrix" })).toBeInTheDocument();
-    expect(screen.getByText(/All distances are zero/)).toBeInTheDocument();
+    expect(screen.getByText(/All displayed distances are zero/)).toBeInTheDocument();
 
     rerender(<ThemeProvider theme={createTheme()}><VisualizationsPanel
       executions={[{ key: "base", displayLabel: "Base", genericAnalysis: { visualizations: [] } }]}
@@ -586,7 +586,7 @@ describe("VisualizationsPanel", () => {
 
     const matrix = screen.getByRole("table", { name: "Triangular alternative relationships matrix" });
     expect(within(matrix).getAllByRole("row")).toHaveLength(12);
-    expect(within(matrix).getAllByText("0.08333")).toHaveLength(11);
+    expect(within(matrix).getAllByText("0.083")).toHaveLength(11);
     expect(within(matrix).getByText(/Alternative 11 with a deliberately long/)).toBeInTheDocument();
   });
 

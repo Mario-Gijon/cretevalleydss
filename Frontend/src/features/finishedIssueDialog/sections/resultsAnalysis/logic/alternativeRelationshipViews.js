@@ -5,6 +5,9 @@ const keyFor = (id) => typeof id === "string" ? `string:${id}`
 const close = (a, b) => Math.abs(a - b) <= 1e-10;
 const validScore = (score) => Number.isFinite(score) && score >= 0 && score <= 1;
 
+// Only capabilities with verified, comparable score units may expose absolute distances.
+const absoluteScoreAdapters = new Map([["topsis", phaseScores]]);
+
 // Match the stored result to the descriptor by phase and ID. Never use rank as a score.
 function phaseScores(phase, execution) {
   if (!Array.isArray(phase?.alternatives)) return null;
@@ -37,7 +40,8 @@ function phaseScores(phase, execution) {
 export function buildRelationshipViews(execution) {
   const phases = execution?.genericAnalysis?.visualizations?.find((entry) => entry.type === "alternativeRelationships")?.phases;
   if (!Array.isArray(phases)) return [];
-  const scoreSets = execution.modelApiKey === "topsis" ? phases.map((phase) => phaseScores(phase, execution)) : [];
+  const adapter = absoluteScoreAdapters.get(execution.modelApiKey);
+  const scoreSets = adapter ? phases.map((phase) => adapter(phase, execution)) : [];
   const allScores = scoreSets.filter(Boolean).flatMap((scores) => [...scores.values()]);
   const bounds = allScores.reduce(([min, max], score) => [Math.min(min, score), Math.max(max, score)], [Infinity, -Infinity]);
   const range = allScores.length ? bounds[1] - bounds[0] : 0;
@@ -61,7 +65,10 @@ export function buildRelationshipViews(execution) {
         pairs.push({ left: alternatives[j].key, right: alternatives[i].key, absolute, relative });
       }
     }
-    return { phase, view: { matrix, map: { alternatives, pairs, rangeZero: range === 0, rangeDegenerate: range > 0 && range <= 1e-12 } } };
+    const values = alternatives.map((row) => alternatives.map((column) =>
+      row.key === column.key ? null : Math.abs(row.score - column.score)));
+    return { phase, view: { matrix, absoluteMatrix: { rows: matrix.data.rows, values },
+      map: { alternatives, pairs, rangeZero: range === 0, rangeDegenerate: range > 0 && range <= 1e-12 } } };
   });
 }
 

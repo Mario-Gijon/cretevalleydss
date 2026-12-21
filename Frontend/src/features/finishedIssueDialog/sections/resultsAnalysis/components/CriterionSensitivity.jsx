@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from "@mui/material";
 import { experimentalLabClient } from "../../../../../services/experimentalLab.service.js";
 import { previewCriterionWeights, readSensitivityContract, validSensitivityEntry } from "../logic/sensitivityWeights.js";
@@ -8,6 +8,7 @@ import ResultsChartCard from "./ResultsChartCard.jsx";
 const sameToken = (a, b) => ["version", "stageResultId", "executionAttemptId", "modelId", "snapshotHash"].every((key) => a?.[key] === b?.[key]);
 
 export default function CriterionSensitivity({ context, labData }) {
+  const criterionLabel = useId();
   const [contract, setContract] = useState(null);
   const [index, setIndex] = useState(0);
   const [samples, setSamples] = useState([]);
@@ -65,8 +66,8 @@ export default function CriterionSensitivity({ context, labData }) {
       <Typography variant="body2" color="text.secondary">Explore how TOPSIS C changes as one criterion weight varies. Other weights retain their relative proportions. Each line represents an alternative. Straight segments guide the eye between exact samples. Values between samples have not been calculated. Tooltips show exact samples only. The official result stays unchanged.</Typography>
       {contract && <>
         <FormControl color="secondary" size="small" sx={{ width: { xs: "100%", sm: 300 } }}>
-          <InputLabel id="sensitivity-criterion-label">Criterion</InputLabel>
-          <Select labelId="sensitivity-criterion-label" label="Criterion" value={index} onChange={(event) => { setIndex(Number(event.target.value)); }}>
+          <InputLabel id={criterionLabel}>Criterion</InputLabel>
+          <Select labelId={criterionLabel} label="Criterion" value={index} onChange={(event) => { setIndex(Number(event.target.value)); }}>
             {contract.criteria.map((name, i) => <MenuItem key={contract.criterionIds[i]} value={i}>{name}</MenuItem>)}
           </Select>
         </FormControl>

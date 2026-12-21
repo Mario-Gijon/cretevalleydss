@@ -1,7 +1,7 @@
 import { Stack, Typography } from "@mui/material";
 import { selectPrometheeViDecoration } from "../../dashboard/logic/selectPrometheeViEvidence.js";
 import ResultsChartCard from "./ResultsChartCard.jsx";
-import VikorCurveChart from "./VikorCurveChart.jsx";
+import SampledSensitivityChart from "./SampledSensitivityChart.jsx";
 
 export default function PrometheeViPathSensitivity({ execution }) {
   const e=execution.rawOutput?.prometheeViRanking, samples=execution.rawOutput?.prometheeViFlows?.pathSamples;
@@ -21,7 +21,7 @@ export default function PrometheeViPathSensitivity({ execution }) {
     <Stack spacing={1.5}>
       <Typography component="h3" variant="h6">Weight path sensitivity</Typography>
       <Typography variant="body2" color="text.secondary">Each line follows an alternative’s net preference as all raw weights move together from their lower to upper bounds. The horizontal axis gives the shared path position. Points are calculated at the displayed positions. Other combinations of weights are outside this view.</Typography>
-      <VikorCurveChart alternatives={alternatives} entries={entries} sampled showSamples yMin={-1} yMax={1}
+      <SampledSensitivityChart alternatives={alternatives} entries={entries} sampled yMin={-1} yMax={1}
         xLabel="Path position" sampleLabel="path position" label="Net preference along the configured weight path"
         valueLabel="Net preference flow" valueName="net flow" />
       {samples[0].scores===null && <Typography variant="caption" color="text.secondary">The lower bounds have zero total weight, so the first position is undefined.</Typography>}

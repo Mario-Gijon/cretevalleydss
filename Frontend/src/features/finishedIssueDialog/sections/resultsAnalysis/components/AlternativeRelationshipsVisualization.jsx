@@ -1,66 +1,14 @@
 import { useId, useMemo, useState } from "react";
 import { visuallyHidden } from "@mui/utils";
-import { Box, Button, FormControl, InputLabel, MenuItem, Select, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, FormControl, InputLabel, MenuItem, Select, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import ColorScaleInfo from "../../../../../components/analyticalGraphs/components/ColorScaleInfo.jsx";
 import { buildRelationshipViews, relationshipLeaders, relationshipNeighbors } from "../logic/alternativeRelationshipViews.js";
 import { hasAlternativeRelationshipsVisualization } from "../logic/hasAlternativeRelationshipsVisualization.js";
 import { resultsChartCardSx } from "../resultsChart.styles.js";
-import { TriangularRelationshipMatrix } from "./RelationshipViews.jsx";
+import { formatDistance, relationshipColor, TriangularRelationshipMatrix } from "./RelationshipViews.jsx";
 import BarAnalyticalGraph from "../../../../../components/analyticalGraphs/components/BarAnalyticalGraph.jsx";
 
 const phaseLabel = (phase) => phase === 0 ? "Initial" : `Round ${phase}`;
-const rgb = (n, detail) => {
-  const start = [83, 198, 214], end = [20, 55, 66];
-  const ratio = detail ? n : n * 0.55;
-  return start.map((v, i) => Math.round(v + (end[i] - v) * Math.max(0, Math.min(1, ratio))));
-};
-const blue = (n, detail) => `rgb(${rgb(n, detail).join(",")})`;
-const ink = (n, detail) => {
-  const [r, g, b] = rgb(n, detail).map((v) => {
-    const x = v / 255;
-    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
-};
-const shown = (n) => n > 0 && n < 0.000005 ? "<0.00001" : String(Number(n.toFixed(5)));
-const shownBorda = (n) => String(Number(n.toFixed(3)));
-const pairMap = (map) => new Map(map.pairs.flatMap((p) => [
-  [JSON.stringify([p.left, p.right]), p], [JSON.stringify([p.right, p.left]), p],
-]));
-
-function Matrix({ map, scale, detail }) {
-  const [rowPage, setRowPage] = useState(0);
-  const [colPage, setColPage] = useState(0);
-  const pairs = useMemo(() => pairMap(map), [map]);
-  const size = 10, pages = Math.ceil(map.alternatives.length / size);
-  const rows = map.alternatives.slice(rowPage * size, (rowPage + 1) * size);
-  const cols = map.alternatives.slice(colPage * size, (colPage + 1) * size);
-  const pager = (label, page, setPage) => pages > 1 && <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-    <Typography variant="caption">{label} {page + 1} of {pages}</Typography>
-    <Button size="small" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
-    <Button size="small" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</Button>
-  </Stack>;
-  return <Stack spacing={1}>
-    {pager("Rows", rowPage, setRowPage)}{pager("Columns", colPage, setColPage)}
-    <Box tabIndex={0} role="region" aria-label="Distance matrix, scroll for more" sx={{ overflow: "auto", maxWidth: "100%" }}>
-      <Box component="table" aria-label="Distances between alternatives" sx={{ borderCollapse: "separate", borderSpacing: 0.5, width: "100%", tableLayout: "fixed", minWidth: 120 + cols.length * 100,
-        "& th": { overflowWrap: "anywhere", textAlign: "left", p: 0.5 },
-        "& thead th:not(:first-child)": { textAlign: "center" }, "& td": { textAlign: "center", p: 0.25 } }}>
-
-        <thead><tr><th scope="col">Alternative</th>{cols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.key}><th scope="row">{r.label}</th>{cols.map((c) => {
-          const distance = r.key === c.key ? 0 : pairs.get(JSON.stringify([r.key, c.key]))?.absolute;
-          const n = distance / scale;
-          const label = distance == null ? "Unavailable" : `${r.label} / ${c.label}: ${distance}`;
-          return <td key={c.key}><Box component="span" tabIndex={0} title={distance == null ? label : `${r.label} / ${c.label}: ${shown(distance)}`} aria-label={distance == null ? label : `${r.label} / ${c.label}: ${shown(distance)}`}
-            sx={{ display: "block", p: 0.75, borderRadius: 1, bgcolor: distance == null ? "action.disabledBackground" : blue(n, detail),
-              color: distance == null ? "text.primary" : ink(n, detail), overflowWrap: "anywhere" }}>{distance == null ? "—" : shown(distance)}</Box></td>;
-        })}</tr>)}</tbody>
-      </Box>
-    </Box>
-  </Stack>;
-}
-
 function Bars({ map, anchor, setAnchor, scale }) {
   const id = useId();
   const byKey = new Map(map.alternatives.map((a) => [a.key, a]));
@@ -69,7 +17,7 @@ function Bars({ map, anchor, setAnchor, scale }) {
   const neighbors = relationshipNeighbors(map, selected);
   const values = neighbors.map((p) => p.absolute);
   const visualization = {
-    orientation: "horizontal", hideLegend: true, formatValue: shown, xAxis: { label: "Distance" }, yAxis: { label: "Alternative" },
+    orientation: "horizontal", hideLegend: true, formatValue: formatDistance, xAxis: { label: "Distance" }, yAxis: { label: "Alternative" },
     valueAxis: { min: 0, max: scale },
     data: { categories: neighbors.map((p) => byKey.get(p.other).label), series: [{ label: "Distance", values }] },
   };
@@ -80,7 +28,7 @@ function Bars({ map, anchor, setAnchor, scale }) {
         {map.alternatives.map((a) => <MenuItem key={a.key} value={a.key}>{a.label}</MenuItem>)}
       </Select></FormControl>
     <Box component="ul" aria-label="Distances from the selected alternative" sx={visuallyHidden}>
-      {neighbors.map((pair) => <li key={pair.other}>{byKey.get(pair.other).label}: {shown(pair.absolute)}</li>)}
+      {neighbors.map((pair) => <li key={pair.other}>{byKey.get(pair.other).label}: {formatDistance(pair.absolute)}</li>)}
     </Box>
     <Box sx={{ height: Math.max(220, neighbors.length * 36 + 70), width: "100%", minWidth: 0 }}>
       <BarAnalyticalGraph visualization={visualization} />
@@ -89,7 +37,7 @@ function Bars({ map, anchor, setAnchor, scale }) {
   </Stack>;
 }
 
-function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, representation, anchor, setAnchor, scale, detail, borda }) {
+function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, representation, anchor, setAnchor, scale, detail }) {
   const id = useId();
   const phases = sourcePhases.filter((entry) => entry.view);
   const selected = phases.find((p) => p.phase.phase === phase) || phases.at(-1);
@@ -100,18 +48,18 @@ function ExecutionRelationships({ phases: sourcePhases, phase, setPhase, represe
       <Select labelId={`${id}-phase`} label="Phase" value={selected.phase.phase} onChange={(e) => setPhase(e.target.value)}>
         {phases.map((p) => <MenuItem key={p.phase.phase} value={p.phase.phase}>{phaseLabel(p.phase.phase)}</MenuItem>)}
       </Select></FormControl> : null}
-    {!map && <>
-      {!borda && <Typography role="status" variant="body2">Recorded relationships are shown for this result.</Typography>}
-      <Typography variant="body2" color="text.secondary">
-        Lighter means closer. Darker means farther.
-        {selected.view.matrix.allScoresEqual && " All distances are zero in this phase."}
-        {selected.view.matrix.hasMissingPairs && " Unavailable pairs are shown with a dash."}
-      </Typography>
-      <TriangularRelationshipMatrix matrix={selected.view.matrix} map={null} colorForDistance={(value) => ({ background: blue(value, true), foreground: ink(value, true) })} formatValue={borda ? shownBorda : shown} />
-    </>}
+    {!map && <Typography variant="body2" color="text.secondary">
+      Distances are relative to the spread of scores in this execution.
+      {selected.view.matrix.allScoresEqual && " All displayed distances are zero."}
+      {selected.view.matrix.hasMissingPairs && " Unavailable pairs are shown with a dash."}
+    </Typography>}
     {map?.rangeZero && <Typography variant="body2">All scores in this result are equal.</Typography>}
-    {map && (representation === "matrix" ? <Matrix key={selected.phase.phase} map={map} scale={scale} detail={detail} /> :
-      <Bars map={map} anchor={anchor} setAnchor={setAnchor} scale={scale} />)}
+    {map && representation === "bars"
+      ? <Bars map={map} anchor={anchor} setAnchor={setAnchor} scale={scale} />
+      : <TriangularRelationshipMatrix key={selected.phase.phase}
+        {...(selected.view.absoluteMatrix || selected.view.matrix.data)}
+        scale={map ? scale : 1} detail={map ? detail : true}
+        distanceLabel={map ? "Score distance" : "Relative distance"} />}
   </Stack>;
 }
 
@@ -130,18 +78,21 @@ export default function AlternativeRelationshipsVisualization({ executions = [],
   const firstMap = first?.phases.find(({ phase }) => phase.phase === selectedPhases[first.execution.key])?.view?.map
     || first?.phases.filter(({ view }) => view?.map).at(-1)?.view?.map;
   const defaultAnchor = firstMap ? relationshipLeaders(firstMap)[0]?.key : null;
-  const allBorda = visible.every(({ execution }) => execution.modelApiKey === "borda");
+  const hasRelative = visible.some(({ phases }) => phases.some(({ view }) => view && !view.map));
   if (!visible.length) return null;
   return <Box sx={resultsChartCardSx} data-testid="alternative-relationships-section">
     <Stack spacing={1.5}>
       <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
         <Typography variant="h6" component="h2">Alternative Relationships</Typography>
-        {maps.length > 0 && representation === "matrix" && <ColorScaleInfo label="Distance color scale"
-          colors={[blue(0, effectiveDetail), blue(1, effectiveDetail)]} minimum={shown(0)} maximum={shown(scale)} />}
+        {(representation === "matrix" || hasRelative) && <ColorScaleInfo label="Distance color scale"
+          colors={[relationshipColor(0, 1, maps.length ? effectiveDetail : true).background,
+            relationshipColor(1, 1, maps.length ? effectiveDetail : true).background]}
+          minimum="0" maximum={formatDistance(scale)}
+          guidance={hasRelative ? (maps.length
+            ? "Relative distances use a separate 0–1 scale within each execution; do not compare colors across different units."
+            : "Relative distances use each execution’s score spread. Colors do not compare differences in original units.") : undefined} />}
       </Stack>
-      <Typography variant="body2">{allBorda
-          ? "Cells show relative differences in total points within each result. Lighter cells indicate closer results."
-          : representation === "matrix"
+      <Typography variant="body2">{representation === "matrix"
           ? "Explore how close or distant the results of the alternatives are. Lighter cells indicate closer results."
           : "Explore how close or distant the results of the alternatives are. Shorter bars indicate results closer to the selected alternative."}</Typography>
       {maps.length > 0 && <>
@@ -160,7 +111,7 @@ export default function AlternativeRelationshipsVisualization({ executions = [],
         {visible.length > 1 && <Typography variant="subtitle1" fontWeight={700}>{execution.displayLabel || execution.name || "Execution"}</Typography>}
         <ExecutionRelationships phases={phases} phase={selectedPhases[execution.key]} setPhase={(phase) => {
           setSelectedPhases((previous) => ({ ...previous, [execution.key]: phase })); setAnchor(null);
-        }} representation={representation} scale={scale} detail={effectiveDetail} anchor={anchor ?? defaultAnchor} setAnchor={setAnchor} borda={execution.modelApiKey === "borda"} />
+        }} representation={representation} scale={scale} detail={effectiveDetail} anchor={anchor ?? defaultAnchor} setAnchor={setAnchor} />
       </Box>)}
     </Stack>
   </Box>;

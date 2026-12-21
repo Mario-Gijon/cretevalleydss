@@ -4,7 +4,7 @@ import { FinishedIssueDialogContext } from "../../../context/finishedIssueDialog
 import { readNumericSensitivity } from "../../../../../services/numericSensitivity.service.js";
 import { numericScoreScales, waspasChartMax } from "../logic/numericScoreScales.js";
 import ResultsChartCard from "./ResultsChartCard.jsx";
-import VikorCurveChart from "./VikorCurveChart.jsx";
+import SampledSensitivityChart from "./SampledSensitivityChart.jsx";
 
 const unit = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
 export function validNumericSamples(data, criterion, facts, model = "aras") {
@@ -85,7 +85,7 @@ export default function NumericWeightSensitivity({ execution, model, readSensiti
           {criteria.map((c, i) => <MenuItem key={c.id} value={i}>{c.name}</MenuItem>)}
         </Select>
       </FormControl>
-      {entries && <VikorCurveChart key={criterion.id} alternatives={facts.items} entries={entries} sampled showSamples
+      {entries && <SampledSensitivityChart key={criterion.id} alternatives={facts.items} entries={entries} sampled
         yMax={model === "waspas" ? waspasChartMax(facts) : 1} xLabel="Criterion weight" label={`Calculated ${model === "edas" ? "EDAS appraisal" : model === "waspas" ? "WASPAS score" : model === "marcos" ? "MARCOS utility" : "ARAS score"} by criterion weight`} valueLabel={model === "edas" ? "EDAS appraisal" : model === "waspas" ? "WASPAS score" : model === "marcos" ? "MARCOS utility" : "ARAS score"} valueName="score" />}
       <Stack aria-live="polite">
         {status === "loading" && <Typography variant="body2">Loading sensitivity samples…</Typography>}
