@@ -7,6 +7,7 @@ import {
 } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/visualizationReadingGuides.js";
 
 const MODEL_CHART_KEYS = [
+  "borda-criterion-points",
   "vikor-s-r",
   "vikor-q",
   "individual-preference-distribution",
@@ -96,7 +97,7 @@ describe("visualization reading guides", () => {
     expect(getVisualizationReadingGuide({ key: "mcc-adjustment-map" }).text).toContain("negative means lowered");
     expect(getVisualizationReadingGuide({ key: "collective-beta-heatmap" }).text).toContain("may not be more desirable for a cost criterion");
     expect(getVisualizationReadingGuide({ key: "topsis-ideal-distances" }).text).toContain("most desirable reference");
-    expect(getVisualizationReadingGuide({ key: "topsis-numeric-ideal-distances" }).text).toContain("Smaller D+ means closer");
+    expect(getVisualizationReadingGuide({ key: "topsis-numeric-ideal-distances" }).text).toContain("closer to the best possible solution and farther from the worst");
     expect(getVisualizationReadingGuide({ key: "topsis-positive-distance-contributions" }).text).toContain("not an additive effect on relative closeness");
     expect(getVisualizationReadingGuide({ key: "topsis-negative-distance-contributions" }).text).toContain("squared distance from the least desirable reference");
     expect(getVisualizationReadingGuide({ key: "loco-rank-impact" }).text).toContain("not real-world causal importance");

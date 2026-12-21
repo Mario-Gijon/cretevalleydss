@@ -1,5 +1,6 @@
 import { buildFinishedIssueExecutionOptions, selectFinishedIssueExecution } from "../../../logic/selectFinishedIssueExecution.js";
 import { formatFinishedIssuePhaseLabel } from "../../../logic/formatFinishedIssuePhaseLabel.js";
+import { bordaGeneralAnalysis } from "./bordaGeneralAnalysis.js";
 import { buildRankingMovement, buildSpearmanCorrelationMatrix } from "./buildRankingComparison.js";
 import { buildResultsVisualizationsData } from "./buildResultsVisualizationsData.js";
 import { RESULTS_ANALYSIS_SLOT_COLORS } from "./resultsAnalysisColors.js";
@@ -105,6 +106,12 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
   const shortLabel = type === "base" ? baseLabel(modelName) : name;
   const fullLabel = type === "base" ? shortLabel : `${name} · ${modelName}`;
   const stageAnalyses = selectExecutionStageAnalyses(payload, option.key);
+  const modelApiKey = (execution?.requestSnapshot?.apiModelKey === "borda" ? "borda" : null)
+    ?? execution?.model?.technical?.apiModelKey
+    ?? (execution?.model?.id && execution.model.id === payload?.models?.base?.id
+      ? payload.models.base.technical?.apiModelKey : null)
+    ?? execution?.modelSpecificOutput?.apiModelKey ?? null;
+  const genericAnalysis = selectExecutionGenericAnalysis(payload, option.key);
   return {
     key: option.key,
     type,
@@ -120,10 +127,7 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
     sourcePhase: execution?.sourcePhase ?? null,
     phaseResults: execution?.phaseResults ?? [],
     alternativeColorIds: asArray(payload?.alternatives).map((alternative) => alternative.id),
-    modelApiKey: execution?.model?.technical?.apiModelKey
-      ?? (execution?.model?.id && execution.model.id === payload?.models?.base?.id
-        ? payload.models.base.technical?.apiModelKey : null)
-      ?? execution?.modelSpecificOutput?.apiModelKey ?? null,
+    modelApiKey,
     phaseLabel: formatFinishedIssuePhaseLabel({ phase: execution?.sourcePhase, orderedPhases: execution?.phaseResults?.map((result) => result.phase) }),
     // Keep the controlled stored result and its persisted Generic Analysis
     // together. The visualization builder may use Generic Analysis only when
@@ -135,7 +139,8 @@ const buildExecution = ({ payload, option, selectedPhase = null, slotIndex = 0 }
     sensitivity: sensitivityContext(payload, execution, option.key),
     doesNotDiscriminate: payload?.issue?.inputContractVersion === 2
       && execution?.rawOutput?.discriminates === false,
-    genericAnalysis: selectExecutionGenericAnalysis(payload, option.key),
+    genericAnalysis: modelApiKey === "borda"
+      ? bordaGeneralAnalysis(genericAnalysis, { ...execution, ranking }) : genericAnalysis,
     stageAnalyses,
     // Retained as a compatibility alias while consumers migrate to the generic
     // stageAnalyses workspace contract.

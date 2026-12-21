@@ -61,6 +61,10 @@ export const MODEL_VISUALIZATION_READING_GUIDES = Object.freeze({
     "Relative closeness (C)",
     "Each bar shows the executed TOPSIS relative closeness C, from 0 to 1. Higher values are closer to the most desirable reference relative to both references. Equal displayed values may hide smaller differences; consult the ranking for technical ties.",
   ),
+  "borda-criterion-points": guide(
+    "Points by criterion",
+    "Rows are alternatives and columns are retained criteria. Each cell shows position points, from 1 to the number of alternatives. More points mean a better position on that criterion. Compare rows to see where options gain or lose points. Raw evaluation gaps do not change points unless the order changes.",
+  ),
   "vikor-s-r": guide(
     "Overall and largest shortfalls",
     "Each pair of bars describes one alternative. The overall shortfall adds its weighted gaps across criteria; the largest shortfall shows its biggest weighted gap on any one criterion. Shorter bars are better on each measure. Compare them to see whether a strong overall result also avoids a large individual gap.",

@@ -231,6 +231,7 @@ const InterpretationPanel = ({ executions = [] }) => {
         {executions.map((execution) => {
           const report = splitTopsisReport(execution);
           const general = report?.general ?? execution.genericAnalysis?.interpretation;
+          const showGeneral = execution.modelApiKey !== "borda" || Boolean(general?.trim());
           return (
             <Box
               key={execution.key}
@@ -258,6 +259,7 @@ const InterpretationPanel = ({ executions = [] }) => {
                 </Box>
               ) : null}
 
+              {showGeneral && <>
               <Box component="h3" sx={stageHeadingSx}>
                 General analysis
               </Box>
@@ -275,14 +277,21 @@ const InterpretationPanel = ({ executions = [] }) => {
                   General analysis is not available for this execution. Reload
                   Analysis to generate it.
                 </Alert>
-              )}
+              )}</>}
 
               {MODEL_ANALYSIS_STAGES.map((stage) => {
                 const entry = stageAnalysisFor(execution, stage.key);
                 const vikor = stage.key === "alternativeEvaluation"
                   && (entry?.apiModelKey ?? execution.modelApiKey) === "vikor";
-                const interpretation = (stage.key === "alternativeEvaluation" ? report?.alternativeEvaluation : null)
-                  ?? entry?.analysis?.interpretation;
+                const borda = stage.key === "alternativeEvaluation"
+                  && (entry?.apiModelKey ?? execution.modelApiKey) === "borda";
+                const interpretation = borda
+                  ? entry?.analysis?.facts?.interpretationFormat === "borda-report-v1"
+                    && entry.analysis.facts.sourcePhase === execution.sourcePhase
+                    ? entry.analysis.interpretation
+                    : "The saved execution does not verify criterion positions. Its recorded order remains available, but criterion contributions cannot be established."
+                  : (stage.key === "alternativeEvaluation" ? report?.alternativeEvaluation : null)
+                    ?? entry?.analysis?.interpretation;
 
                 if (!interpretation && !vikor) {
                   return null;

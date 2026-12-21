@@ -86,9 +86,9 @@ export default function FinalResultRanking({ ranking, scale = "leader", label = 
   } : null;
   const headerSx = fixed ? { ...rowSx, position: "sticky", top: 0, zIndex: 1, bgcolor: "background.paper" } : null;
   const decorated = decoration != null;
-  const tone = (entry) => !decorated ? null : decoration.allTied ? "blue"
+  const tone = (entry) => !decorated ? null : decoration.neutral ? "neutral" : decoration.allTied ? "blue"
     : decoration.leaderIds.includes(entry.id) ? "green" : decoration.lastIds.includes(entry.id) ? "red" : "blue";
-  const color = (value) => value === "green" ? "success.main" : value === "red" ? "error.main"
+  const color = (value) => value === "neutral" ? "text.secondary" : value === "green" ? "success.main" : value === "red" ? "error.main"
     : theme.palette.mode === "dark" ? "#64b5f6" : "#1565c0";
   return <>
     <Box ref={viewport} sx={fixed ? { ...rankingViewportSx, maxHeight: "none", overflow: "visible" } : rankingViewportSx} role="table" aria-label={label}>
@@ -99,14 +99,15 @@ export default function FinalResultRanking({ ranking, scale = "leader", label = 
       <Typography role="columnheader" variant="caption" color="text.secondary" textAlign="right">{fixed ? unitLabel : "Score"}</Typography>
     </Box>
     {ranking.map((entry, index) => <Box key={entry.id} role="row" data-ranking-tone={decorated ? tone(entry) : undefined}
-      aria-label={decorated ? `${entry.name}, rank ${entry.position}, ${decoration.allTied ? "tied group" : tone(entry) === "green" ? "leading group" : tone(entry) === "red" ? "last group" : "intermediate group"}` : undefined}
+      aria-label={decorated ? `${entry.name}, rank ${entry.position}, ${decoration.neutral ? "recorded position" : decoration.allTied ? "tied group" : tone(entry) === "green" ? "leading group" : tone(entry) === "red" ? "last group" : "intermediate group"}` : undefined}
       ref={animateRows ? (element) => { if (element) rows.current.set(entry.id, element); else rows.current.delete(entry.id); } : undefined}
-      sx={fixed ? [rowSx, decorated && { borderLeft: "3px solid", borderLeftColor: color(tone(entry)) },
+      sx={fixed ? [rowSx, decorated && !decoration.neutral && { borderLeft: "3px solid", borderLeftColor: color(tone(entry)) },
         { "@media (prefers-reduced-motion: reduce)": { "& *": { transition: "none !important" } } }] : [rankingRowSx(showBars), !decorated && index === 0 && firstRankingRowSx,
-        decorated && { borderLeft: "3px solid", borderLeftColor: color(tone(entry)) },
+        decorated && !decoration.neutral && { borderLeft: "3px solid", borderLeftColor: color(tone(entry)) },
         animate && { "@media (prefers-reduced-motion: reduce)": { "& *": { transition: "none !important" } } }]}>
       <Box role="cell" sx={[rankingMarkerSx(fixed ? entry.position - 1 : index),
-        decorated && { color: color(tone(entry)), bgcolor: "transparent" },
+        decorated && { color: color(tone(entry)), bgcolor: "transparent",
+          ...(decoration.neutral && { borderColor: "divider" }) },
         fixed && !decorated && { bgcolor: "experimentalLab.main", color: "experimentalLab.contrastText", borderColor: "experimentalLab.main" }]}>{entry.position}</Box>
       <Typography role="cell" variant="body2" title={entry.name} sx={{ minWidth: 0, ...(fixed && { overflowWrap: "anywhere" }),
         ...(!fixed && { overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }) }}>{entry.name}</Typography>

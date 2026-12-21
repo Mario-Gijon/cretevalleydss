@@ -13,6 +13,7 @@ from models.shared_expression_domains import (
     resolve_linguistic_label_definition,
 )
 from .run import run_borda
+from .evidence import build_borda_evidence
 
 
 def _criterion_type(value: Any) -> str:
@@ -193,6 +194,13 @@ def execute_borda(
             execution_input["matrices"],
             criterion_type=execution_input["criterion_directions"],
         )
+
+        evidence = build_borda_evidence(
+            results, execution_input["alternative_ids"], execution_input["criterion_ids"],
+            execution_input["criterion_directions"],
+        )
+        if evidence is not None:
+            results["bordaRanking"] = evidence
 
         return success_response(
             "Borda executed successfully",

@@ -45,9 +45,10 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
     </Box>
   </Box>;
 
-  return <Box data-testid={`analytical-graph-${visualization.type}`}>
+  const bordaPoints = visualization.key === "borda-criterion-points";
+  return <Box data-testid={`analytical-graph-${visualization.type}`} sx={bordaPoints ? { color: "text.primary" } : undefined}>
     <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 1 }}>
-    <Typography component="h3" variant={titleVariant} sx={titleVariant === "subtitle1" ? { fontWeight: 800 } : undefined}>{title}</Typography>
+    <Typography component="h3" variant={titleVariant} color={bordaPoints ? "text.primary" : undefined} sx={titleVariant === "subtitle1" ? { fontWeight: 800 } : undefined}>{title}</Typography>
     {scaleInfo && <ColorScaleInfo {...scaleInfo} />}
     </Box>
     <VisualizationReadingGuide>{readingGuide.text}</VisualizationReadingGuide>

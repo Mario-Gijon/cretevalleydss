@@ -36,6 +36,7 @@ const HeatmapAnalyticalGraph = ({ visualization, accessible = false }) => {
   const minimum = Number.isFinite(visualization?.scale?.min) ? visualization.scale.min : Math.min(...finiteValues);
   const maximum = Number.isFinite(visualization?.scale?.max) ? visualization.scale.max : Math.max(...finiteValues);
   const diverging = visualization?.scale?.kind === "diverging";
+  const bordaPoints = visualization?.key === "borda-criterion-points";
   const truncateLabels = visualization?.truncateLabels === true;
   const mccAdjustmentMap = visualization?.key === "mcc-adjustment-map";
   const twoTupleHeatmap = TWO_TUPLE_HEATMAP_KEYS.has(visualization?.key);
@@ -62,7 +63,7 @@ const HeatmapAnalyticalGraph = ({ visualization, accessible = false }) => {
     <Box component="table" data-testid="heatmap-analytical-graph" aria-label={visualization.title || "Heatmap"}
       sx={{ width: "100%", minWidth: Math.max(300, 150 + data.columns.length * 105), tableLayout: "fixed",
         borderCollapse: "separate", borderSpacing: 0.5,
-        "& th": { textAlign: "left", overflowWrap: "anywhere", p: 0.75 },
+        "& th": { textAlign: "left", overflowWrap: "anywhere", p: 0.75, ...(bordaPoints && { color: "text.primary" }) },
         ...((topsisProfile || alternativeRelationships) && { "& thead th:not(:first-child)": { textAlign: "center" } }),
         "& td": { textAlign: "center", p: 0.25, verticalAlign: "middle" } }}>
       <thead><tr><th scope="col" style={{ width: "min(30%, 220px)" }}>Alternative</th>
