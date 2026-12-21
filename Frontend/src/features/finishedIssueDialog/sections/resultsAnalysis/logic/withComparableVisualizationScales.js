@@ -1,4 +1,5 @@
 import { compareVisualizationScales } from "./compareVisualizationScales.js";
+import { supportsLegacySharedScale } from "./legacyVisualizationAdapters.js";
 
 const stages = ["criteriaWeighting", "alternativeEvaluation"];
 const descriptors = (entry) => {
@@ -16,10 +17,9 @@ export const withComparableVisualizationScales = (executions) => {
   if (executions.length < 2) return executions;
   const replacements = new Map();
   for (const stage of stages) {
-    const candidates = executions.map((execution) => execution.modelApiKey === "topsis"
-      ? descriptors(execution.stageAnalyses?.[stage]
-        ?? (stage === "alternativeEvaluation" ? execution.alternativeEvaluationAnalysis : null))
-      : []);
+    const candidates = executions.map((execution) => descriptors(execution.stageAnalyses?.[stage]
+      ?? (stage === "alternativeEvaluation" ? execution.alternativeEvaluationAnalysis : null))
+      .filter(descriptor => descriptor?.descriptorVersion === 1 || supportsLegacySharedScale(execution)));
     const visited = new Set();
     candidates.forEach((list) => list.forEach((descriptor) => {
       if (!descriptor?.key || visited.has(descriptor)) return;

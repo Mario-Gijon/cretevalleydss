@@ -1,4 +1,5 @@
-import { Alert, Box, Typography } from "@mui/material";
+import { Alert, Box, Checkbox, FormControlLabel, FormGroup, Typography } from "@mui/material";
+import { useState } from "react";
 
 import { resolveAnalyticalGraphRenderer } from "./analyticalGraphRegistry.js";
 import { finishedIssueScrollbarSx } from "../../features/finishedIssueDialog/sections/resultsAnalysis/resultsAnalysis.styles.js";
@@ -21,7 +22,7 @@ const graphViewportSx = {
 };
 const graphContentSx = (chartMinWidth) => ({ height: "100%", minWidth: chartMinWidth || 0, width: "100%" });
 
-const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVariant = "h6", dataView = "disclosure" }) => {
+const AnalyticalGraphContent = ({ visualization, chartHeight, chartMinWidth, titleVariant = "h6", dataView = "disclosure", controls }) => {
   if (!visualization || typeof visualization !== "object") {
     return <Alert severity="info">This visualization is unavailable.</Alert>;
   }
@@ -45,7 +46,10 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
     </Box>
   </Box>;
 
-  const guide = dataView === "analysis" ? getAnalysisChartGuide(visualization) : null;
+  const declared = visualization.descriptorVersion === 1;
+  const guide = dataView === "analysis" ? declared
+    ? { description: visualization.description, details: visualization.info?.details }
+    : getAnalysisChartGuide(visualization) : null;
   const bordaPoints = visualization.key === "borda-criterion-points";
   return <Box data-testid={`analytical-graph-${visualization.type}`} sx={bordaPoints ? { color: "text.primary" } : undefined}>
     {guide ? <AnalysisChartHeading title={title} variant={titleVariant} description={guide.description}
@@ -56,6 +60,7 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
         Scroll the table to see all columns when needed.
       </Typography> : null}
     </>}
+    {controls}
     {dataView === "analysis" ? <>{graph}{!table && <GraphDataTable visualization={visualization} accessible analysis />}</> : accessible && !table && visualization.type !== "image" ? <Box className="chart-data-focus" tabIndex={0} role="group"
       aria-label={`${title} chart and data`} onPointerDown={(event) => {
         if (event.pointerType === "touch") event.currentTarget.focus({ preventScroll: true });
@@ -65,6 +70,29 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
       <GraphDataTable visualization={visualization} accessible />
     </Box> : <>{graph}{!accessible && <GraphDataTable visualization={visualization} />}</>}
   </Box>;
+};
+
+function ControlledAnalysisGraph({ visualization, ...props }) {
+  const [hidden, setHidden] = useState(() => new Set());
+  const series = visualization.data.series;
+  const control = visualization.controls[0];
+  const controls = <FormGroup row aria-label={control.label || "Visible series"}>
+    {series.map(item => <FormControlLabel key={item.key} label={item.label} control={<Checkbox
+      checked={!hidden.has(item.key)} disabled={!hidden.has(item.key) && hidden.size === series.length - 1}
+      onChange={() => setHidden(previous => {
+        const next = new Set(previous);
+        if (next.has(item.key)) next.delete(item.key); else next.add(item.key);
+        return next;
+      })} />} />)}
+  </FormGroup>;
+  return <AnalyticalGraphContent {...props} controls={controls} visualization={{ ...visualization,
+    data: { ...visualization.data, series: series.filter(item => !hidden.has(item.key)) } }} />;
+}
+
+const AnalyticalGraph = props => {
+  const v = props.visualization;
+  return v?.descriptorVersion === 1 && v.controls?.[0]?.kind === "seriesVisibility" && Array.isArray(v.data?.series)
+    ? <ControlledAnalysisGraph key={v.id} {...props} /> : <AnalyticalGraphContent {...props} />;
 };
 
 export default AnalyticalGraph;

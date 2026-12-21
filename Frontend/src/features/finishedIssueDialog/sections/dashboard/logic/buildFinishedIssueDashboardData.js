@@ -10,6 +10,7 @@ import { selectVikorKeyFindings } from "./selectVikorKeyFindings.js";
 import { selectTopsisKeyFindings } from "./selectTopsisKeyFindings.js";
 import { selectRankingDecoration } from "./selectRankingDecoration.js";
 import { selectVikorFinalRanking } from "./selectVikorFinalRanking.js";
+import { selectDeclaredKeyFindings } from "./selectDeclaredKeyFindings.js";
 
 const asArray = (value) => (Array.isArray(value) ? value : []);
 
@@ -98,7 +99,7 @@ export const buildDashboardData = ({ payload, selectedExecution }) => {
         : ranking.length ? null : "No final result is available.",
       ranking, ...(decoration ? { decoration } : {}), ...(vikorRanking ? { vikorRanking } : {}),
     },
-    findings: selectPrometheeViKeyFindings(canonicalPayload, execution) ?? selectWaspasKeyFindings(canonicalPayload, execution) ?? selectMarcosKeyFindings(canonicalPayload, execution) ?? selectArasKeyFindings(canonicalPayload, execution) ?? selectEdasKeyFindings(canonicalPayload, execution) ?? selectBordaKeyFindings(canonicalPayload, execution) ?? selectVikorKeyFindings(canonicalPayload, execution) ?? selectTopsisKeyFindings(canonicalPayload, execution, ranking) ?? buildFindings(ranking),
+    findings: selectDeclaredKeyFindings(canonicalPayload, execution) ?? selectPrometheeViKeyFindings(canonicalPayload, execution) ?? selectWaspasKeyFindings(canonicalPayload, execution) ?? selectMarcosKeyFindings(canonicalPayload, execution) ?? selectArasKeyFindings(canonicalPayload, execution) ?? selectEdasKeyFindings(canonicalPayload, execution) ?? selectBordaKeyFindings(canonicalPayload, execution) ?? selectVikorKeyFindings(canonicalPayload, execution) ?? selectTopsisKeyFindings(canonicalPayload, execution, ranking) ?? buildFindings(ranking),
   };
 };
 

@@ -48,7 +48,7 @@ const FindingCard = ({ finding, index }) => {
       <FindingIcon className="finding-icon" sx={{ fontSize: 21 }} aria-hidden="true" />
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="subtitle2" sx={findingTitleSx}>{finding.title}</Typography>
-        {finding.kind === "overview" ? (
+        {Array.isArray(finding.items) ? (
           <Box component="ul" sx={findingListSx}>
             {finding.items.map((item) => <Box component="li" key={item}><Typography variant="body2">{item}</Typography></Box>)}
           </Box>
@@ -100,7 +100,7 @@ const DashboardView = ({ data }) => {
             <Box sx={summaryHeaderIconSx("gold")}><LightbulbRoundedIcon sx={{ fontSize: 18 }} /></Box>
             <Typography id="key-findings-title" variant="h6" sx={sectionTitleSx}>Key findings</Typography>
           </Box>
-          <Box sx={findingsGridSx}>
+          <Box sx={[findingsGridSx, { gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: `repeat(${data.findings.length}, minmax(0, 1fr))` } }]}>
             {data.findings.map((finding, index) => <FindingCard key={finding.kind} finding={finding} index={index} />)}
           </Box>
         </Box>

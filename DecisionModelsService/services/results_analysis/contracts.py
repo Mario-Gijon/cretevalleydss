@@ -1,4 +1,5 @@
 from copy import deepcopy
+from .visualization_contract import validate_descriptor
 
 
 def normalize_analysis_result(value):
@@ -26,4 +27,12 @@ def normalize_analysis_result(value):
     if "sections" in value and not isinstance(value["sections"], list):
         raise TypeError("Analysis result sections must be a list")
 
-    return deepcopy(value)
+    result = deepcopy(value)
+    def normalize(items):
+        return [validate_descriptor(item) if isinstance(item, dict) and "descriptorVersion" in item else item for item in items]
+    if "visualizations" in result:
+        result["visualizations"] = normalize(result["visualizations"])
+    for section in result.get("sections", []):
+        if isinstance(section, dict) and isinstance(section.get("visualizations"), list):
+            section["visualizations"] = normalize(section["visualizations"])
+    return result

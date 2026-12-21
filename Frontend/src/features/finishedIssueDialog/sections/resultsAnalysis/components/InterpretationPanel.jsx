@@ -1,4 +1,5 @@
 import { Alert, Box, Typography } from "@mui/material";
+import { interpretationPresentation, showGeneralInterpretation, useGeneralReportStyle, splitLegacyMarkdownReport } from "../logic/legacyInterpretationAdapters.js";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -186,20 +187,6 @@ const stageAnalysisFor = (execution, stage) =>
     ? execution?.alternativeEvaluationAnalysis
     : null);
 
-// The standard Markdown document is split only at its fixed phase headings so
-// a real, separately executed Criteria weighting analysis can sit between them.
-const splitTopsisReport = (execution) => {
-  const analysis = stageAnalysisFor(execution, "alternativeEvaluation")?.analysis;
-  if (analysis?.facts?.interpretationFormat !== "topsis-report-v1" ||
-      typeof analysis.interpretation !== "string") return null;
-  const heading = "\n\n### Alternative evaluation\n\n";
-  const index = analysis.interpretation.indexOf(heading);
-  if (!analysis.interpretation.startsWith("### General\n\n")) return null;
-  if (index < 0) return { general: analysis.interpretation.slice("### General\n\n".length), alternativeEvaluation: "" };
-  return { general: analysis.interpretation.slice("### General\n\n".length, index),
-    alternativeEvaluation: analysis.interpretation.slice(index + heading.length) };
-};
-
 const InterpretationPanel = ({ executions = [] }) => {
   const multiple = executions.length > 1;
 
@@ -229,9 +216,9 @@ const InterpretationPanel = ({ executions = [] }) => {
         }}
       >
         {executions.map((execution) => {
-          const report = splitTopsisReport(execution);
+          const report = splitLegacyMarkdownReport(stageAnalysisFor(execution, "alternativeEvaluation")?.analysis);
           const general = report?.general ?? execution.genericAnalysis?.interpretation;
-          const showGeneral = !["borda", "edas", "waspas"].includes(execution.modelApiKey) || Boolean(general?.trim());
+          const showGeneral = showGeneralInterpretation(execution, general);
           return (
             <Box
               key={execution.key}
@@ -266,7 +253,7 @@ const InterpretationPanel = ({ executions = [] }) => {
 
               {general ? (
                 <ReactMarkdown
-                  {...(report || execution.modelApiKey === "edas" ? reportMarkdownProps : {})}
+                  {...(useGeneralReportStyle(execution, report) ? reportMarkdownProps : {})}
                   remarkPlugins={[remarkGfm]}
                   components={markdownComponents}
                 >
@@ -281,40 +268,9 @@ const InterpretationPanel = ({ executions = [] }) => {
 
               {MODEL_ANALYSIS_STAGES.map((stage) => {
                 const entry = stageAnalysisFor(execution, stage.key);
-                const vikor = stage.key === "alternativeEvaluation"
-                  && (entry?.apiModelKey ?? execution.modelApiKey) === "vikor";
-                const borda = stage.key === "alternativeEvaluation"
-                  && (entry?.apiModelKey ?? execution.modelApiKey) === "borda";
-                const edas = stage.key === "alternativeEvaluation"
-                  && (entry?.apiModelKey ?? execution.modelApiKey) === "edas";
-                const waspas = stage.key === "alternativeEvaluation"
-                  && (entry?.apiModelKey ?? execution.modelApiKey) === "waspas";
-                const promethee = stage.key === "alternativeEvaluation"
-                  && (entry?.apiModelKey ?? execution.modelApiKey) === "promethee_vi";
-                const interpretation = promethee
-                  ? entry?.analysis?.facts?.interpretationFormat === "promethee_vi-report-v1"
-                    && (entry.analysis.facts.available === false || entry.analysis.facts.sourcePhase === execution.sourcePhase)
-                    ? entry.analysis.interpretation
-                    : "The saved execution does not verify the reference flows. Its recorded ranking remains available."
-                  : waspas
-                  ? entry?.analysis?.facts?.interpretationFormat === "waspas-report-v1"
-                    && (entry.analysis.facts.available === false || entry.analysis.facts.sourcePhase === execution.sourcePhase)
-                    ? entry.analysis.interpretation
-                    : "The saved execution does not verify the sum and product components. Its recorded ranking remains available."
-                  : edas
-                  ? entry?.analysis?.facts?.interpretationFormat === "edas-report-v1"
-                    && (entry.analysis.facts.available === false || entry.analysis.facts.sourcePhase === execution.sourcePhase)
-                    ? entry.analysis.interpretation
-                    : "The saved execution does not verify distances from the average. Its recorded ranking remains available."
-                  : borda
-                  ? ["borda-report-v1", "borda-report-v2"].includes(entry?.analysis?.facts?.interpretationFormat)
-                    && entry.analysis.facts.sourcePhase === execution.sourcePhase
-                    ? entry.analysis.interpretation
-                    : "The saved execution does not verify criterion positions. Its recorded order remains available, but criterion contributions cannot be established."
-                  : (stage.key === "alternativeEvaluation" ? report?.alternativeEvaluation : null)
-                    ?? entry?.analysis?.interpretation;
+                const { interpretation, renderer, reportStyle } = interpretationPresentation(execution, stage.key, entry, report);
 
-                if (!interpretation && !vikor) {
+                if (!interpretation && renderer !== "structuredCompromise") {
                   return null;
                 }
 
@@ -329,8 +285,8 @@ const InterpretationPanel = ({ executions = [] }) => {
                       {stage.title}
                     </Box>
 
-                    {vikor ? <VikorInterpretation execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
-                      {...((report || edas || waspas || promethee) && stage.key === "alternativeEvaluation" ? reportMarkdownProps : {})}
+                    {renderer === "structuredCompromise" ? <VikorInterpretation execution={execution} facts={entry?.analysis?.facts} /> : <ReactMarkdown
+                      {...(reportStyle ? reportMarkdownProps : {})}
                       remarkPlugins={[remarkGfm]}
                       components={markdownComponents}
                     >

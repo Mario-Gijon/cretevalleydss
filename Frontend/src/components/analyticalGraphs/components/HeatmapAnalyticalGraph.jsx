@@ -58,6 +58,9 @@ const HeatmapAnalyticalGraph = ({ visualization, accessible = false }) => {
       ? `240px repeat(${data.columns.length}, 112px)`
       : `${labelColumn} repeat(${data.columns.length}, minmax(${criterionColumnMinWidth}px, 1fr))`;
   const precision = valuePrecision(visualization?.scale?.valuePrecision);
+  const decimals = visualization?.descriptorVersion === 1 ? visualization.scale?.displayDecimals : null;
+  const displayCell = value => Number.isInteger(decimals) && decimals >= 0 && decimals <= 12
+    ? value.toFixed(decimals) : formatValue(value, precision);
   const center = Number.isFinite(visualization?.scale?.center) ? visualization.scale.center : 0;
   const magnitude = finiteValues.reduce((maximumDeviation, value) => Math.max(maximumDeviation, Math.abs(value - center)), 0);
   if (accessible) return <Box sx={{ width: "100%", overflowX: "auto" }}>
@@ -82,7 +85,7 @@ const HeatmapAnalyticalGraph = ({ visualization, accessible = false }) => {
         return <MatrixValue description={description}
           sx={{ p: 1, bgcolor: background, color: cell?.foreground || "#fff", fontWeight: 700 }}>
           <Box component="span" sx={cell ? {} : { bgcolor: "rgba(0,0,0,.65)", px: 0.5, borderRadius: 0.5 }}>
-            {Number.isFinite(value) ? formatValue(value, precision) : "—"}
+            {Number.isFinite(value) ? displayCell(value) : "—"}
           </Box>
         </MatrixValue>;
       }} />
@@ -102,7 +105,7 @@ const HeatmapAnalyticalGraph = ({ visualization, accessible = false }) => {
         const label = lines.join("\n");
         const accessible = topsisProfile && Number.isFinite(value) ? topsisCell(value, minimum, maximum) : null;
         const color = accessible?.background || (Number.isFinite(value) ? (diverging ? divergingColorFor(value, center, magnitude) : colorFor(value, minimum, maximum)) : "action.disabledBackground");
-        return <Tooltip key={column.key} title={label}><Box aria-label={label} data-color-scale={diverging ? "diverging" : "sequential"} data-cell-color={color} sx={{ minHeight: 42, display: "grid", placeItems: "center", borderRadius: 1, bgcolor: color, color: accessible?.foreground || "rgba(255,255,255,0.94)", fontWeight: 700 }}>{Number.isFinite(value) ? formatValue(value, precision) : "—"}</Box></Tooltip>;
+        return <Tooltip key={column.key} title={label}><Box aria-label={label} data-color-scale={diverging ? "diverging" : "sequential"} data-cell-color={color} sx={{ minHeight: 42, display: "grid", placeItems: "center", borderRadius: 1, bgcolor: color, color: accessible?.foreground || "rgba(255,255,255,0.94)", fontWeight: 700 }}>{Number.isFinite(value) ? displayCell(value) : "—"}</Box></Tooltip>;
       })}
     </Box>)}
   </Box>;

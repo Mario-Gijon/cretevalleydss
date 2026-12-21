@@ -1,5 +1,5 @@
-import PrometheeViPathSensitivity from "./PrometheeViPathSensitivity.jsx";
-import { withWaspasProfileDirections } from "../logic/waspasProfileDirections.js";
+import { adaptLegacyVisualization, analysisPanelsFor, legacyVisualizationRenderer } from "../logic/legacyAnalysisAdapters.jsx";
+import { isLegacyFullWidthVisualization, isLegacySeparateVisualization } from "../logic/legacyVisualizationAdapters.js";
 import { resultsChartCardSx } from "../resultsChart.styles.js";
 import {
   Box,
@@ -36,13 +36,8 @@ import { finishedIssueScrollbarSx } from "../resultsAnalysis.styles.js";
 import ProjectedExpertDistances from "./ProjectedExpertDistances.jsx";
 import ExpertProjectionData from "./ExpertProjectionData.jsx";
 import CriterionSensitivity from "./CriterionSensitivity.jsx";
-import WaspasLambdaSensitivity from "./WaspasLambdaSensitivity.jsx";
-import EdasWeightSensitivity from "./EdasWeightSensitivity.jsx";
-import NumericWeightSensitivity from "./NumericWeightSensitivity.jsx";
-import VikorSensitivityPanel from "./VikorSensitivityPanel.jsx";
 import VisualizationUnavailableState from "./VisualizationUnavailableState.jsx";
 import AnalysisChartHeading from "../../../../../components/analyticalGraphs/components/AnalysisChartHeading.jsx";
-import BordaCriterionPoints from "./BordaCriterionPoints.jsx";
 
 const cardSx = resultsChartCardSx;
 const chartFrameSx = {
@@ -619,11 +614,10 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
 };
 
 const VisualizationPane = ({ descriptor, execution, index, compactTitle }) => {
-  descriptor = withWaspasProfileDirections(descriptor, execution);
+  descriptor = adaptLegacyVisualization(descriptor, execution);
   const { chartHeight, chartMinWidth } = buildVisualizationLayout([descriptor])[0];
-  if (descriptor?.key === "borda-criterion-points" && Number.isFinite(descriptor.totalMax)
-    && Array.isArray(descriptor.data?.rows) && Array.isArray(descriptor.data?.columns) && Array.isArray(descriptor.data?.values))
-    return <BordaCriterionPoints descriptor={descriptor} />;
+  const LegacyRenderer = legacyVisualizationRenderer(descriptor);
+  if (LegacyRenderer) return <LegacyRenderer descriptor={descriptor} />;
   return <Box key={typeof descriptor?.key === "string" && descriptor.key ? descriptor.key : `${execution.key}-visualization-${index}`} data-testid="alternative-evaluation-visualization-pane" sx={{ minWidth: 0, width: "100%" }}>
     <AnalyticalGraph dataView="analysis" visualization={descriptor} chartHeight={chartHeight} chartMinWidth={chartMinWidth} titleVariant={compactTitle ? "subtitle1" : "h6"} />
   </Box>;
@@ -635,12 +629,12 @@ const SectionPanes = ({ visualizations, execution, stacked = false, leadFullWidt
   for (let index = 0; index < layouts.length; index += 1) {
     const current = layouts[index];
     const next = layouts[index + 1];
-    if (current.visualization?.key === "topsis-collective-performance-profile") rows.push([current]);
+    if (isLegacyFullWidthVisualization(current.visualization)) rows.push([current]);
     else if (leadFullWidth && index === 0) rows.push([current]);
-    else if (leadFullWidth && !forceFullWidth && !stacked && next && next.visualization?.key !== "topsis-collective-performance-profile") {
+    else if (leadFullWidth && !forceFullWidth && !stacked && next && !isLegacyFullWidthVisualization(next.visualization)) {
       rows.push([current, next]);
       index += 1;
-    } else if (!forceFullWidth && !stacked && current.span === 1 && next?.span === 1 && next.visualization?.key !== "topsis-collective-performance-profile") {
+    } else if (!forceFullWidth && !stacked && current.span === 1 && next?.span === 1 && !isLegacyFullWidthVisualization(next.visualization)) {
       rows.push([current, next]);
       index += 1;
     } else rows.push([current]);
@@ -694,7 +688,7 @@ const SemanticSection = ({ section }) => {
   const selectable = entities.length > 3;
   const [selectedScopeKey, setSelectedScopeKey] = useState(selectable ? `${entities[0].dimension}:${entities[0].id}` : null);
   const selectedEntity = entities.find((entity) => `${entity.dimension}:${entity.id}` === selectedScopeKey) || null;
-  const visibleEntries = section.executions.map((entry) => ({ ...entry, visualizations: visualizationsForScope(entry.visualizations, selectedEntity).filter((v) => v?.key !== "topsis-numeric-closeness") }));
+  const visibleEntries = section.executions.map((entry) => ({ ...entry, visualizations: visualizationsForScope(entry.visualizations, selectedEntity).filter(v => !isLegacySeparateVisualization(v)) }));
   const scope = selectable ? { entities, selectedEntity, selectedScopeKey, setSelectedScopeKey } : null;
   if (!visibleEntries.some((entry) => entry.visualizations.length)) return null;
   if (visibleEntries.length > 1) return <ComparedSection section={section} entries={visibleEntries} scope={scope} />;
@@ -725,22 +719,11 @@ const MODEL_ANALYSIS_STAGES = [
 
 const StageVisualizations = ({ executions, stage }) => {
   const sections = buildModelAnalysisSections(executions, stage.key);
-  const vikor = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "vikor");
-  const promethee = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "promethee_vi");
-  const marcos = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "marcos" && execution.key === "base");
-  const aras = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "aras" && execution.key === "base");
-  const waspas = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "waspas" && execution.key === "base");
-  const edas = stage.key === "alternativeEvaluation" && executions.filter((execution) => execution.modelApiKey === "edas" && execution.key === "base");
-  if (!sections.length && !vikor?.length && !edas?.length && !aras?.length && !waspas?.length && !marcos?.length && !promethee?.length) return null;
+  const panels = analysisPanelsFor(executions, stage.key);
+  if (!sections.length && !panels.length) return null;
   return <Box><Typography variant="h5" component="h2" sx={{ mb: 0.4, fontWeight: 900 }}>{stage.title}</Typography><Stack spacing={1.4}>
     {sections.map((section) => <SemanticSection key={section.id} section={section} />)}
-    {vikor && vikor.map((execution) => <VikorSensitivityPanel key={execution.key} execution={execution} />)}
-    {waspas && waspas.map((execution) => <WaspasLambdaSensitivity key={execution.key} execution={execution} />)}
-    {waspas && waspas.map((execution) => <NumericWeightSensitivity key={execution.key} execution={execution} model="waspas" />)}
-    {promethee && promethee.map((execution) => <PrometheeViPathSensitivity key={execution.key} execution={execution} />)}
-    {marcos && marcos.map((execution) => <NumericWeightSensitivity key={execution.key} execution={execution} model="marcos" />)}
-    {aras && aras.map((execution) => <NumericWeightSensitivity key={execution.key} execution={execution} model="aras" />)}
-    {edas && edas.map((execution) => <EdasWeightSensitivity key={execution.key} execution={execution} />)}
+    {panels.map(({ key, Component, execution, props }) => <Component key={key} execution={execution} {...props} />)}
   </Stack></Box>;
 };
 
