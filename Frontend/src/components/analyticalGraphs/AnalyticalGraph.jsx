@@ -52,7 +52,7 @@ const AnalyticalGraph = ({ visualization, chartHeight, chartMinWidth, titleVaria
     {scaleInfo && <ColorScaleInfo {...scaleInfo} />}
     </Box>
     <VisualizationReadingGuide>{readingGuide.text}</VisualizationReadingGuide>
-    {visualization.type === "heatmap" && chartMinWidth && visualization.key !== "topsis-collective-performance-profile" ? <Typography variant="caption" color="text.secondary">
+    {visualization.type === "heatmap" && chartMinWidth && !["topsis-collective-performance-profile", "waspas-normalized-profile"].includes(visualization.key) ? <Typography variant="caption" color="text.secondary">
       Scroll the table to see all columns when needed.
     </Typography> : null}
     {dataView === "analysis" ? <>{graph}{!table && <GraphDataTable visualization={visualization} accessible analysis />}</> : accessible && !table && visualization.type !== "image" ? <Box className="chart-data-focus" tabIndex={0} role="group"

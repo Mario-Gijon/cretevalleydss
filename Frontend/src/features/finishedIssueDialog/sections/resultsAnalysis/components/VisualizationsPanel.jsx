@@ -1,3 +1,4 @@
+import { withWaspasProfileDirections } from "../logic/waspasProfileDirections.js";
 import { resultsChartCardSx } from "../resultsChart.styles.js";
 import {
   Box,
@@ -616,6 +617,7 @@ const ExpertCollectiveRelationship = ({ visualizations }) => {
 };
 
 const VisualizationPane = ({ descriptor, execution, index, compactTitle }) => {
+  descriptor = withWaspasProfileDirections(descriptor, execution);
   const { chartHeight, chartMinWidth } = buildVisualizationLayout([descriptor])[0];
   if (descriptor?.key === "borda-criterion-points" && Number.isFinite(descriptor.totalMax)
     && Array.isArray(descriptor.data?.rows) && Array.isArray(descriptor.data?.columns) && Array.isArray(descriptor.data?.values))
