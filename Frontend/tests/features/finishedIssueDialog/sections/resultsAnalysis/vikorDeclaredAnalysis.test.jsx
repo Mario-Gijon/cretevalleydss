@@ -41,7 +41,7 @@ describe("declared analytical capabilities", () => {
     const wrong = structuredClone(execution); wrong.stageAnalyses.alternativeEvaluation.analysis.facts.affineSensitivity.lines[0].recorded = .2;
     expect(readDeclaredAffine(wrong)).toBeNull();
   });
-  it("loads weight samples only for opted-in numeric base evidence", async () => {
+  it("loads read-only weight samples with Lab off for numeric base evidence", async () => {
     const payload = { issue: { id: "1".repeat(24), enableExperimentalLab: true, inputContractVersion: 2,
       experimentalLabCapability: { version: 1, contract: "vikorNumericWeightsV1" } },
       criteria: { nodes: ["c1", "c2"].map(id => ({ id, expressionDomainId: "d", evaluationMode: "expert" })) },
@@ -50,15 +50,16 @@ describe("declared analytical capabilities", () => {
     api.weightSensitivity.mockResolvedValue({ success: true, data: { version: 1, base, v: .5, criterionId: "c1",
       alternativeIds: ["a", "b"], samples: [...new Set([...Array.from({ length: 11 }, (_, i) => i / 10), .4])].sort((a,b) => a-b)
         .map(weight => ({ weight, scores: [.5, .5], ranks: [1, 1] })) } });
-    const Component = analysisPanelsFor([execution], "alternativeEvaluation")[1].Component;
-    const page = p => <FinishedIssueDialogContext.Provider value={{ dialog: { payload: p } }}><Component execution={execution} /></FinishedIssueDialogContext.Provider>;
-    const { rerender } = render(page({ ...payload, issue: { ...payload.issue, enableExperimentalLab: false } }));
-    expect(api.weightSensitivity).not.toHaveBeenCalled();
-    rerender(page({ ...payload, issue: { ...payload.issue, experimentalLabCapability: null } }));
-    expect(api.weightSensitivity).not.toHaveBeenCalled();
-    rerender(page(payload));
+    const vikorExecution = { ...execution, modelApiKey: "vikor" };
+    const Component = analysisPanelsFor([vikorExecution], "alternativeEvaluation")[1].Component;
+    const page = p => <FinishedIssueDialogContext.Provider value={{ dialog: { payload: p } }}><Component execution={vikorExecution} /></FinishedIssueDialogContext.Provider>;
+    const { rerender } = render(page({ ...payload, issue: { ...payload.issue, enableExperimentalLab: false, experimentalLabCapability: null } }));
     await screen.findByLabelText("VIKOR index (Q) by criterion weight");
     expect(api.weightSensitivity).toHaveBeenCalledOnce();
+    rerender(page({ ...payload, issue: { ...payload.issue, experimentalLabCapability: null } }));
+    expect(api.weightSensitivity).toHaveBeenCalledOnce();
+    rerender(page(payload));
+    await waitFor(() => expect(api.weightSensitivity).toHaveBeenCalledTimes(2));
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Criterion" }));
     expect(screen.getByRole("option", { name: "Access" })).toBeTruthy();
   });

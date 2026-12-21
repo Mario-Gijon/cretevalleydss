@@ -7,6 +7,7 @@ describe("sensitivity selection", () => {
     const payload = buildFinishedIssuePayloadFixture();
     payload.issue.id = "a".repeat(24);
     payload.models.base.name = "TOPSIS";
+    payload.models.base.technical = { apiModelKey: "topsis" };
     const phases = payload.phaseResults.filter((phase) => phase.stage === "alternativeEvaluation");
     phases.forEach((phase) => { phase.rawOutput = { numericEvidence: { version: 1, base: { criterionIds: ["cost", "quality"], alternativeIds: ["a", "b"] } } }; });
     const select = (selectedExecutionKeys, selectedPhase = null) =>

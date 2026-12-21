@@ -1,5 +1,6 @@
 import WaspasLambdaSensitivity from "../components/WaspasLambdaSensitivity.jsx";
 import EdasWeightSensitivity from "../components/EdasWeightSensitivity.jsx";
+import SharedModelWeightSensitivity from "../components/SharedModelWeightSensitivity.jsx";
 import NumericWeightSensitivity from "../components/NumericWeightSensitivity.jsx";
 import VikorSensitivityPanel from "../components/VikorSensitivityPanel.jsx";
 import PrometheeViPathSensitivity from "../components/PrometheeViPathSensitivity.jsx";
@@ -12,14 +13,14 @@ const declaredPanels = {
   affineStrategySensitivityV1: () => ({ Component: DeclaredAffineSensitivity }),
   criterionWeightSensitivityV1: () => ({ Component: DeclaredWeightSensitivity }),
   affineBalanceSensitivityV1: () => ({ Component: WaspasLambdaSensitivity }),
-  rangeWeightSensitivityV1: execution => ({ Component: NumericWeightSensitivity, props: { model: execution.modelApiKey } }),
+  rangeWeightSensitivityV1: execution => ({ Component: execution.modelApiKey === "waspas" ? SharedModelWeightSensitivity : NumericWeightSensitivity, props: { model: execution.modelApiKey } }),
 };
 
 // Persisted analyses without capabilities retain their established panels.
 const legacyPanels = [
   { model: "vikor", Component: VikorSensitivityPanel, all: true },
   { model: "waspas", Component: WaspasLambdaSensitivity },
-  { model: "waspas", Component: NumericWeightSensitivity, props: { model: "waspas" } },
+  { model: "waspas", Component: SharedModelWeightSensitivity, props: { model: "waspas" } },
   { model: "promethee_vi", Component: PrometheeViPathSensitivity, all: true },
   { model: "marcos", Component: NumericWeightSensitivity, props: { model: "marcos" } },
   { model: "aras", Component: NumericWeightSensitivity, props: { model: "aras" } },

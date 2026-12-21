@@ -221,3 +221,34 @@ loading, missing-data and error messages as visible states. Add a concise
 reading guide for each new chart in the frontend catalog; the quantitative facts
 and capabilities remain the plugin’s responsibility. This applies to General,
 Criteria weighting and Alternative evaluation, not Interpretation or Lab.
+
+## DSS-4 WS-01 — Shared Weight Sensitivity
+
+TOPSIS, VIKOR and WASPAS use the shared read-only Weight Sensitivity panel in
+Alternative evaluation for the eligible official base. The panel owns the
+criterion selector, loading, partial, error, retry and stale states, focus and
+the chart. Model adapters own eligibility, verified requests and samples,
+metric direction, range and explanatory text. Declared capabilities and
+supported historical fallback paths remain available. Other model panels keep
+their existing implementations.
+
+The chart stays mounted when the criterion changes. Pending requests are
+aborted and late responses ignored. Cached samples are scoped to the execution
+and verified snapshot token. The marker-free lines connect calculated samples
+as a visual guide. Pointer and keyboard tooltips show exact values, and a
+visually hidden labelled table exposes the same values. Colors follow stable
+alternative identifiers across executions. Undefined samples leave gaps.
+
+- TOPSIS shows relative closeness C, with higher values preferred.
+- VIKOR shows Q, with lower values preferred. The official v stays fixed and
+  S and R are recalculated for each redistributed weight. The separate strategy
+  sensitivity view retains its fixed S/R interpretation. Read-only Analysis
+  verifies access, the applied official stage and attempt, model, input domain
+  and calculation limits even with Lab off. Lab preview and save authorization
+  remain separate. Lab off performs no precomputation or persistence.
+- WASPAS retains its recorded lambda and exact scores, including values above
+  one where the model scale permits them.
+
+Other weights retain their relative proportions where redistribution is
+defined. Opening Analysis does not change stored results, create scenarios or
+relax scenario guards. Lab remains opt-in.

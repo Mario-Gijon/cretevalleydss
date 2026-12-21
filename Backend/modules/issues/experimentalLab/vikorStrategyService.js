@@ -26,6 +26,11 @@ export async function loadVikorBase({ issueId, userId }, ownerOnly) {
     || issue.evaluationStructureKey !== "alternativeCriteriaMatrix" || issue.apiEndpoint?.path !== "/vikor") {
     throw createConflictError("This issue does not support the VIKOR strategy Lab.", { code: "LAB_UNSUPPORTED" });
   }
+  return { issue, base: await loadVerifiedVikorSnapshot(issue) };
+}
+
+// Read-only Analysis uses the same official evidence checks without enabling Lab.
+async function loadVerifiedVikorSnapshot(issue) {
   const stage = await IssueStageResult.findOne({ issue: issue._id, stage: "alternativeEvaluation",
     consensusPhase: issue.consensusPhase }).lean();
   if (!stage?.executionAttempt) throw createConflictError("The official VIKOR execution is unavailable.", { code: "LAB_BASE_UNAVAILABLE" });
@@ -42,7 +47,7 @@ export async function loadVikorBase({ issueId, userId }, ownerOnly) {
     || stage.result?.modelExecution?.structureKey !== "alternativeCriteriaMatrix") {
     throw createConflictError("The official VIKOR execution is unavailable.", { code: "LAB_BASE_UNAVAILABLE" });
   }
-  return { issue, base: makeVikorBaseContract({ issue, stage, attempt }) };
+  return makeVikorBaseContract({ issue, stage, attempt });
 }
 
 export function assertVikorWeightsEnabled(issue) {
@@ -146,7 +151,14 @@ export async function readVikorWeightSensitivity({ issueId, userId, query }, {
     || (query.snapshotHash !== undefined && (typeof query.snapshotHash !== "string" || !/^[a-f\d]{64}$/.test(query.snapshotHash)))) {
     throw createBadRequestError("A VIKOR attempt and criterion are required.", { code: "LAB_INPUT_INVALID" });
   }
-  const { base } = await loadVikorBase({ issueId, userId }, false);
+  const issue = await getIssueByIdOrThrow(issueId);
+  await assertUserCanAccessIssue({ issue, userId });
+  if (issue.active !== false || issue.currentStage !== "finished" || issue.isConsensus === true
+    || issue.simulateConsensus === true || issue.apiModelKey !== "vikor"
+    || issue.evaluationStructureKey !== "alternativeCriteriaMatrix" || issue.apiEndpoint?.path !== "/vikor") {
+    throw createConflictError("This issue does not support VIKOR weight sensitivity.", { code: "LAB_UNSUPPORTED" });
+  }
+  const base = await loadVerifiedVikorSnapshot(issue);
   if (base.token.executionAttemptId !== query.executionAttemptId
     || (query.snapshotHash !== undefined && base.token.snapshotHash !== query.snapshotHash)) {
     throw createConflictError("The official VIKOR snapshot has changed.", { code: "LAB_BASE_STALE" });
@@ -157,13 +169,21 @@ export async function readVikorWeightSensitivity({ issueId, userId, query }, {
     || !weights.some((w, i) => i !== index && w > 0)) {
     throw createBadRequestError("This criterion cannot be redistributed.", { code: "LAB_INPUT_INVALID" });
   }
-  const stored = await readSliderGrid(base, "vikor");
+  if (base.alternativeIds.length > 64 || base.alternativeIds.length * criterionIds.length * 12 > 500_000)
+    throw new AppError("This sensitivity exceeds the calculation limit.", { statusCode: 422, code: "LAB_CURVE_LIMIT" });
+  const stored = issue.enableExperimentalLab === true ? await readSliderGrid(base, "vikor") : null;
   if (stored) {
     const curve = stored.curves?.criteria?.find((c) => c.criterionId === query.criterionId);
     if (!curve) throw new AppError("This weight grid is unavailable.", { statusCode: 503, code: "LAB_CURVE_UNAVAILABLE" });
+    const q = new Map(base.evidence.official.flow_q.map(([i, value]) => [i - 1, value]));
+    const samples = curve.samples.map(s => ({ weight: s.x, scores: s.q, ranks: s.ranks }));
+    const official = { weight: weights[index], scores: base.alternativeIds.map((_, i) => q.get(i)),
+      ranks: base.evidence.official.vikorRanking.ranks };
+    const position = samples.findIndex(s => s.weight === official.weight);
+    if (position < 0) samples.push(official); else samples[position] = official;
+    samples.sort((a,b) => a.weight - b.weight);
     return { version: 1, source: "precomputed", criterionId: query.criterionId, v: base.officialV,
-      samples: curve.samples.map((s) => ({ weight: s.x, scores: s.q, ranks: s.ranks })),
-      base: base.token, alternativeIds: base.alternativeIds };
+      samples, base: base.token, alternativeIds: base.alternativeIds };
   }
   if (activeWeightReads >= 4) throw new AppError("VIKOR sensitivity is busy. Retry shortly.", {
     statusCode: 429, code: "LAB_BUSY",

@@ -171,6 +171,27 @@ describe("VIKOR strategy scenario", () => {
     await expect(read(expert._id)).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it("allows read-only sensitivity with Lab off while preserving Lab guards", async () => {
+    const f = await setup();
+    await Issue.updateOne({ _id: f.issue._id }, { $set: { enableExperimentalLab: false } });
+    const before = await IssueStageResult.findById(f.stageId).lean();
+    const q = new Map(fixture.result.rawOutput.flow_q.map(([i, value]) => [i-1, value]));
+    const client = { post: vi.fn(async () => ({ data: { success: true, data: {
+      version: 1, criterionId: "c1", v: .5,
+      samples: [...new Set([...Array.from({ length: 11 }, (_, i) => i/10), .35])].sort((a,b) => a-b)
+        .map(weight => ({ weight, scores: [0,1,2].map(i => q.get(i)), ranks: fixture.result.rawOutput.vikorRanking.ranks }))
+    } } })) };
+    const query = { criterionId: "c1", executionAttemptId: String(f.attemptId), snapshotHash: f.read.base.snapshotHash };
+    await expect(readVikorWeightSensitivity({ ...f.auth, query }, { httpClient: client })).resolves.toMatchObject({ v: .5 });
+    await expect(readVikorStrategyLab(f.auth)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(readVikorWeightSensitivity({ ...f.auth, query: { ...query, snapshotHash: "0".repeat(64) } },
+      { httpClient: client })).rejects.toMatchObject({ statusCode: 409 });
+    expect(client.post).toHaveBeenCalledOnce();
+    expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(before);
+    expect(await IssueLabSliderGrid.countDocuments()).toBe(0);
+    expect(await IssueScenario.countDocuments()).toBe(0);
+  });
+
   it("rejects malformed or inconsistent native sensitivity evidence", async () => {
     const f = await setup();
     const query = { criterionId: "c1", executionAttemptId: String(f.attemptId) };

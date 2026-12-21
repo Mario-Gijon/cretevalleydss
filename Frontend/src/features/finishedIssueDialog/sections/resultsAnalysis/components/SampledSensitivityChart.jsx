@@ -8,7 +8,7 @@ import { buildSensitivitySeries } from "../logic/sensitivitySeries.js";
 ChartJS.register(LinearScale, LineController, LineElement, PointElement, Legend, Tooltip);
 
 export default function SampledSensitivityChart({ alternatives, entries, xLabel, label, sampled = false,
-  valueLabel, valueName, colorIds, yMin = 0, yMax = 1, sampleLabel = "weight", children }) {
+  valueLabel, valueName, colorIds, yMin = 0, yMax = 1, sampleLabel = "weight", exactTable = false, children }) {
   const theme = useTheme();
   const chart = useRef(null);
   const [selected, setSelected] = useState(0);
@@ -61,6 +61,13 @@ export default function SampledSensitivityChart({ alternatives, entries, xLabel,
     <Box aria-live="polite" sx={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" }}>
       {current && `${xLabel} ${String(current.weights[0])}. ${alternatives.map((a, i) => `${a.name}, ${valueName} ${current.scores[i] == null ? "unavailable" : String(current.scores[i])}`).join(". ")}`}
     </Box>
+    {exactTable && <Box sx={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" }}>
+      <table aria-label="Exact sample values">
+        <thead><tr><th scope="col">Criterion weight</th>{alternatives.map(a => <th key={a.id} scope="col">{a.name}</th>)}</tr></thead>
+        <tbody>{entries.map(entry => <tr key={entry.weights[0]}><th scope="row">{String(entry.weights[0])}</th>
+          {entry.scores.map((score, i) => <td key={alternatives[i].id}>{score == null ? "Unavailable" : String(score)}</td>)}</tr>)}</tbody>
+      </table>
+    </Box>}
     {children}
   </Stack>;
 }

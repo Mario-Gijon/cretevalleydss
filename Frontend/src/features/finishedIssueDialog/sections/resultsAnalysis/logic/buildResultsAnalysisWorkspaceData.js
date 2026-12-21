@@ -69,13 +69,14 @@ const sensitivityContext = (payload, execution, key) => {
   const capability = payload?.issue?.experimentalLabCapability;
   const evidence = execution?.rawOutput?.numericEvidence;
   const phases = asArray(execution?.phaseResults).map((entry) => entry.phase).filter(Number.isInteger);
-  if (key !== "base" || capability?.version !== 1 || capability?.contract !== "topsisNumericWeightsV1"
+  if (key !== "base" || resolveAnalysisModelKey(execution, payload) !== "topsis" || capability?.version !== 1 || capability?.contract !== "topsisNumericWeightsV1"
     || Object.keys(capability).length !== 2 || evidence?.version !== 1
     || !phases.length || execution.sourcePhase !== Math.max(...phases)
     || !/^[a-f\d]{24}$/i.test(payload?.issue?.id || "")
     || !asArray(evidence?.base?.criterionIds).length || !asArray(evidence?.base?.alternativeIds).length) return null;
   return {
     issueId: payload.issue.id,
+    stageResultId: asArray(execution.phaseResults).find((result) => result.phase === execution.sourcePhase)?.id ?? null,
     criteria: asArray(payload?.criteria?.nodes).map(({ id, name }) => ({ id, name })),
     alternatives: asArray(payload?.alternatives).map(({ id, name }) => ({ id, name })),
   };
