@@ -15,6 +15,9 @@ export default function VikorSensitivityPanel({ execution }) {
     return { weights: [v], scores: contract.lines.map((line) => v * line.s + (1 - v) * line.r) };
   }), [contract]);
   const facts = execution?.stageAnalyses?.alternativeEvaluation?.analysis?.facts;
+  const issue = dialog?.dialog?.payload?.issue;
+  const weightViewEnabled = issue?.experimentalLabCapability?.contract !== "vikorNumericWeightsV1"
+    || issue.enableExperimentalLab === true;
   if (!contract) return null;
   return <Stack spacing={1.4} sx={{ minWidth: 0 }}>
     <ResultsChartCard component="section" aria-label="VIKOR strategy sensitivity">
@@ -25,7 +28,7 @@ export default function VikorSensitivityPanel({ execution }) {
           xLabel="Strategy coefficient (v)" label="VIKOR Q by strategy coefficient" />
       </Stack>
     </ResultsChartCard>
-    {execution.key === "base" && supportsVikorWeightView(dialog?.dialog?.payload, facts) && <VikorWeightSensitivity key={`${dialog?.dialog?.payload?.issue?.id}:${contract.attemptId}`} issueId={dialog?.dialog?.payload?.issue?.id}
+    {execution.key === "base" && weightViewEnabled && supportsVikorWeightView(dialog?.dialog?.payload, facts) && <VikorWeightSensitivity key={`${dialog?.dialog?.payload?.issue?.id}:${contract.attemptId}`} issueId={dialog?.dialog?.payload?.issue?.id}
       facts={facts} lines={contract.lines} refreshPayload={dialog?.lab?.refreshPayload} />}
   </Stack>;
 }

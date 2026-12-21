@@ -18,6 +18,7 @@ export default function VikorWeightSensitivity({ issueId, facts, lines, refreshP
   const [index, setIndex] = useState(0);
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState("loading");
+  const [source, setSource] = useState(null);
   const [retry, setRetry] = useState(0);
   const cache = useRef(new Map());
   const base = useRef(null);
@@ -40,15 +41,22 @@ export default function VikorWeightSensitivity({ issueId, facts, lines, refreshP
           || (base.current && !sameToken(base.current, data.base))
           || !Array.isArray(ids) || ids.length !== lines.length || new Set(ids).size !== ids.length
           || !lines.every((line) => ids.includes(line.id)) || !Array.isArray(data.samples)
-          || data.samples.length < 11 || data.samples.length > 12
+          || (data.source === "precomputed" ? data.samples.length !== 101 : data.samples.length < 11 || data.samples.length > 12)
           || data.samples.some((s, i) => !unit(s?.weight) || (i > 0 && s.weight <= data.samples[i - 1].weight)
             || !Array.isArray(s.scores) || s.scores.length !== ids.length || !s.scores.every(unit))
-          || !data.samples.some((s) => s.weight === criterion.weight
-            && lines.every((line) => Math.abs(s.scores[ids.indexOf(line.id)] - line.q) <= 1e-10))) {
+          || (data.samples.some((s) => s.weight === criterion.weight)
+            ? !data.samples.some((s) => s.weight === criterion.weight
+              && lines.every((line) => Math.abs(s.scores[ids.indexOf(line.id)] - line.q) <= 1e-10))
+            : data.source !== "precomputed")) {
           setStatus(response?.status === 409 || response?.success ? "stale" : "error"); return;
         }
-        const entries = data.samples.map((s) => ({ weights: [s.weight], scores: lines.map((line) => s.scores[ids.indexOf(line.id)]) }));
-        base.current = data.base;
+        const samples = [...data.samples];
+        if (!samples.some((s) => s.weight === criterion.weight)) {
+          samples.push({ weight: criterion.weight, scores: ids.map((id) => lines.find((l) => l.id === id).q) });
+          samples.sort((a, b) => a.weight - b.weight);
+        }
+        const entries = samples.map((s) => ({ weights: [s.weight], scores: lines.map((line) => s.scores[ids.indexOf(line.id)]) }));
+        base.current = data.base; setSource(data.source);
         cache.current.set(criterion.id, entries); setResult({ criterionId: criterion.id, entries }); setStatus("ready");
       }).catch(() => { if (active) setStatus("error"); });
     return () => { active = false; controller.abort(); };
@@ -71,6 +79,9 @@ export default function VikorWeightSensitivity({ issueId, facts, lines, refreshP
       </FormControl>
       {status === "ready" && result?.criterionId === criterion?.id && <VikorCurveChart key={criterion.id} alternatives={lines} entries={result.entries} sampled
         xLabel="Criterion weight" label="Calculated VIKOR Q by criterion weight" />}
+      {status === "ready" && source === "legacy" && <Typography variant="caption" color="text.secondary">
+        No stored grid was available. These samples were calculated on demand.
+      </Typography>}
       <Stack aria-live="polite">
         {status === "loading" && <Stack direction="row" gap={1} alignItems="center"><CircularProgress size={18} /><Typography>Loading sensitivity samples…</Typography></Stack>}
         {["error", "stale"].includes(status) && <Alert severity="warning" action={<Button color="secondary" onClick={reload}>{status === "stale" ? "Reload" : "Retry"}</Button>}>

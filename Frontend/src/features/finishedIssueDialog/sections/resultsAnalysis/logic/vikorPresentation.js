@@ -82,6 +82,22 @@ export function describeVikorResult(facts, execution) {
   return { lead, tradeoff, compromise, verified };
 }
 
+// Interpretation expands the verified conditions into decision language.
+// The conditions and membership come from the saved analysis.
+export function describeVikorCompromiseForDecision(facts, description) {
+  if (!description?.verified) return description?.compromise ?? null;
+  const comp = facts.compromise;
+  const members = comp.alternativeIds.map((id) => facts.items.find((item) => item.id === id));
+  const names = nameList(members);
+  if (!comp.c1) {
+    return `The gap between the first two options falls short of the required margin. ${names} ${members.length === 1 ? "remains" : "remain"} in the compromise set, so the ranking alone does not settle the choice.`;
+  }
+  if (!comp.c2) {
+    return `The gap meets the required margin, but the leading option has neither the lowest overall shortfall nor the lowest worst shortfall. The compromise set therefore includes ${names} for consideration.`;
+  }
+  return `The lead meets the required margin and the leading option also has the lowest overall or worst shortfall. ${names} ${members.length === 1 ? "is" : "are"} in the compromise set.`;
+}
+
 export function describeVikorStrategy(stage, execution, changeOnly = false) {
   const facts = stage?.analysis?.facts;
   const items = facts?.items;

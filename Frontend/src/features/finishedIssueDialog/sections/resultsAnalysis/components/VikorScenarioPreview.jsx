@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useLabSliderPreview } from "../../experimentalLab/useLabSliderPreview.js";
 import { formatLabScore } from "../../experimentalLab/labPresentation.js";
-import { Alert, Button, CircularProgress, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Button, Stack, TextField, Typography } from "@mui/material";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import FinalResultRanking from "../../dashboard/components/FinalResultRanking.jsx";
 import { makeRankingDecoration } from "../../dashboard/logic/selectRankingDecoration.js";
 import { selectVikorFinalRanking } from "../../dashboard/logic/selectVikorFinalRanking.js";
 import { vikorStrategyClient } from "../../../../../services/experimentalLab.service.js";
+import { canonicalVikorWeights, equalWeights, readVikorGridPreview } from "../logic/vikorWeightExperiment.js";
 
 function newRequestId() {
   if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
@@ -41,8 +42,8 @@ const validPreview = (data, base, v) => sameBase(data?.base, base) && data.v ===
   && data.solution.every((id) => data.ranking.some((r) => r.id === id))
   && previewEvidence(data) != null && previewEvidence(data).status !== "invalid";
 
-export default function VikorScenarioPreview({ issueId, attemptId, v, valid, local, contract, children, refreshPayload, showSnackbarAlert, onSavingChange }) {
-  const [base, setBase] = useState(null);
+export default function VikorScenarioPreview({ issueId, attemptId, v, valid, local, contract, weightLab, weights, children, refreshPayload, showSnackbarAlert, onSavingChange }) {
+  const [base, setBase] = useState(weightLab?.base ?? null);
   const [officialV, setOfficialV] = useState(null);
   const [readStatus, setReadStatus] = useState("loading");
   const [readMessage, setReadMessage] = useState("");
@@ -55,10 +56,15 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, loc
   const request = useRef(null);
   const saveLock = useRef(false);
   const alive = useRef(true);
-  useEffect(() => { request.current = null; setSaveMessage(""); setRestart(false); }, [v, valid]);
+  const weightKey = weightLab && weights ? JSON.stringify(weights) : "";
+  useEffect(() => { request.current = null; setSaveMessage(""); setRestart(false); }, [v, valid, weightKey]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   useEffect(() => {
+    if (weightLab) {
+      setBase(weightLab.base); setOfficialV(weightLab.v); setReadStatus("ready");
+      return undefined;
+    }
     let active = true;
     const controller = new AbortController();
     setBase(null); setOfficialV(null); setReadStatus("loading"); setReadMessage("");
@@ -72,30 +78,43 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, loc
       setReadStatus("ready"); setOfficialV(response.data.v); setBase(response.data.base);
     }).catch(() => { if (active) { setReadStatus("error"); setReadMessage("The official VIKOR snapshot could not be loaded."); } });
     return () => { active = false; controller.abort(); };
-  }, [issueId, attemptId, revision]);
+  }, [issueId, attemptId, revision, weightLab]);
 
+  const input = weightLab ? { v, weights } : v;
+  const inputKey = valid ? weightLab ? JSON.stringify(input) : String(v) : null;
+  const officialWeights = weightLab && equalWeights(weights, weightLab.weights);
   const preview = useLabSliderPreview({
-    scope: base ? JSON.stringify(base) : null, inputKey: valid ? String(v) : null, input: v,
+    scope: base ? JSON.stringify(base) : null, inputKey, input,
     enabled: !!base && valid,
-    localPreview: contract?.attemptId === base?.executionAttemptId && contract?.v === officialV ? local : null,
+    localPreview: weightLab ? (value) => readVikorGridPreview(weightLab, contract, value)
+      || (officialWeights && local ? (() => { const result = local(value.v); return result && { ...result, weights: value.weights }; })() : null)
+      : contract?.attemptId === base?.executionAttemptId && contract?.v === officialV ? local : null,
     confirm: async (value, signal) => {
-      const response = await vikorStrategyClient.preview(issueId, base, value, signal);
-      if (!response?.success || !validPreview(response.data, base, value))
+      const response = weightLab ? await vikorStrategyClient.previewWeights(issueId, base, value, signal)
+        : await vikorStrategyClient.preview(issueId, base, value, signal);
+      const expected = weightLab ? canonicalVikorWeights(value.weights) : null;
+      const data = response?.data;
+      const checked = weightLab && !weightLab.canSave ? { ...data, previewToken: "read-only" } : data;
+      if (!response?.success || !validPreview(checked, base, weightLab ? value.v : value)
+        || (weightLab && !equalWeights(data.weights, expected)))
         return { status: response?.status === 409 ? "stale" : "error",
           message: response?.message || "The VIKOR preview could not be confirmed." };
-      return { status: "ready", value: response.data };
+      return { status: "ready", value: data };
     },
   });
   const confirmed = preview.confirmed;
   const status = !base ? readStatus : !valid ? "invalid" : preview.status;
   const message = !base ? readMessage : preview.message || "The VIKOR calculation failed.";
-  const ready = valid && status === "ready" && confirmed?.v === v && sameBase(confirmed?.base, base);
+  const ready = valid && status === "ready" && confirmed?.v === v && sameBase(confirmed?.base, base)
+    && (!weightLab || equalWeights(confirmed?.weights, canonicalVikorWeights(weights)));
   const display = preview.display;
   const clearSave = () => { request.current = null; setSaveMessage(""); setRestart(false); };
   const save = async () => {
     if (!ready || !name.trim() || saveLock.current || restart || saveMessage === "Scenario saved.") return;
+    if (weightLab && (!weightLab.canSave || !confirmed.previewToken)) return;
     const payload = { targetModelId: base.modelId, scenarioName: name.trim(), scenarioDescription: description.trim(),
-      experimentalLab: { version: 2, base, input: { v }, hash: confirmed.hash, previewToken: confirmed.previewToken } };
+      experimentalLab: { version: weightLab ? 3 : 2, base, input: weightLab ? { v, weights: confirmed.weights } : { v },
+        hash: confirmed.hash, previewToken: confirmed.previewToken } };
     const fingerprint = JSON.stringify(payload);
     if (request.current?.fingerprint !== fingerprint) {
       const id = newRequestId();
@@ -123,24 +142,25 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, loc
     <Stack component="section" aria-label="Experimental result" aria-live="polite" spacing={1}
       sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Experimental Result</Typography>
-      {status === "loading" && (preview.interacting
-        ? <Typography color="text.secondary">Release to confirm this setting.</Typography>
-        : <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>)}
+      {status === "loading" && !display && <Typography color="text.secondary">
+        {preview.interacting ? "Release to confirm this setting." : "Waiting for a confirmed result."}
+      </Typography>}
       {["error", "stale"].includes(status) && <Alert severity="error" action={<Button color="experimentalLab" onClick={() => {
         if (status === "stale") { setBase(null); refreshPayload?.(); }
         preview.retry(); setRevision((n) => n + 1);
       }}>{status === "stale" ? "Reload" : "Retry"}</Button>}>{message}</Alert>}
-      {status === "invalid" && <Alert severity="warning">Enter a strategy coefficient between 0 and 1.</Alert>}
+      {status === "invalid" && <Alert severity="warning">{weightLab ? "Enter a valid strategy and normalized weight vector."
+        : "Enter a strategy coefficient between 0 and 1."}</Alert>}
       {display && <>
         {!ready && <Typography variant="body2" color="text.secondary">
-          {preview.isLive ? `Live preview for v = ${String(display.v)}. Saving requires confirmation.`
-            : `Showing the last confirmed result for v = ${String(display.v)}.`}
+          {preview.isLive ? `Live preview for v = ${String(display.v)}${weightLab ? " and the shown weights" : ""}. Saving requires confirmation.`
+            : `Showing the last confirmed result for v = ${String(display.v)}${weightLab ? " and the previous weights" : ""}.`}
         </Typography>}
         <FinalResultRanking ranking={previewRows(display)} scale="unit" unitLabel="Score" decoration={makeRankingDecoration(previewRows(display), display.ranking.map((r) => r.rank))}
           label="Experimental result ranking" animate />
       </>}
     </Stack>
-    <Stack component="section" aria-label="Save as a scenario" spacing={1.25} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
+    {(!weightLab || weightLab.canSave) && <Stack component="section" aria-label="Save as a scenario" spacing={1.25} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3" color="experimentalLab.main">Save as a scenario</Typography>
       <TextField color="experimentalLab" size="small" label="Scenario name" value={name} disabled={saving} inputProps={{ maxLength: 120 }}
         onChange={(e) => { setName(e.target.value); clearSave(); }} />
@@ -151,6 +171,6 @@ export default function VikorScenarioPreview({ issueId, attemptId, v, valid, loc
       </Button>
       {saveMessage && <Typography role="status">{saveMessage}</Typography>}
       {restart && <Button color="experimentalLab" onClick={() => { clearSave(); setRevision((n) => n + 1); }}>Start a new save request</Button>}
-    </Stack>
+    </Stack>}
   </Stack></>;
 }

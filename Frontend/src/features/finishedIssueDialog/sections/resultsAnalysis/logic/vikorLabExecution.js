@@ -6,6 +6,8 @@ import { readVikorSensitivity } from "./vikorSensitivity.js";
 export function getVikorLabExecution(payload) {
   const issue = payload?.issue;
   if (!issue?.id || issue.isConsensus === true || issue.simulateConsensus === true) return null;
+  if (issue.experimentalLabCapability?.contract === "vikorNumericWeightsV1"
+    && issue.enableExperimentalLab !== true) return null;
   const base = selectFinishedIssueExecution(payload, "base");
   const modelApiKey = base.model?.technical?.apiModelKey ?? base.modelSpecificOutput?.apiModelKey;
   const execution = { key: "base", modelApiKey, sourcePhase: base.sourcePhase, rawOutput: base.rawOutput,

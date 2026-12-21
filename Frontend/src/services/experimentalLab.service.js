@@ -39,6 +39,9 @@ export const experimentalLabClient = Object.freeze({
 // only the server-confirmed strategy, never a browser ranking.
 export const vikorStrategyClient = Object.freeze({
   read: (issueId, signal) => request(`${path(issueId)}/vikor`, { method: "GET", signal }),
+  readWeights: (issueId, signal) => request(`${path(issueId)}/vikor/weights`, { method: "GET", signal }),
+  previewWeights: (issueId, base, input, signal) => request(`${path(issueId)}/vikor/weights-preview`,
+    { ...jsonRequest("POST", { base: token(base), input }), signal }),
   weightSensitivity: (issueId, { criterionId, executionAttemptId, snapshotHash }, signal) => {
     const query = new URLSearchParams({ criterionId, executionAttemptId });
     if (snapshotHash) query.set("snapshotHash", snapshotHash);

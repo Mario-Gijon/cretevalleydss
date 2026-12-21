@@ -33,7 +33,7 @@ describe("VIKOR scenario preview", () => {
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: " Notes " } });
     expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
     await screen.findByRole("table", { name: "Experimental result ranking" });
-    expect(screen.getByRole("cell", { name: "Score 0.8765432109876543" })).toHaveTextContent("0.876543");
+    expect(screen.getByRole("cell", { name: "Score 0.8765432109876543" })).toHaveTextContent("0.877");
     expect(screen.queryByText(/Scores are 1 − Q|Compromise set:/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
     await screen.findByText("Scenario saved.");

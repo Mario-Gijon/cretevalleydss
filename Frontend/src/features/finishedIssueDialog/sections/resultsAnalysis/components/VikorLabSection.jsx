@@ -12,6 +12,8 @@ import { readOnlyVikorSummary } from "../logic/vikorPreviewSummary.js";
 import { buildVikorSliderPreview } from "../logic/vikorSliderPreview.js";
 import { useLabSliderPreview } from "../../experimentalLab/useLabSliderPreview.js";
 import { formatLabScore } from "../../experimentalLab/labPresentation.js";
+import VikorWeightsLab from "./VikorWeightsLab.jsx";
+import { canonicalVikorWeights } from "../logic/vikorWeightExperiment.js";
 
 function VikorEditor({ contract, execution, saveContext }) {
   const [saving, setSaving] = useState(false);
@@ -67,14 +69,26 @@ function VikorEditor({ contract, execution, saveContext }) {
 }
 
 export default function VikorLabSection({ execution }) {
-  const contract = useMemo(() => readVikorSensitivity(execution), [execution]);
+  const contract = useMemo(() => {
+    const result = readVikorSensitivity(execution);
+    const criteria = execution?.stageAnalyses?.alternativeEvaluation?.analysis?.facts?.criteria;
+    return result && { ...result, criteria: Array.isArray(criteria) ? criteria : [] };
+  }, [execution]);
+  const local = useMemo(() => buildVikorSliderPreview(contract, execution), [contract, execution]);
   const account = useContext(AuthContext)?.value;
   const dialog = useContext(FinishedIssueDialogContext);
   const issue = dialog?.dialog?.payload?.issue;
   if (!contract) return <Alert severity="info">Verified VIKOR sensitivity is unavailable.</Alert>;
   const saveContext = issue?.id && account?.id && account.id === issue.owner?.id
     ? { issueId: issue.id, refreshPayload: dialog?.lab?.refreshPayload, showSnackbarAlert: dialog?.lab?.showSnackbarAlert } : null;
+  const weightsEnabled = issue?.enableExperimentalLab === true && issue?.experimentalLabCapability?.version === 1
+    && issue.experimentalLabCapability.contract === "vikorNumericWeightsV1";
+  const normalized = canonicalVikorWeights(contract.criteria.map((c) => c.weight));
   return <ExperimentalLabPanel>
-    <VikorEditor key={contract.attemptId} contract={contract} execution={execution} saveContext={saveContext} />
+    {weightsEnabled && normalized
+      ? <VikorWeightsLab issueId={issue.id} contract={contract} local={local}
+        refreshPayload={dialog?.lab?.refreshPayload} showSnackbarAlert={dialog?.lab?.showSnackbarAlert} />
+      : <>{weightsEnabled && <Alert severity="info">Weight editing requires a normalized official vector. Strategy editing remains available.</Alert>}
+        <VikorEditor key={contract.attemptId} contract={contract} execution={execution} saveContext={saveContext} /></>}
   </ExperimentalLabPanel>;
 }

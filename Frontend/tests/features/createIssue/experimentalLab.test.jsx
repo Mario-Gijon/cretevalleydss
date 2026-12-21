@@ -18,6 +18,14 @@ describe("Experimental Lab summary option", () => {
     expect(change).toHaveBeenCalledWith(true);
   });
 
+  it("offers the VIKOR capability only for the VIKOR model", () => {
+    const model = { apiModelKey: "vikor", experimentalLabCapability: { version: 1, contract: "vikorNumericWeightsV1" } };
+    const view = render(<ExperimentalLabOption model={model} enabled={false} onChange={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: "Enable Experimental Lab" })).toBeTruthy();
+    view.rerender(<ExperimentalLabOption model={{ ...model, apiModelKey: "other" }} enabled={false} onChange={vi.fn()} />);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
   it("resets the choice on an incompatible model and stays off when switching back", () => {
     const { result, rerender } = renderHook(({ model }) => useExperimentalLabSelection(model, false),
       { initialProps: { model: supported } });

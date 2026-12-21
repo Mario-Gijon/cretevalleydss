@@ -18,7 +18,7 @@ describe("VIKOR interpretation", () => {
   it("explains the tradeoff, retained options and a verified change without repeating the ranking", () => {
     render(<VikorInterpretation execution={execution} facts={facts} />);
     expect(screen.getByText(/North design has less to make up.*Central design is better protected/)).toBeInTheDocument();
-    expect(screen.getByText(/gap at the top is too small.*Central design and North design/)).toBeInTheDocument();
+    expect(screen.getByText(/gap between the first two options.*required margin.*Central design and North design/)).toBeInTheDocument();
     expect(screen.getByText(/all the emphasis went to the overall shortfall, North design would lead instead/)).toBeInTheDocument();
     expect(screen.queryByText(/Lower Q ranks ahead|Central design ranks first/)).not.toBeInTheDocument();
   });

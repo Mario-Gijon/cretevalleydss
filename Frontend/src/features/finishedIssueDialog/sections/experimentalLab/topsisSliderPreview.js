@@ -37,6 +37,7 @@ export function readTopsisCurve(data, contract, index) {
       || entry.weights.some((w, j) => Math.abs(w - expected[j]) > 1e-10)) return null;
     grid.set(sample.weight, entry);
   }
+  grid.source = data.source;
   return grid;
 }
 

@@ -1,12 +1,12 @@
 import { Stack, Typography } from "@mui/material";
-import { describeVikorResult, describeVikorStrategy } from "../logic/vikorPresentation.js";
+import { describeVikorResult, describeVikorStrategy, describeVikorCompromiseForDecision } from "../logic/vikorPresentation.js";
 
 export default function VikorInterpretation({ execution, facts }) {
   const description = describeVikorResult(facts, execution);
   const change = description && describeVikorStrategy(execution?.stageAnalyses?.alternativeEvaluation, execution, true);
   const paragraphs = description ? [
     description.tradeoff,
-    description.compromise,
+    describeVikorCompromiseForDecision(facts, description),
     change,
   ].filter(Boolean) : ["The saved VIKOR analysis does not contain enough verified detail to explain the trade-offs or establish a compromise set."];
   return <Stack spacing={1.4}>

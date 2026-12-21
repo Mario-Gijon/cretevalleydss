@@ -130,6 +130,7 @@ export function useLabSliderPreview({ scope, inputKey, input, enabled = true, cu
     || (activeCurve && readCurve?.(activeCurve, input))) : null;
   const prior = previous?.scope === scope ? previous : null;
   return { confirmed, display: live || prior?.value || null, previousKey: prior?.key ?? null,
+    curveSource: activeCurve?.source ?? null,
     isLive: !!live && !confirmed, interacting,
     status: !enabled ? "invalid" : blocked ? "stale" : confirmed ? "ready" : interacting ? "loading" : activeState?.status || "loading",
     message: blocked ? blockedMessage : activeState?.message, sliderProps: { onPointerDownCapture: startInteraction,

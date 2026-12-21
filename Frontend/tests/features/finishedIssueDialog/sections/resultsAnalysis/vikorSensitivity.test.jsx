@@ -123,6 +123,9 @@ describe("VIKOR coefficient sensitivity", () => {
       resultsAnalysis: { executions: [{ executionKey: "base", stageAnalyses: e.stageAnalyses }] },
       scenarios: [{ id: "scenario" }] };
     expect(getVikorLabExecution(payload)).toMatchObject({ key: "base", modelApiKey: "vikor", sourcePhase: 2 });
+    const newIssue = { ...payload.issue, experimentalLabCapability: { version: 1, contract: "vikorNumericWeightsV1" } };
+    expect(getVikorLabExecution({ ...payload, issue: { ...newIssue, enableExperimentalLab: false } })).toBeNull();
+    expect(getVikorLabExecution({ ...payload, issue: { ...newIssue, enableExperimentalLab: true } })).toMatchObject({ key: "base" });
     expect(getVikorLabExecution({ ...payload, models: { base: { technical: { apiModelKey: "topsis" } } } })).toBeNull();
   });
 

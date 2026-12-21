@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Box, Button, CircularProgress, FormControl, InputLabel, MenuItem, Select, Slider, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Box, Button, FormControl, InputLabel, MenuItem, Select, Slider, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useAuthContext } from "../../../../context/auth/auth.context";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
@@ -203,9 +203,9 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     <Stack component="section" aria-label="Experimental result" spacing={1} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Experimental Result</Typography>
       <Box aria-live="polite">
-        {status === "loading" && (preview.interacting
-          ? <Typography color="text.secondary">Release to confirm these weights.</Typography>
-          : <Stack direction="row" gap={1} alignItems="center"><CircularProgress color="experimentalLab" size={18} /><Typography>Calculating…</Typography></Stack>)}
+        {status === "loading" && !ranking && <Typography color="text.secondary">
+          {preview.interacting ? "Release to confirm these weights." : "Waiting for a confirmed result."}
+        </Typography>}
         {status !== "ready" && ranking && <Typography color="text.secondary">{preview.isLive
           ? "Live preview. Saving requires confirmation."
           : preview.previousKey === spec?.key ? "Last confirmed ranking for these weights."
@@ -219,6 +219,9 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
         <FinalResultRanking ranking={ranking.map((r) => ({ ...r, formattedScore: formatLabScore(r.score) }))}
           scale="unit" unitLabel="C" decoration={trustedTopsisDecoration(ranking)} label="Experimental result ranking" />
       </Box>}
+      {preview.curveSource === "legacy" && <Typography variant="caption" color="text.secondary">
+        No stored grid was available. This curve was calculated on demand.
+      </Typography>}
     </Stack>
     {canSave && <Stack spacing={1.25} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Save as a scenario</Typography>
