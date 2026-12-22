@@ -19,8 +19,24 @@ vi.mock("../../../modules/issues/scenarios/loadScenarioEvaluationData.js", () =>
     scenarioExecutionState.discoverScenarioReplayPhasesOrThrow,
 }));
 
+vi.mock("../../../modules/issues/shared/queries.js", async (importOriginal) => ({
+  ...await importOriginal(),
+  assertUserCanAccessIssue: vi.fn(async () => {}),
+}));
+
 vi.mock("../../../modules/issues/modelExecution/index.js", () => ({
-  executeScenarioModel: scenarioExecutionState.executeScenarioModel,
+  executeScenarioModel: async (input) => {
+    const result = await scenarioExecutionState.executeScenarioModel(input);
+    if (result?.executionAttempt) {
+      const { IssueExecutionAttempt } = await import("../../../models/IssueExecutionAttempts.js");
+      const attemptId = new mongoose.Types.ObjectId();
+      await IssueExecutionAttempt.create({ ...input.executionAttemptInput, _id: attemptId,
+        request: {}, status: "succeeded", startedAt: result.executionAttempt.startedAt,
+        completedAt: result.executionAttempt.completedAt });
+      return { ...result, executionAttempt: { ...result.executionAttempt, _id: attemptId } };
+    }
+    return result;
+  },
   markExecutionApplied: scenarioExecutionState.markExecutionApplied,
   markExecutionApplicationFailed: scenarioExecutionState.markExecutionApplicationFailed,
 }));

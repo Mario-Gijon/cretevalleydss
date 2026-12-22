@@ -70,8 +70,8 @@ describe("buildIssueHistoryDocument", () => {
 
   it("builds a deterministic, detached active dossier with failed and scenario execution evidence", async () => {
     const fixture = await createHistoryFixture();
-    const first = await buildIssueHistoryDocument({ issueId: fixture.issue._id });
-    const second = await buildIssueHistoryDocument({ issueId: fixture.issue._id });
+    const first = await buildIssueHistoryDocument({ issueId: fixture.issue._id, scenarioActorId: fixture.owner._id });
+    const second = await buildIssueHistoryDocument({ issueId: fixture.issue._id, scenarioActorId: fixture.owner._id });
     expect(second).toEqual(first);
     expect(first).toMatchObject({ schemaVersion: 1, issueId: String(fixture.issue._id), currentState: { issue: { active: true, finishedAt: null } }, completeness: { creationSnapshot: { status: "exact" }, stageResults: { status: "currentProjection" }, scenarioDeletionHistory: { status: "unavailable" } } });
     expect(first.stateSnapshots.creation.state.model.name).toBe("Frozen History Model");
@@ -102,7 +102,7 @@ describe("buildIssueHistoryDocument", () => {
 
   it("includes finished multi-phase snapshots, results, and internally resolvable timeline references", async () => {
     const fixture = await createHistoryFixture({ finished: true, multiPhase: true });
-    const history = await buildIssueHistoryDocument({ issueId: fixture.issue._id });
+    const history = await buildIssueHistoryDocument({ issueId: fixture.issue._id, scenarioActorId: fixture.owner._id });
     expect(history.currentState.issue).toMatchObject({ active: false, currentStage: "finished", consensusPhase: 1, finishedAt: "2026-01-01T00:00:26.000Z" });
     expect(history.stateSnapshots.consensusPhaseStarts.map((snapshot) => snapshot.consensusPhase)).toEqual([0, 1]);
     expect(history.evidence.events).toHaveLength(1);
@@ -134,7 +134,7 @@ describe("buildIssueHistoryDocument", () => {
       ],
     });
 
-    const history = await buildIssueHistoryDocument({ issueId: fixture.issue._id });
+    const history = await buildIssueHistoryDocument({ issueId: fixture.issue._id, scenarioActorId: fixture.owner._id });
     const scenario = history.scenarios.current.find((entry) => entry.name === "Aggregate scenario");
     expect(scenario.phaseResults.map((entry) => entry.phase)).toEqual([0, 1]);
     expect(scenario.phaseResults[1]).toMatchObject({ source: { stageResultId: String(laterStageResult._id) }, requestSnapshot: { context: { phase: 1 } }, result: { standardResult: { consensusMeasure: 0.9 } } });

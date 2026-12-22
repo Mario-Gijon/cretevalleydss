@@ -92,22 +92,31 @@ export function makeVector(ids, values, normalizeBase = false) {
   return { hash, weights: normalized };
 }
 
-function varyOne(base, criterionId, value) {
+// A recorded MARCOS vector can sum to one within the native input tolerance.
+// Its hash and official execution must preserve the recorded decimal values.
+export function makeRecordedVector(ids, weights) {
+  if (weights.length !== ids.length || !weights.every(weight) || !weights.some(v => v > 0)) bad("Invalid recorded weights.");
+  return { hash: digest(ids.map((id, i) => [id, weights[i]])), weights: [...weights] };
+}
+
+function varyOne(base, criterionId, value, { equalRedistribution = false } = {}) {
   const index = base.criterionIds.indexOf(criterionId);
   if (index < 0 || !weight(value)) bad("A known criterion and a weight in [0,1] are required.");
   const weights = [...base.vector.weights];
   if (weights[index] === value || base.baseWeights[index] === value) return base.vector;
   const otherSum = weights.reduce((sum, w, i) => sum + (i === index ? 0 : w), 0);
   const remainder = 1 - value;
-  if (remainder > 0 && otherSum === 0) bad("The remaining weight cannot be redistributed proportionally.");
+  if (remainder > 0 && otherSum === 0 && (!equalRedistribution || weights.length < 2))
+    bad("The remaining weight cannot be redistributed proportionally.");
   for (let i = 0; i < weights.length; i++) {
-    weights[i] = i === index ? value : remainder === 0 ? 0 : weights[i] / otherSum * remainder;
+    weights[i] = i === index ? value : remainder === 0 ? 0
+      : otherSum === 0 ? remainder / (weights.length - 1) : weights[i] / otherSum * remainder;
   }
   return makeVector(base.criterionIds, weights);
 }
 
-export function resolveLabVector(base, input) {
-  if (keysAre(input, ["criterionId", "weight"])) return varyOne(base, input.criterionId, input.weight);
+export function resolveLabVector(base, input, options) {
+  if (keysAre(input, ["criterionId", "weight"])) return varyOne(base, input.criterionId, input.weight, options);
   if (!keysAre(input, ["weights"]) || !Array.isArray(input.weights)
     || input.weights.length !== base.criterionIds.length) bad("Supply one criterion weight or a complete weights list.");
   const byId = new Map();

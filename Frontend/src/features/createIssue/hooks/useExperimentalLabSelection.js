@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { hasDeclaredWaspasExperiments } from "../../../utils/experimentalLabCapabilities.js";
+import { hasDeclaredWaspasExperiments, hasDeclaredPrivateWeights } from "../../../utils/experimentalLabCapabilities.js";
 
 export const supportsExperimentalLab = (model) =>
   model?.experimentalLabCapability?.version === 1
   && (model?.experimentalLabCapability?.contract === "topsisNumericWeightsV1"
     || (model?.apiModelKey === "vikor" && model.experimentalLabCapability.contract === "vikorNumericWeightsV1")
-    || hasDeclaredWaspasExperiments(model?.experimentalLabCapability));
+    || hasDeclaredWaspasExperiments(model?.experimentalLabCapability) || hasDeclaredPrivateWeights(model));
 
 export function useExperimentalLabSelection(model, storedValue) {
   const [enabled, setEnabled] = useState(storedValue === true && supportsExperimentalLab(model));

@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import FinalResultRanking from "../../../../../src/features/finishedIssueDialog/sections/dashboard/components/FinalResultRanking.jsx";
 import { selectRankingDecoration } from "../../../../../src/features/finishedIssueDialog/sections/dashboard/logic/selectRankingDecoration.js";
 import { selectEdasKeyFindings } from "../../../../../src/features/finishedIssueDialog/sections/dashboard/logic/selectEdasKeyFindings.js";
 import { edasGeneralAnalysis } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/edasGeneralAnalysis.js";
-import { validEdasSamples } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/EdasWeightSensitivity.jsx";
+import { validNumericSamples } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/NumericWeightSensitivity.jsx";
+import { buildAlternativeRelationshipsHeatmap } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/buildAlternativeRelationshipsHeatmap.js";
+import { selectDeclaredKeyFindings } from "../../../../../src/features/finishedIssueDialog/sections/dashboard/logic/selectDeclaredKeyFindings.js";
+import { compareVisualizationScales } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/compareVisualizationScales.js";
+import AnalyticalGraph from "../../../../../src/components/analyticalGraphs/AnalyticalGraph.jsx";
 import { MODEL_VISUALIZATION_READING_GUIDES } from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/logic/visualizationReadingGuides.js";
 
 function fixture() {
@@ -66,9 +70,56 @@ describe("EDAS evidence presentation", () => {
       base: { executionAttemptId: "a", snapshotHash: "0".repeat(64) },
       samples: Array.from({ length: 101 }, (_, i) => ({ weight: i / 100, status: i ? "valid" : "undefined",
         scores: i ? [1,.7] : null, ranks: i ? [1,2] : null })) };
-    expect(validEdasSamples(data, { id: "x", weight: .6 }, facts)).toBe(true);
+    expect(validNumericSamples(data, { id: "x", weight: .6 }, facts, "edas")).toBe(true);
     data.samples[60].scores[1] = .6;
-    expect(validEdasSamples(data, { id: "x", weight: .6 }, facts)).toBe(false);
+    expect(validNumericSamples(data, { id: "x", weight: .6 }, facts, "edas")).toBe(false);
     expect(MODEL_VISUALIZATION_READING_GUIDES["edas-average-distances"].text).toMatch(/lower costs/);
+  });
+  it("keeps square relationship values and missing pairs separate from ordinal ranks", () => {
+    const phase = { phase: 0, alternatives: ["A", "B", "C"].map((id, i) => ({ alternativeId: id, name: id, rank: i < 2 ? 1 : 3 })),
+      pairs: [{ leftAlternativeId: "A", rightAlternativeId: "B", relativeSeparation: 0 },
+        { leftAlternativeId: "A", rightAlternativeId: "C", relativeSeparation: 1 }] };
+    const matrix = buildAlternativeRelationshipsHeatmap(phase);
+    expect(matrix.data.values).toEqual([[0, 0, 1], [0, 0, null], [1, null, 0]]);
+    expect(matrix.hasMissingPairs).toBe(true);
+  });
+  it("accepts up to three distinct findings for the selected phase", () => {
+    const cards = [{ kind: "balance", title: "Balance", text: "One finding." }];
+    const execution = { key: "base", sourcePhase: 2 };
+    const payload = { resultsAnalysis: { executions: [{ executionKey: "base", stageAnalyses: {
+      alternativeEvaluation: { analysis: { facts: { sourcePhase: 2, keyFindingsVersion: 1, keyFindings: cards } } },
+    } }] } };
+    expect(selectDeclaredKeyFindings(payload, execution)).toEqual(cards);
+    cards.push({ kind: "other", title: "Other", text: "One finding." });
+    expect(selectDeclaredKeyFindings(payload, execution)).toEqual([]);
+    execution.sourcePhase = 3;
+    expect(selectDeclaredKeyFindings(payload, execution)).toEqual([]);
+  });
+  it("renders one guide and Info with an accessible signed-distance table", async () => {
+    const descriptor = { descriptorVersion: 1, id: "edas-average-distances", key: "edas-average-distances",
+      stage: "alternativeEvaluation", type: "heatmap", title: "Distance from the average",
+      description: "Positive distances are favorable, including lower costs.",
+      info: { details: "Zero is at the average. A dash means no weighted distance." },
+      scale: { kind: "diverging", center: 0 }, controls: [], data: {
+        rows: [{ key: "a", label: "Alpha" }, { key: "b", label: "Beta" }],
+        columns: [{ key: "c", label: "Cost" }, { key: "d", label: "Constant" }], values: [[.2, null], [-.2, null]],
+      } };
+    const { container } = render(<AnalyticalGraph visualization={descriptor} dataView="analysis" />);
+    expect(container.querySelectorAll("[data-analysis-chart-heading]")).toHaveLength(1);
+    expect(screen.getAllByTestId("visualization-reading-guide")).toHaveLength(1);
+    const table = screen.getByRole("table", { name: "Distance from the average" });
+    expect(within(table).getByText("0.2")).toBeInTheDocument();
+    expect(within(table).getByText("-0.2")).toBeInTheDocument();
+    const info = screen.getByRole("button", { name: "About Distance from the average" });
+    fireEvent.click(info);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/Zero is at the average/);
+  });
+  it("keeps three execution-specific distance scales independent", () => {
+    const entries = [1, 2, 3].map(n => ({ execution: { key: `run-${n}`, modelApiKey: "edas" },
+      visualization: { descriptorVersion: 1, key: "edas-weighted-distances", type: "bar", scale: { kind: "score", min: 0 },
+        data: { categories: ["A"], series: [{ key: "sp", values: [n] }] } } }));
+    const compared = compareVisualizationScales({ executions: entries.map(e => e.execution), entries });
+    expect(compared.warning).toMatch(/independently/);
+    expect(compared.entries.map(e => e.visualization.data.series[0].values[0])).toEqual([1, 2, 3]);
   });
 });

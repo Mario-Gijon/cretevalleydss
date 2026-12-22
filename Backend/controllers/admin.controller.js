@@ -263,6 +263,7 @@ export const deleteUserAdmin = async (req, res) => {
 
 export const getAllIssuesAdmin = async (req, res) => {
   const data = await getAdminIssuesListPayload({
+    userId: req.uid,
     search: String(req.query.q || "").trim(),
     active: String(req.query.active || "all").trim().toLowerCase(),
     currentStage: String(req.query.currentStage || "all").trim(),
@@ -276,7 +277,7 @@ export const getAllIssuesAdmin = async (req, res) => {
 
 export const getIssueAdminById = async (req, res) => {
   const data = await getIssueAdminDetailPayload({
-    issueId: req.params.id,
+    issueId: req.params.id, userId: req.uid,
   });
 
   return sendSuccess(res, "Issue detail fetched successfully", data);

@@ -155,12 +155,14 @@ describe("issue scenarios access and payloads", () => {
       createdBy: owner._id,
     });
 
+    await createScenarioFixture({ issueId: issue._id, createdBy: participant._id, name: "Participant scenario" });
+
     const result = await getIssueScenariosPayload({
       issueId: issue._id,
       userId: participant._id,
     });
 
-    expect(result.scenarios).toHaveLength(1);
+    expect(result.scenarios).toEqual([expect.objectContaining({ name: "Participant scenario" })]);
   });
 
   it("non-participant cannot list scenarios for another user's issue", async () => {
@@ -248,7 +250,7 @@ describe("issue scenarios access and payloads", () => {
     expect(result.scenario.phaseResults[0]).toMatchObject({ phase: 0, source: { domainType: "numeric" }, execution: { startedAt: expect.any(Date), completedAt: expect.any(Date) } });
   });
 
-  it("accepted participant can read scenario detail", async () => {
+  it("accepted participant can read their own scenario detail", async () => {
     const owner = await createConfirmedUser();
     const participant = await createConfirmedUser();
     const issue = await createIssueFixture({
@@ -262,7 +264,7 @@ describe("issue scenarios access and payloads", () => {
     });
     const scenario = await createScenarioFixture({
       issueId: issue._id,
-      createdBy: owner._id,
+      createdBy: participant._id,
     });
 
     const result = await getScenarioByIdPayload({
@@ -290,8 +292,8 @@ describe("issue scenarios access and payloads", () => {
         userId: outsider._id,
       })
     ).rejects.toMatchObject({
-      statusCode: 403,
-      message: "Not authorized to access this scenario",
+      statusCode: 404,
+      message: "Scenario not found",
     });
   });
 
@@ -373,23 +375,14 @@ describe("issue scenarios access and payloads", () => {
     expect((await IssueStateSnapshot.findById(snapshot._id).lean()).state).toEqual(originalSnapshotState);
   });
 
-  it("issue owner can delete another user's scenario for the issue", async () => {
+  it("issue owner cannot delete another user's scenario", async () => {
     const owner = await createConfirmedUser();
     const creator = await createConfirmedUser();
-    const issue = await createIssueFixture({
-      ownerId: owner._id,
-    });
-    const scenario = await createScenarioFixture({
-      issueId: issue._id,
-      createdBy: creator._id,
-    });
-
-    await removeIssueScenario({
-      scenarioId: scenario._id,
-      userId: owner._id,
-    });
-
-    expect(await IssueScenario.findById(scenario._id)).toBeNull();
+    const issue = await createIssueFixture({ ownerId: owner._id });
+    const scenario = await createScenarioFixture({ issueId: issue._id, createdBy: creator._id });
+    await expect(removeIssueScenario({ scenarioId: scenario._id, userId: owner._id }))
+      .rejects.toMatchObject({ statusCode: 404 });
+    expect(await IssueScenario.findById(scenario._id)).not.toBeNull();
   });
 
   it("non-owner non-creator accepted participant cannot delete a scenario", async () => {
@@ -416,8 +409,8 @@ describe("issue scenarios access and payloads", () => {
         userId: participant._id,
       })
     ).rejects.toMatchObject({
-      statusCode: 403,
-      message: "Not authorized to delete this scenario",
+      statusCode: 404,
+      message: "Scenario not found",
     });
   });
 
@@ -531,7 +524,7 @@ describe("scenario API contracts", () => {
     });
   });
 
-  it("authenticated accepted participant can GET /api/issues/scenarios/:scenarioId", async () => {
+  it("authenticated accepted participant can GET their own /api/issues/scenarios/:scenarioId", async () => {
     const owner = await createConfirmedUser();
     const participant = await createConfirmedUser();
     const issue = await createIssueFixture({
@@ -545,7 +538,7 @@ describe("scenario API contracts", () => {
     });
     const scenario = await createScenarioFixture({
       issueId: issue._id,
-      createdBy: owner._id,
+      createdBy: participant._id,
     });
 
     authState.currentPayload = {
@@ -568,19 +561,20 @@ describe("scenario API contracts", () => {
     });
   });
 
-  it("authenticated owner can DELETE /api/issues/scenarios/:scenarioId", async () => {
+  it("authenticated creator can DELETE /api/issues/scenarios/:scenarioId", async () => {
     const owner = await createConfirmedUser();
     const creator = await createConfirmedUser();
     const issue = await createIssueFixture({
       ownerId: owner._id,
     });
+    await createParticipationFixture({ issueId: issue._id, expertId: creator._id, invitationStatus: "accepted" });
     const scenario = await createScenarioFixture({
       issueId: issue._id,
       createdBy: creator._id,
     });
 
     authState.currentPayload = {
-      uid: String(owner._id),
+      uid: String(creator._id),
       role: "user",
     };
 

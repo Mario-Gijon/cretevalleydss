@@ -1,4 +1,5 @@
 import axios from "axios";
+import { assertUserCanAccessIssue } from "../shared/queries.js";
 import { persistScenarioRuns } from "./persistScenarioRuns.js";
 import { createBadRequestError, createInternalError } from "../../../utils/common/errors.js";
 import { isPlainObject } from "../../../utils/common/objects.js";
@@ -53,8 +54,7 @@ export const createIssueScenario = async ({
   generateAnalysis = tryGenerateFinishedIssueExecutionAnalysis,
 }) => {
   const normalizedInput = normalizeScenarioCreationInputOrThrow({ targetModelId, scenarioName, scenarioDescription, paramOverrides });
-  // Authorization is enforced by the phase-specific context builder before
-  // any execution. Discovery only needs the Issue identifier.
+  await assertUserCanAccessIssue({ issueId, userId });
   const replayPhases = await discoverScenarioReplayPhasesOrThrow({ issue: { _id: issueId } });
   const correlationId = createIssueEventOperationMetadata().correlationId;
   const completedPhaseRuns = [];
@@ -82,6 +82,7 @@ export const createIssueScenario = async ({
   }
   const firstContext = completedPhaseRuns[0].context;
   const scenario = await persistScenarioRuns({
+    actorId: userId,
     fields: {
       issue: firstContext.issue._id, createdBy: userId, name: normalizedInput.scenarioName,
       description: normalizedInput.scenarioDescription, targetModel: firstContext.targetModel._id,

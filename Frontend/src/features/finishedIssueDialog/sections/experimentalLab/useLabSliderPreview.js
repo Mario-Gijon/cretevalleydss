@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { AuthContext } from "../../../../context/auth/auth.context.js";
 
 // Plugins supply input keys, trusted previews and confirmation. Only server
 // confirmations enter the save cache. Pointer holds never start confirmations.
-export function useLabSliderPreview({ scope, inputKey, input, enabled = true, curveKey = null,
+export function useLabSliderPreview({ scope: snapshotScope, inputKey, input, enabled = true, curveKey = null,
   loadCurve, readCurve, localPreview, initialConfirmed = null, confirm, delay = 250 }) {
+  const accountId = useContext(AuthContext)?.value?.id ?? null;
+  const scope = snapshotScope ? JSON.stringify([accountId, snapshotScope]) : null;
   const latest = useRef(null);
   latest.current = { scope, inputKey, input, enabled, curveKey, loadCurve, confirm };
   const cache = useRef({ scope: null, entries: new Map(), curves: new Map() });
@@ -126,11 +129,12 @@ export function useLabSliderPreview({ scope, inputKey, input, enabled = true, cu
     ? initialConfirmed || (hit && hit.expires > Date.now() ? hit.value : null) : null;
   const activeState = state?.scope === scope && state.key === inputKey ? state : null;
   const activeCurve = curve?.scope === scope && curve.key === curveKey ? curve.value : null;
+  const curveValue = activeCurve && readCurve?.(activeCurve, input);
   const live = enabled && inputKey && !blocked ? (confirmed || localPreview?.(input)
-    || (activeCurve && readCurve?.(activeCurve, input))) : null;
+    || (curveValue?.gap ? null : curveValue)) : null;
   const prior = previous?.scope === scope ? previous : null;
   return { confirmed, display: live || prior?.value || null, previousKey: prior?.key ?? null,
-    curveSource: activeCurve?.source ?? null,
+    curveSource: activeCurve?.source ?? null, curveGap: !!curveValue?.gap && !confirmed,
     isLive: !!live && !confirmed, interacting,
     status: !enabled ? "invalid" : blocked ? "stale" : confirmed ? "ready" : interacting ? "loading" : activeState?.status || "loading",
     message: blocked ? blockedMessage : activeState?.message, sliderProps: { onPointerDownCapture: startInteraction,

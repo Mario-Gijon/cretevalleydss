@@ -42,7 +42,7 @@ decoration without inferred ties or distances. No official result is rewritten.
 
 ## Analysis and sensitivity
 
-Summary supplies three evidence-backed findings. Analysis describes the
+Summary supplies up to three evidence-backed findings. Analysis describes the
 direction-aware distance matrix and weighted favorable/unfavorable totals.
 Expert contrasts compare recorded evaluations of the same cell when identities
 and values are available. They do not establish expert influence. The
@@ -67,8 +67,8 @@ positive weight can be redistributed. One synthetic warm run took 25.4 ms for
 second case. These are local CPU observations, not latency guarantees.
 
 EDAS has no Experimental Lab or special save route. The current capability
-registry, signed preview and derived-grid persistence are specific to TOPSIS
-and VIKOR. Extending those contracts and their creation/save lifecycle is
+registry, signed preview and derived-grid persistence have model-specific
+contracts. Extending those contracts and their creation/save lifecycle is
 outside this authorization. Ordinary compatible v1 scenarios continue through
 the existing scenario workflow and its guards. No catalog, schema, existing
 issue, scenario or historical evidence is migrated.
@@ -86,7 +86,7 @@ Sensitivity. Summary and Interpretation show the corresponding evidence.
 A compatible ordinary scenario can be selected in the same comparison view.
 Do not use the example to infer a unique winner in a tied result.
 
-## Verification
+## Historical verification
 
 Focused synthetic tests cover the published table, an independent fraction
 oracle, permutations, exact and near ties, flat and one-alternative cases,
@@ -141,3 +141,43 @@ the focused Borda/TOPSIS ranking and VIKOR/comparison selections passed 59.
 Independent browser checks confirmed the synthetic EDAS demo, read-only
 sensitivity and existing compatible comparisons. No browser or database writes
 were performed by the implementation tests against existing demos.
+
+## F2 EDAS gate audit
+
+This audit records the current isolated run. The historical verification above
+describes the earlier EDAS work. No existing issue, scenario or historical
+result was changed.
+
+| Check | Result and evidence |
+| --- | --- |
+| Native contract and oracle | PASS — 30 EDAS tests passed across `test_edas_numeric_contract.py`, `test_edas_analysis.py` and `test_edas_analysis_asgi.py`. Published and independent rational checks retain the positive-mean rejection, exact ranks and ties, and the 0.5 flat convention. No native calculation changed. |
+| Registry and capability | PASS — the real manifest identifies the numeric matrix, continuous/discrete domains, criterion directions and weights. The verified analysis declares `criterionWeightSensitivityV1` for eligible official snapshots only. Missing or altered evidence, unsupported dimensions and non-normalized weights do not advertise sensitivity. No Lab entitlement or objective-value capability was added. |
+| Read-only access and snapshot | PASS — two backend tests exercised the real access and snapshot checks with mocked persistence and upstream transport. Participant access, stranger rejection, stale hashes, invalid input and changed applied snapshots were checked. No writes or guard changes. |
+| Real persistence integration | FAIL — the EDAS and Borda Mongo integration suites could not start because sandbox socket binding returned `EPERM`. The request to run the isolated synthetic integration suites outside the sandbox failed with `approval request failed`. Database persistence was not verified in this run. |
+| HTTP transport | PASS — synthetic run, analysis and sensitivity routes passed through ASGI with the bounded EDAS threadpool call executed inline. FAIL — the existing synchronous HTTP contract test timed out in the sandbox. Threadpool concurrency remains unverified. |
+| Shared sensitivity | PASS — focused EDAS UI suite and shared panel tests passed. The declared adapter uses the shared panel with Lab off, higher-is-better appraisal on 0–1, the 101 exact grid samples plus the recorded off-grid weight, and gaps for undefined values. Tests cover unchanged chart identity on selection, keyboard access, exact table, snapshot rejection and unsupported evidence. Colors use stable alternative IDs. |
+| Relationships and charts | PASS — the shared square relationship matrix uses recorded appraisal separation, with zero diagonal and symmetric pairs. Verified single-expert results expose the distance heatmap and weighted-total bars with one guide and Info per chart. Relative distances and unbounded weighted totals retain their own scales. |
+| Summary, Interpretation and history | PASS — focused tests cover up to three distinct findings, sparse/flat and tied outcomes, grounded weighted contributions, historical fallback and unchanged ranks. Unverified evidence produces no inferred charts or findings. Comparison keeps executions and scales independent. |
+| Experimental Lab | PENDING — weight preview is scientifically possible for redistributable weights, but the existing Lab opt-in, preview and save contracts are model-specific. EDAS has no supported entitlement or save contract. Enabling the full workflow requires changes to the restricted guards or creation/save lifecycle. Read-only sensitivity works independently. |
+| Pilot regressions | PASS — 110 native Borda, TOPSIS and VIKOR tests passed, with one HTTP test deselected. Backend non-Mongo pilot selections passed 27 tests. FAIL — the broader frontend run had 109 passes and four VIKOR failures, all reproduced on the unchanged `e8ab94f5` baseline. The final focused EDAS UI suite passed 13 tests. |
+| Synthetic browser demo | PASS — the isolated static demo built successfully at `/tmp/dss4-edas-f2.z6z5mQ/Frontend/dist/index.html` using native synthetic fixtures. N/A — interactive browser, responsive and theme checks remain with the root reviewer because browser access was unavailable in this sandbox. |
+
+The scratch demo source is `/tmp/dss4-edas-f2.z6z5mQ/Frontend/demo.jsx`.
+Its mocked sensitivity responses use only synthetic fixtures. No production,
+shared data, deployment or publication was used. No generic/save guard or
+create/resolve/scenario flow was changed.
+
+### Independent integration review
+
+- 31 focused native/API tests passed, including the synchronous execution
+  contract when run outside the restrictive test sandbox with temporary cache.
+- 36 frontend tests passed in the isolated copy after verifying that all
+  changed frontend files matched the workspace (13 EDAS, 23 relationships).
+- The real synthetic EDAS demo (Lab off) was checked at 390 px: changing
+  Reliability to Cost and pressing End exposed the exact weight-one sample.
+  Estación Norte 1, Somera 0.7142857142857143, Vega Sur 0.4444444444444444,
+  Mirador 0. The four existing synthetic containers were healthy and local
+  frontend returned 200. This is not a full desktop/theme/comparison check.
+- Opt-in Lab and dedicated EDAS save are applicable but pending; no contract
+  was opened and no save was attempted. Persistence integration for this
+  patch, full visual acceptance and publication are not claimed.

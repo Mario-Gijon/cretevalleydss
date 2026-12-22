@@ -2,6 +2,7 @@ from registry.model_definition import ModelDefinition
 from schemas.model_requests import GenericModelExecutionRequest
 from .executor import execute_aras
 from .examples import ARAS_REQUEST_EXAMPLES, ARAS_RESPONSE_EXAMPLES
+from registry.experimental_lab import NUMERIC_ARAS_WEIGHTS
 
 MODEL_DEFINITION = ModelDefinition(
     api_model_key="aras",
@@ -31,6 +32,7 @@ MODEL_DEFINITION = ModelDefinition(
     uses_expert_weights=False,
     uses_fuzzy_criteria_weights=False,
     uses_criterion_types=True,
+    experimental_lab_capability=NUMERIC_ARAS_WEIGHTS,
     supported_expression_domains=[
         {"typeKey": "numericContinuous"},
         {"typeKey": "numericDiscrete"},

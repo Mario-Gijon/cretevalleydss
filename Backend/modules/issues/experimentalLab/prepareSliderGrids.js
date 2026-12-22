@@ -7,6 +7,8 @@ import { baseEntry } from "./labRepository.js";
 import { buildTopsisSliderCurve } from "./topsisSliderCurve.js";
 import { loadVikorBase } from "./vikorStrategyService.js";
 import { resolveVikorWeightsStrategy } from "./vikorStrategyContract.js";
+import { tryPreparePrivateWeightGrid } from "./privateWeightGrid.js";
+import { hasPrivateWeightAdapter } from "./privateWeightModelRegistry.js";
 import { claimSliderGrid, finishSliderGrid, SLIDER_GRID_LIMITS as L } from "./sliderGridRepository.js";
 
 export function vikorCriterionWeights(weights, index, value) {
@@ -63,6 +65,7 @@ export async function buildVikorSliderGrids(base, plan, calculate) {
 // in the derived collection and never invalidate the official result.
 export async function tryPrepareSliderGrids({ issue, dependencies = {} }) {
   const model = issue.apiModelKey;
+  if (hasPrivateWeightAdapter(model)) return tryPreparePrivateWeightGrid({ issue, dependencies });
   if (hasWaspasExperiments(issue.experimentalLabCapability)) {
     if (issue.enableExperimentalLab !== true) return;
     try {

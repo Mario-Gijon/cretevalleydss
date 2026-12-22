@@ -11,6 +11,7 @@ import { IssueLabSliderGrid } from "../../../models/IssueLabSliderGrids.js";
 import { Participation } from "../../../models/Participations.js";
 import { readVikorStrategyLab, previewVikorStrategy, readVikorWeightSensitivity, readVikorWeightsLab, previewVikorWeights } from "../../../modules/issues/experimentalLab/vikorStrategyService.js";
 import { createVikorLabIssueScenario } from "../../../modules/issues/scenarios/createLabIssueScenario.js";
+import { removeIssueScenario } from "../../../modules/issues/scenarios/removeIssueScenario.js";
 import { tryPrepareSliderGrids } from "../../../modules/issues/experimentalLab/prepareSliderGrids.js";
 import { buildScenarioCompatibilityMetadata } from "../../../modules/issues/scenarios/validateScenarioModelCompatibility.js";
 import { serializeScenarios } from "../../../modules/issues/finished/finishedPayload/serializers/serializeScenarios.js";
@@ -91,7 +92,7 @@ describe("VIKOR strategy scenario", () => {
     expect(await IssueScenario.countDocuments()).toBe(0);
     expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(original);
   });
-  it("saves only an owner-confirmed combined vector and preserves every official representation", async () => {
+  it("saves only an actor-confirmed combined vector and preserves every official representation", async () => {
     const f = await setup(2, { weightsLab: true, duplicateWeights: true });
     const expert = await createConfirmedUser();
     await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });
@@ -99,16 +100,17 @@ describe("VIKOR strategy scenario", () => {
     const stage = await IssueStageResult.findById(f.stageId).lean();
     const lab = await readVikorWeightsLab(f.auth);
     expect(lab.canSave).toBe(true);
-    expect((await readVikorWeightsLab({ ...f.auth, userId: expert._id })).canSave).toBe(false);
+    expect((await readVikorWeightsLab({ ...f.auth, userId: expert._id })).canSave).toBe(true);
     const input = { v: .85, weights: [.2, .7, .1] };
     const preview = (userId) => previewVikorWeights({ ...f.auth, userId,
       body: { base: lab.base, input }, dependencies: { httpClient: f.httpClient } });
-    expect((await preview(expert._id)).previewToken).toBeNull();
+    const expertPreview = await preview(expert._id);
+    expect(expertPreview.previewToken).toBeTruthy();
     const confirmed = await preview(f.auth.userId);
     expect(confirmed.ranking[0].id).toBe("a2");
     const body = { ...f.body, experimentalLab: { version: 3, base: lab.base, input,
       hash: confirmed.hash, previewToken: confirmed.previewToken, requestId: randomUUID() } };
-    await expect(save(f, { body, userId: expert._id })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(save(f, { body, userId: expert._id })).rejects.toMatchObject({ statusCode: 409 });
     const borrowed = clone(body); borrowed.experimentalLab.input.weights = [.3, .6, .1];
     await expect(save(f, { body: borrowed })).rejects.toMatchObject({ statusCode: 409 });
     const scored = clone(body); scored.experimentalLab.input.scores = [1, 0, 0];
@@ -133,6 +135,11 @@ describe("VIKOR strategy scenario", () => {
     expect(await IssueExecutionAttempt.findById(f.attemptId).lean()).toEqual(original);
     expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(stage);
     expect(await IssueScenario.countDocuments()).toBe(1);
+    const expertBody = clone(body);
+    expertBody.experimentalLab.previewToken = expertPreview.previewToken;
+    const expertSave = await save(f, { body: expertBody, userId: expert._id });
+    expect(expertSave.scenarioId).not.toBe(saved.scenarioId);
+    expect(await IssueScenario.findById(expertSave.scenarioId).lean()).toMatchObject({ createdBy: expert._id });
     await Issue.updateOne({ _id: f.issue._id }, { $set: { enableExperimentalLab: false } });
     await expect(preview(f.auth.userId)).rejects.toMatchObject({ statusCode: 409 });
     await expect(readVikorStrategyLab(f.auth)).rejects.toMatchObject({ statusCode: 409 });
@@ -162,7 +169,7 @@ describe("VIKOR strategy scenario", () => {
     await expect(read(expert._id, { criterionId: "unknown" })).rejects.toMatchObject({ statusCode: 400 });
     await expect(read(expert._id, { executionAttemptId: "0".repeat(24) })).rejects.toMatchObject({ statusCode: 409 });
     await expect(read(expert._id, { snapshotHash: "0".repeat(64) })).rejects.toMatchObject({ statusCode: 409 });
-    await expect(readVikorStrategyLab({ ...f.auth, userId: expert._id })).rejects.toMatchObject({ statusCode: 403 });
+    expect((await readVikorStrategyLab({ ...f.auth, userId: expert._id })).base).toEqual(f.read.base);
     expect(client.post).toHaveBeenCalledOnce();
     expect(await IssueStageResult.findById(f.stageId).lean()).toEqual(before);
     expect(await IssueExecutionAttempt.findById(f.attemptId).lean()).toEqual(attempt);
@@ -229,13 +236,13 @@ describe("VIKOR strategy scenario", () => {
     expect(f.generateAnalysis).toHaveBeenCalledOnce();
   });
 
-  it("requires the owner, a finished VIKOR issue and an applied exact official attempt", async () => {
+  it("requires issue access, a finished VIKOR issue and an applied exact official attempt", async () => {
     const f = await setup(), stranger = await createConfirmedUser(), expert = await createConfirmedUser();
     await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });
-    for (const userId of [stranger._id, expert._id]) {
-      await expect(readVikorStrategyLab({ ...f.auth, userId })).rejects.toMatchObject({ statusCode: 403 });
-      await expect(save(f, { userId })).rejects.toMatchObject({ statusCode: 403 });
-    }
+    await expect(readVikorStrategyLab({ ...f.auth, userId: stranger._id })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(save(f, { userId: stranger._id })).rejects.toMatchObject({ statusCode: 403 });
+    expect((await readVikorStrategyLab({ ...f.auth, userId: expert._id })).base).toEqual(f.read.base);
+    await expect(save(f, { userId: expert._id })).rejects.toMatchObject({ statusCode: 409 });
     await Issue.updateOne({ _id: f.issue._id }, { $set: { active: true } });
     await expect(save(f)).rejects.toMatchObject({ statusCode: 409 });
     await Issue.updateOne({ _id: f.issue._id }, { $set: { active: false, apiModelKey: "topsis" } });
@@ -330,6 +337,9 @@ describe("VIKOR strategy scenario", () => {
     expect(await save(f)).toEqual(result);
     expect(await IssueScenario.countDocuments()).toBe(1);
     expect(f.httpClient.post).toHaveBeenCalledTimes(2);
+    await removeIssueScenario({ scenarioId: result.scenarioId, userId: f.auth.userId });
+    await expect(save(f)).rejects.toMatchObject({ code: "LAB_SCENARIO_RESTART" });
+    expect(await IssueScenario.countDocuments()).toBe(0);
   });
 
   it("keeps the ordinary v2 scenario guard closed", () => {

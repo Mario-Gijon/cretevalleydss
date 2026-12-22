@@ -1,38 +1,6 @@
 // Verify the ID-keyed MARCOS snapshot, including the continuous extension.
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const gcd = (a, b) => b ? gcd(b, a % b) : a < 0n ? -a : a;
-const fraction = (n, d = 1n) => {
-  if (!d) throw new RangeError("Zero denominator");
-  if (d < 0n) { n = -n; d = -d; }
-  const g = gcd(n, d);
-  return [n / g, d / g];
-};
-const add = ([a,b],[c,d]) => fraction(a*d+c*b,b*d);
-const mul = ([a,b],[c,d]) => fraction(a*c,b*d);
-const div = ([a,b],[c,d]) => fraction(a*d,b*c);
-const cmp = ([a,b],[c,d]) => a*d < c*b ? -1 : a*d > c*b ? 1 : 0;
-const sum = (values) => values.reduce(add, [0n,1n]);
-const encode = ([n,d]) => String(n) + "/" + String(d);
-function parseRatio(s) {
-  if (typeof s !== "string" || s.length > 8192 || !/^-?\d+\/[1-9]\d*$/.test(s)) throw new TypeError("Invalid ratio");
-  return fraction(...s.split("/").map(BigInt));
-}
-function fromNumber(v) {
-  if (!Number.isFinite(v)) throw new TypeError("Invalid number");
-  const [mantissa, exponent = "0"] = String(v).toLowerCase().split("e");
-  const [whole, part = ""] = mantissa.split(".");
-  const power = Number(exponent) - part.length;
-  const n = BigInt(whole + part);
-  return power >= 0 ? fraction(n * 10n**BigInt(power)) : fraction(n, 10n**BigInt(-power));
-}
-function approximate([n,d]) {
-  if (!n) return 0;
-  const sign = n < 0n ? -1 : 1, ns = String(n < 0n ? -n : n), ds = String(d);
-  const mantissa = (s) => Number(s[0] + "." + s.slice(1, 16));
-  return sign * Number((mantissa(ns)/mantissa(ds)) + "e" + (ns.length-ds.length));
-}
-const close = (v, r) => Number.isFinite(v) && Math.abs(v - approximate(r)) <=
-  Math.max(Number.MIN_VALUE, Math.abs(approximate(r)) * 4e-15);
+import { add, mul, div, cmp, sum, encode, parseRatio, fromNumber, close } from "../shared/exactRational.js";
 const ids = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string" && x) && new Set(v).size === v.length;
 const vector = (v, n, f) => Array.isArray(v) && v.length === n && v.every(f);
 const matrix = (v, n, m, f) => vector(v, n, (r) => vector(r, m, f));

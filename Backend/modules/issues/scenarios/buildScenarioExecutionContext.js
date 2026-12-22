@@ -6,10 +6,9 @@ import {
 } from "../shared/ordering.js";
 import {
   createBadRequestError,
-  createForbiddenError,
   createInternalError,
 } from "../../../utils/common/errors.js";
-import { sameId, toIdString } from "../../../utils/common/ids.js";
+import { toIdString } from "../../../utils/common/ids.js";
 import {
   buildExpressionDomainAssignmentsByCriterionIdOrThrow,
 } from "../../expressionDomains/buildIssueDomainConfig.js";
@@ -23,7 +22,8 @@ import { getTargetScenarioModelOrThrow } from "./loadScenarioTargetModel.js";
 import { resolveAlternativeResultOrThrow } from "./loadScenarioEvaluationData.js";
 import { validateEvaluationCoverageOrThrow } from "./validateScenarioEvaluationCoverage.js";
 import { buildScenarioParametersOrThrow } from "./resolveScenarioModelParameters.js";
-import { getIssueByIdOrThrow } from "../shared/queries.js";
+import { assertUserCanAccessIssue, getIssueByIdOrThrow } from "../shared/queries.js";
+import { requireScenarioActor } from "./privateScenarioAccess.js";
 import { buildExpertWeightSnapshotOrThrow } from "../shared/expertWeights.js";
 import {
   getStageExpertWeights,
@@ -210,9 +210,8 @@ export const buildScenarioExecutionContext = async ({
     lean: false,
   });
 
-  if (!sameId(issue.ownerId, userId)) {
-    throw createForbiddenError("Not authorized: only owner can create scenarios");
-  }
+  requireScenarioActor(userId);
+  await assertUserCanAccessIssue({ issue, userId });
 
   const targetModel = await getTargetScenarioModelOrThrow({ targetModelId });
   const targetRuntimeSnapshot = buildTargetModelRuntimeSnapshotOrThrow(targetModel);

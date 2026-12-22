@@ -212,7 +212,7 @@ describe("VIKOR Lab opt-in", () => {
         available: true, sourcePhase: 0, attemptId: "attempt", v: official.v, compromise: { status: "verified" },
         items: ids.map((id, i) => ({ id, name: id, s: official.s[i], r: official.r[i], q: official.q[i] })),
       } } } } };
-    render(<AuthContext.Provider value={{ value: { id: "participant" } }}>
+    render(<AuthContext.Provider value={{ value: null }}>
       <FinishedIssueDialogContext.Provider value={{ dialog: { payload: { issue: { id: "issue", owner: { id: "owner" } } } } }}>
         <VikorLabSection execution={value} />
       </FinishedIssueDialogContext.Provider>
@@ -225,10 +225,11 @@ describe("VIKOR Lab opt-in", () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
-  it("keeps the existing read-only preview for non-owners", () => {
+  it("offers a verified preview and private save to a participant", async () => {
     render(page("participant"));
     expect(screen.getByRole("spinbutton", { name: "Strategy coefficient (v)" })).toHaveValue(.75);
-    expect(screen.queryByRole("button", { name: "Save scenario" })).not.toBeInTheDocument();
-    expect(api.read).not.toHaveBeenCalled();
+    await screen.findByRole("table", { name: "Experimental result ranking" });
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeInTheDocument();
+    expect(api.read).toHaveBeenCalled();
   });
 });

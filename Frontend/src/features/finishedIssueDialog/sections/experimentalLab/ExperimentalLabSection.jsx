@@ -11,6 +11,7 @@ import { previewCriterionWeights, readSensitivityContract, validSensitivityEntry
 import { parseLabWeight, parseLabWeights } from "./labWeights.js";
 import ExperimentalLabPanel from "./ExperimentalLabPanel.jsx";
 import { useLabSliderPreview } from "./useLabSliderPreview.js";
+import { makeRankingDecoration } from "../dashboard/logic/selectRankingDecoration.js";
 import { readTopsisCurve, sameLabBase, trustedTopsisDecoration } from "./topsisSliderPreview.js";
 import { formatLabScore } from "./labPresentation.js";
 
@@ -37,11 +38,11 @@ function newRequestId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onReload }) {
+export function LabEditor({ issue, data, suppliedContract, transport, refreshPayload, showSnackbarAlert, onReload }) {
   const { value: account } = useAuthContext();
-  const contract = useMemo(() => readSensitivityContract(data, {
+  const contract = useMemo(() => suppliedContract ?? readSensitivityContract(data, {
     criteria: data.criterionNames, alternatives: data.alternativeNames,
-  }), [data]);
+  }), [data, suppliedContract]);
   const [mode, setMode] = useState("single");
   const [index, setIndex] = useState(0);
   const [single, setSingle] = useState("");
@@ -70,26 +71,28 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     if (!contract) return null;
     const currentWeight = parseLabWeight(single);
     const vector = mode === "single"
-      ? currentWeight === null ? null : previewCriterionWeights(contract.base.weights, index, currentWeight)
-      : parseLabWeights(values);
+      ? currentWeight === null ? null : (transport?.singleWeights
+        ? transport.singleWeights(contract, index, currentWeight) : previewCriterionWeights(contract.base.weights, index, currentWeight))
+      : parseLabWeights(values) ?? (values.every((v, i) => parseLabWeight(v) === contract.base.weights[i]) ? [...contract.base.weights] : null);
     if (!vector) return null;
     const input = mode === "single" ? { criterionId: contract.criterionIds[index], weight: currentWeight }
       : { weights: contract.criterionIds.map((criterionId, i) => ({ criterionId, weight: vector[i] })) };
     return { input, vector, key: JSON.stringify([contract.token.snapshotHash, input]) };
-  }, [contract, mode, index, single, values]);
+  }, [contract, mode, index, single, values, transport]);
   const vector = spec?.vector ?? null;
   const preview = useLabSliderPreview({
     scope: contract ? JSON.stringify(contract.token) : null,
     inputKey: spec?.key ?? null, input: spec?.input, enabled: !!spec,
-    initialConfirmed: spec && spec.vector.every((w, i) => w === contract.base.weights[i]) ? contract.base : null,
-    curveKey: mode === "single" && contract && spec ? contract.criterionIds[index] : null,
+
+    curveKey: mode === "single" && (!transport || transport.loadCurve) && contract && spec ? contract.criterionIds[index] : null,
     loadCurve: async (criterionId, signal) => {
+      if (transport?.loadCurve) return transport.loadCurve(issue.id, contract, criterionId, signal);
       const response = await experimentalLabClient.sliderCurve(issue.id, contract.token, criterionId, signal);
       if (response?.status === 409) return { status: "stale", message: response.message };
       return response?.success ? readTopsisCurve(response.data, contract, index) : null;
     },
-    readCurve: (grid, input) => grid.get(input?.weight) ?? null,
-    confirm: async (input, signal) => {
+    readCurve: (grid, input) => grid.get?.(input?.weight) ?? null,
+    confirm: transport ? (input, signal) => transport.confirm(issue.id, contract, input, signal) : async (input, signal) => {
       const response = await experimentalLabClient.preview(issue.id, contract.token, input, signal);
       const entry = response?.data?.entry;
       const expected = input.criterionId
@@ -100,10 +103,11 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
       if (!response?.success || response.data?.status !== "ready" || !sameLabBase(response.data?.base, contract.token)
         || JSON.stringify(response.data?.input) !== JSON.stringify(input) || response.data.hash !== entry?.hash || !matches)
         return { status: response?.status === 409 ? "stale" : "error", message: response?.message };
-      return { status: "ready", value: entry };
+      if (typeof response.data.confirmationToken !== "string" || !response.data.confirmationToken) return { status: "error" };
+      return { status: "ready", value: { ...entry, confirmationToken: response.data.confirmationToken } };
     },
   });
-  const result = preview.display || contract?.base;
+  const result = preview.display || (contract?.base?.ranking ? contract.base : null);
   const status = preview.status;
   const message = preview.message;
 
@@ -120,7 +124,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     if (saveLock.current || status !== "ready" || !preview.confirmed || !spec || !name.trim()) return;
     const payload = {
       targetModelId: contract.token.modelId, scenarioName: name.trim(), scenarioDescription: description.trim(),
-      experimentalLab: { version: 1, base: contract.token, hash: preview.confirmed.hash,
+      experimentalLab: { version: 1, base: contract.token, hash: preview.confirmed.hash, confirmationToken: preview.confirmed.confirmationToken,
         input: { weights: contract.criterionIds.map((criterionId, i) => ({ criterionId, weight: preview.confirmed.weights[i] })) } },
     };
     const fingerprint = JSON.stringify(payload);
@@ -132,12 +136,19 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     const requestId = request.current.id;
     saveLock.current = true; setSaving(true); setSaveMessage(""); setSaveRestart(false);
     try {
-      const response = await createIssueScenario({ issueId: issue.id, ...payload,
-        experimentalLab: { ...payload.experimentalLab, requestId } });
+      const body = { ...payload, experimentalLab: { ...payload.experimentalLab, requestId } };
+      const response = transport ? await transport.save(issue.id, body) : await createIssueScenario({ issueId: issue.id, ...body });
       if (!alive.current) return;
       if (!response?.success) {
         setSaveMessage(response?.message || "The scenario could not be saved.");
         setSaveRestart(response?.error?.code === "LAB_SCENARIO_RESTART");
+        if (transport && response?.error?.code === "LAB_BASE_STALE") {
+          request.current = null; onReload?.(); return;
+        }
+        if (["LAB_PREVIEW_STALE", "LAB_BASE_STALE"].includes(response?.error?.code)) {
+          request.current = null;
+          preview.retry();
+        }
       } else if (response.data?.status === "pending") {
         setSaveMessage("Save is pending. Retry to check the same request.");
       } else if (response.data?.scenarioId) {
@@ -151,7 +162,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
       if (alive.current) setSaving(false);
     }
   };
-  const canSave = account?.id === issue.owner?.id;
+  const canSave = Boolean(account?.id && issue?.id);
   const ranking = result ? result.ranking.map((i) => ({
     id: contract.alternativeIds[i], name: contract.alternatives[i], position: result.ranks[i], score: result.scores[i],
   })) : null;
@@ -160,7 +171,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
   return <ExperimentalLabPanel>
     <Stack component="section" aria-label="Inputs" spacing={1.5} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Inputs</Typography>
-      {data.status === "partial" && <Alert severity="info">Some sampled results are unavailable. You can still edit weights for an exact experiment.</Alert>}
+      {data?.status === "partial" && <Alert severity="info">Some sampled results are unavailable. You can still edit weights for an exact experiment.</Alert>}
       <ToggleButtonGroup exclusive size="small" color="experimentalLab" value={mode} aria-label="Weight editing mode"
         onChange={(_, next) => { if (next && !saving) reset(index, next); }}>
         <ToggleButton value="single">One criterion</ToggleButton><ToggleButton value="vector">Full vector</ToggleButton>
@@ -173,7 +184,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
         <WeightField label="Weight (0–1)" value={single} disabled={saving} onChange={(e) => { dirty(); setSingle(e.target.value); }} />
         <Slider color="experimentalLab" aria-label="Criterion weight" min={0} max={1} step={0.01} value={weight ?? 0} disabled={saving}
           onChange={(_, value) => { dirty(); setSingle(String(value)); }} {...preview.sliderProps} />
-        <Typography variant="body2" color="text.secondary">Other weights are redistributed proportionally to their base values.</Typography>
+        <Typography variant="body2" color="text.secondary">{transport?.redistributionText ?? "Other weights are redistributed proportionally to their base values."}</Typography>
       </Stack> : <Stack spacing={1}>
         <Typography variant="body2" color="text.secondary">Edit each weight directly. The full vector must sum to 1.</Typography>
         {contract.criteria.map((label, i) => <Box key={contract.criterionIds[i]} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "minmax(120px, 1fr) minmax(100px, 2fr)" }, alignItems: "center", gap: 1 }}>
@@ -203,6 +214,7 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
     <Stack component="section" aria-label="Experimental result" spacing={1} sx={{ borderTop: "1px solid", borderColor: "divider", pt: 2 }}>
       <Typography variant="h6" component="h3">Experimental Result</Typography>
       <Box aria-live="polite">
+        {preview.curveGap && <Typography color="text.secondary">This weight has no defined result. The previous ranking is shown.</Typography>}
         {status === "loading" && !ranking && <Typography color="text.secondary">
           {preview.interacting ? "Release to confirm these weights." : "Waiting for a confirmed result."}
         </Typography>}
@@ -217,8 +229,10 @@ export function LabEditor({ issue, data, refreshPayload, showSnackbarAlert, onRe
       {ranking && <Box>
         {!result.discriminates && <Alert severity="info">These weights do not distinguish the alternatives.</Alert>}
         <FinalResultRanking ranking={ranking.map((r) => ({ ...r, formattedScore: formatLabScore(r.score) }))}
-          scale="unit" unitLabel="C" decoration={trustedTopsisDecoration(ranking)} label="Experimental result ranking" />
+          scale="unit" unitLabel={transport?.unitLabel ?? "C"} decoration={transport ? makeRankingDecoration(ranking, ranking.map(r => r.position)) : trustedTopsisDecoration(ranking)} label="Experimental result ranking" />
       </Box>}
+      {preview.curveSource === "unavailable" && <Typography variant="caption" color="text.secondary">Exact samples are unavailable. Individual weights are confirmed on demand.</Typography>}
+      {preview.curveSource === "on-demand" && <Typography variant="caption" color="text.secondary">Samples were calculated on demand.</Typography>}
       {preview.curveSource === "legacy" && <Typography variant="caption" color="text.secondary">
         No stored grid was available. This curve was calculated on demand.
       </Typography>}

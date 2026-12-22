@@ -79,7 +79,7 @@ export default function VikorLabSection({ execution }) {
   const dialog = useContext(FinishedIssueDialogContext);
   const issue = dialog?.dialog?.payload?.issue;
   if (!contract) return <Alert severity="info">Verified VIKOR sensitivity is unavailable.</Alert>;
-  const saveContext = issue?.id && account?.id && account.id === issue.owner?.id
+  const saveContext = issue?.id && account?.id
     ? { issueId: issue.id, refreshPayload: dialog?.lab?.refreshPayload, showSnackbarAlert: dialog?.lab?.showSnackbarAlert } : null;
   const weightsEnabled = issue?.enableExperimentalLab === true && issue?.experimentalLabCapability?.version === 1
     && issue.experimentalLabCapability.contract === "vikorNumericWeightsV1";

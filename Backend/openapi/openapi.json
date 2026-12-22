@@ -4724,7 +4724,7 @@
           "Issues"
         ],
         "summary": "Lista los escenarios creados para un issue",
-        "description": "Devuelve los escenarios asociados al issue.\nRequiere un access token válido.\n",
+        "description": "Devuelve los escenarios propios del usuario autenticado si tiene acceso al issue.\nRequiere un access token válido.\n",
         "security": [
           {
             "bearerAuth": []
@@ -4793,7 +4793,7 @@
           "Issues"
         ],
         "summary": "Crea un escenario de simulación para un issue",
-        "description": "Crea un escenario de simulación asociado al issue.\nRequiere un access token válido.\n",
+        "description": "Crea un escenario privado del usuario autenticado si tiene acceso al issue.\nRequiere un access token válido.\n",
         "security": [
           {
             "bearerAuth": []
@@ -4898,7 +4898,7 @@
           "Issues"
         ],
         "summary": "Obtiene un escenario por su id",
-        "description": "Devuelve el detalle de un escenario concreto.\nRequiere un access token válido.\n",
+        "description": "Devuelve el escenario si pertenece al usuario autenticado y este tiene acceso al issue.\nRequiere un access token válido.\n",
         "security": [
           {
             "bearerAuth": []
@@ -4961,7 +4961,7 @@
           "Issues"
         ],
         "summary": "Elimina un escenario",
-        "description": "Elimina un escenario si el usuario actual es su creador\no administrador del issue asociado.\nRequiere un access token válido.\n",
+        "description": "Elimina el escenario si pertenece al usuario autenticado y este tiene acceso al issue.\nRequiere un access token válido.\n",
         "security": [
           {
             "bearerAuth": []

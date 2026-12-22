@@ -94,6 +94,16 @@ describe("createIssuePayload", () => {
     },
   ];
 
+  it("only sends EDAS Lab opt-in for the registered model", () => {
+    const model = { ...complexCreateIssueModelFixture, apiModelKey: "edas",
+      experimentalLabCapability: { version: 1, contract: "edasNumericWeightsV1" } };
+    const build = selectedModel => buildCreateIssueRequestPayload(buildPayloadInput({
+      selectedModel, allData: { enableExperimentalLab: true },
+    }));
+    expect(build(model).payload.enableExperimentalLab).toBe(true);
+    expect(build({ ...model, apiModelKey: "other" }).payload.enableExperimentalLab).toBe(false);
+  });
+
   it("builds the expected payload for a valid create-issue request", () => {
     const result = buildCreateIssueRequestPayload(buildPayloadInput());
 
@@ -101,6 +111,7 @@ describe("createIssuePayload", () => {
     expect(result.payload).toEqual({
       issueName: "Budget planning",
       issueDescription: "Detailed issue summary",
+      enableExperimentalLab: false,
       selectedModel: complexCreateIssueModelFixture,
       selectedModelId: "model-complex",
       isConsensus: true,

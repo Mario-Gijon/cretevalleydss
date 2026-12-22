@@ -14,13 +14,13 @@ const wizardFields = new Set([
   "isConsensus", "alternatives", "criteria", "addedExperts", "expertWeights",
   "expertWeightsCustomized", "issueName", "issueDescription", "expressionDomainConfig",
   "paramValues", "criteriaWeightingConfig", "closureDate", "consensusMaxPhases",
-  "consensusThreshold", "simulateConsensus",
+  "consensusThreshold", "simulateConsensus", "enableExperimentalLab",
 ]);
 const submissionFields = new Set([
   "selectedModelId", "inputContractVersion", "isConsensus", "alternatives", "criteria", "addedExperts", "issueName",
   "issueDescription", "expressionDomainConfig", "paramValues", "criteriaWeightingConfig",
   "criteriaWeightingParameters", "closureDate", "consensusMaxPhases", "consensusThreshold",
-  "simulateConsensus",
+  "simulateConsensus", "enableExperimentalLab",
 ]);
 const privateKey = /^(?:\$|__proto__$|constructor$|prototype$|password$|authorization$|cookie$|jwt$|secret$|api[_-]?key$|(?:access|refresh)[_-]?token$)/i;
 
@@ -51,6 +51,9 @@ function validateFields(value, allowedFields, label) {
     throw invalid(`The ${label} contains unsupported fields.`);
   }
   validateContent(value);
+  if (Object.hasOwn(value, "enableExperimentalLab") && typeof value.enableExperimentalLab !== "boolean") {
+    throw invalid("Invalid Experimental Lab selection.");
+  }
 }
 
 function validateGis(data) {

@@ -1,3 +1,4 @@
+import { redactScenarioReferences } from "../../../scenarios/privateScenarioAccess.js";
 import { cloneSerializable, toIsoOrNull, toNullableId, toRequiredId } from "./serializers.shared.js";
 import { resolveModelPaperUrl } from "./modelPaperUrl.js";
 
@@ -5,7 +6,7 @@ const serializeCreator = (creator) => creator ? {
   id: toRequiredId(creator, "scenario creator"), name: creator.name ?? null, email: creator.email ?? null,
 } : null;
 
-const serializePhaseResult = (phaseResult) => ({
+const serializePhaseResult = (phaseResult) => redactScenarioReferences({
   phase: phaseResult.phase,
   source: {
     stageResult: toNullableId(phaseResult.source?.stageResult),
@@ -34,7 +35,7 @@ export const serializeScenarios = ({ scenarios }) => scenarios.map((scenario) =>
     name: scenario.targetModel.name,
     paperUrl: resolveModelPaperUrl(scenario.targetModel),
   },
-  config: cloneSerializable(scenario.config, {}),
+  config: redactScenarioReferences(cloneSerializable(scenario.config, {})),
   phaseResults: scenario.phaseResults
     .slice()
     .sort((left, right) => left.phase - right.phase)

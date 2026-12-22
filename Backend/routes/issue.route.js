@@ -44,10 +44,16 @@ import { readArasWeightSensitivity } from "../modules/issues/aras/arasSensitivit
 import { readEdasWeightSensitivity } from "../modules/issues/edas/edasSensitivity.js";
 import { createVikorLabIssueScenario } from "../modules/issues/scenarios/createLabIssueScenario.js";
 import { createWaspasLabScenario } from "../modules/issues/scenarios/createWaspasLabScenario.js";
+import { loadEdasWeights, previewEdasWeights } from "../modules/issues/experimentalLab/edasWeightsService.js";
+import { createEdasLabScenario } from "../modules/issues/scenarios/createEdasLabScenario.js";
+import { readPrivateWeightGrid, getPrivateWeightCurve, officialPrivateWeightEntry } from "../modules/issues/experimentalLab/privateWeightGrid.js";
+import { loadPrivateWeights, previewPrivateWeights } from "../modules/issues/experimentalLab/privateWeightsService.js";
+import { createPrivateWeightScenario } from "../modules/issues/scenarios/createPrivateWeightScenario.js";
 
 const router = Router();
 
 router.use(requireToken);
+router.use((_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
 
 router.get("/models", asyncHandler(modelsInfo));
 
@@ -92,6 +98,42 @@ router.get("/finished/:id/edas/weight-sensitivity", asyncHandler(async (req, res
   sendSuccess(res, "EDAS weight sensitivity fetched", await readEdasWeightSensitivity({
     issueId: req.params.id, userId: req.uid, query: req.query,
   }))));
+router.get("/finished/:id/experimental-lab/edas", asyncHandler(async (req, res) => {
+  const base = await loadEdasWeights({ issueId: req.params.id, userId: req.uid });
+  return sendSuccess(res, "EDAS Lab fetched", { base: base.token, hash: base.vector.hash,
+    weights: base.criterionIds.map((criterionId, i) => ({ criterionId, weight: base.baseWeights[i] })),
+    alternativeIds: base.alternativeIds, official: officialPrivateWeightEntry(base), grid: await readPrivateWeightGrid("edas", base) });
+}));
+router.post("/finished/:id/experimental-lab/edas/preview", asyncHandler(async (req, res) =>
+  sendSuccess(res, "EDAS preview calculated", await previewEdasWeights({ issueId: req.params.id, userId: req.uid, body: req.body }))));
+router.post("/finished/:id/experimental-lab/edas/scenario", asyncHandler(async (req, res) => {
+  const result = await createEdasLabScenario({ issueId: req.params.id, userId: req.uid, body: req.body });
+  if (result.status === "pending") res.set("Retry-After", "2");
+  return sendSuccess(res, "EDAS scenario", result, result.status === "pending" ? 202 : 201);
+}));
+router.post("/finished/:id/experimental-lab/edas/slider-curve", asyncHandler(async (req, res) =>
+  sendSuccess(res, "EDAS weight samples", await getPrivateWeightCurve("edas", { issueId: req.params.id, userId: req.uid, body: req.body }))));
+// Fixed routes bind the model on the server. No request field selects an adapter.
+for (const model of ["aras", "marcos"]) {
+  const path = `/finished/:id/experimental-lab/${model}`;
+  router.get(path, asyncHandler(async (req, res) => {
+    const base = await loadPrivateWeights(model, { issueId: req.params.id, userId: req.uid });
+    return sendSuccess(res, "Private weight Lab fetched", { base: base.token, hash: base.vector.hash,
+      weights: base.criterionIds.map((criterionId, i) => ({ criterionId, weight: base.baseWeights[i] })),
+      alternativeIds: base.alternativeIds, official: officialPrivateWeightEntry(base), grid: await readPrivateWeightGrid(model, base) });
+  }));
+  router.post(path + "/slider-curve", asyncHandler(async (req, res) =>
+    sendSuccess(res, "Private weight samples", await getPrivateWeightCurve(model, { issueId: req.params.id, userId: req.uid, body: req.body }))));
+  router.post(path + "/preview", asyncHandler(async (req, res) =>
+    sendSuccess(res, "Private weight preview calculated", await previewPrivateWeights(model, {
+      issueId: req.params.id, userId: req.uid, body: req.body,
+    }))));
+  router.post(path + "/scenario", asyncHandler(async (req, res) => {
+    const result = await createPrivateWeightScenario(model, { issueId: req.params.id, userId: req.uid, body: req.body });
+    if (result.status === "pending") res.set("Retry-After", "2");
+    return sendSuccess(res, "Private weight scenario", result, result.status === "pending" ? 202 : 201);
+  }));
+}
 router.get("/finished/:id/experimental-lab/waspas", asyncHandler(async (req, res) =>
   sendSuccess(res, "WASPAS experiments fetched", await readWaspasExperiments({ issueId: req.params.id, userId: req.uid }))));
 router.post("/finished/:id/experimental-lab/waspas/preview", asyncHandler(async (req, res) =>

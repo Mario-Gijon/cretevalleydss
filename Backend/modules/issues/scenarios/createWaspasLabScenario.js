@@ -69,13 +69,14 @@ export function normalizeWaspasScenario(data, base, variant, expected) {
 async function finish(attempt, generateAnalysis) {
   const meta = attempt.modelContext.labScenario, input = attempt.request.executionInput;
   try {
-    const current = await loadWaspasExperiment({ issueId: String(attempt.issue), userId: String(attempt.actorUser), ownerOnly: true });
+    const current = await loadWaspasExperiment({ issueId: String(attempt.issue), userId: String(attempt.actorUser) });
     assertBaseToken(current.token, meta.base);
   } catch (error) {
     await markExecutionApplicationFailed({ attemptId: attempt._id, error });
     throw error;
   }
   const scenario = await persistScenarioRuns({
+    actorId: attempt.actorUser,
     fields: { _id: meta.scenarioId, issue: attempt.issue, createdBy: attempt.actorUser, targetModel: meta.base.modelId,
       name: meta.name, description: meta.description, config: {
         parameterOverrides: { weights: clone(input.modelParameters.weights), lambda: meta.lambda },
@@ -94,7 +95,7 @@ async function finish(attempt, generateAnalysis) {
 }
 
 async function replay(id, fingerprint, issue, userId, generateAnalysis) {
-  const attempt = await IssueExecutionAttempt.findById(id).lean();
+  const attempt = await IssueExecutionAttempt.findOne({ _id: id, issue: issue._id, scope: "scenario", actorType: "user", actorUser: userId }).lean();
   if (!attempt || !sameId(attempt.issue, issue._id) || !sameId(attempt.actorUser, userId) || attempt.scope !== "scenario"
     || attempt.modelContext?.apiModelKey !== "waspas" || attempt.modelContext?.labScenario?.strategy !== "waspas"
     || attempt.modelContext.labScenario.fingerprint !== fingerprint) conflict("Request ID was used for a different scenario.");
@@ -108,6 +109,7 @@ async function replay(id, fingerprint, issue, userId, generateAnalysis) {
   const scenario = await IssueScenario.findOne({ _id: attempt.modelContext.labScenario.scenarioId,
     issue: issue._id, createdBy: userId }).lean();
   if (scenario && attempt.application?.status === "applied") return { status: "ready", scenarioId: String(scenario._id) };
+  if (!scenario && attempt.application?.status === "applied") restart();
   if (scenario) {
     await markExecutionApplied({ attemptId: id, entityType: "scenario", entityId: scenario._id, resultSnapshot: scenario });
     return { status: "ready", scenarioId: String(scenario._id) };
@@ -120,7 +122,7 @@ export async function createWaspasLabScenario({ issueId, userId, body, httpClien
   decisionModelsServiceBaseUrl = process.env.DECISION_MODELS_SERVICE_BASE_URL || "http://localhost:7000",
   generateAnalysis = tryGenerateFinishedIssueExecutionAnalysis }) {
   const input = parseWaspasScenario(body), lab = input.waspasScenario;
-  const base = await loadWaspasExperiment({ issueId, userId, ownerOnly: true });
+  const base = await loadWaspasExperiment({ issueId, userId });
   if (!sameId(base.issue.model, input.targetModelId)) conflict("The scenario model does not match the issue.");
   assertBaseToken(base.token, lab.base);
   const variant = resolveWaspasExperiment(base, lab.input);
@@ -130,7 +132,7 @@ export async function createWaspasLabScenario({ issueId, userId, body, httpClien
   const scenarioId = idFor(["dss2-waspas-scenario-v1", attemptId]);
   const fingerprint = digest([base.issueId, String(userId), base.token.modelId, input.scenarioName,
     input.scenarioDescription, base.token, variant.hash, variant.weights, variant.lambda]);
-  if (await IssueExecutionAttempt.exists({ _id: attemptId })) return replay(attemptId, fingerprint, base.issue, userId, generateAnalysis);
+  if (await IssueExecutionAttempt.exists({ _id: attemptId, issue: base.issue._id, scope: "scenario", actorType: "user", actorUser: userId })) return replay(attemptId, fingerprint, base.issue, userId, generateAnalysis);
   const execution = executionInput(base, variant);
   const modelContext = { modelId: base.issue.model, modelName: base.officialAttempt.modelContext.modelName ?? null,
     apiModelKey: "waspas", apiEndpointPath: PATH, serviceBaseUrl: decisionModelsServiceBaseUrl,

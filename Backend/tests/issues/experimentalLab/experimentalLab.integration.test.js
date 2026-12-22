@@ -264,25 +264,37 @@ describe("finished lab", () => {
     expect((await IssueStageResult.findById(f.stageId).lean()).result.rawOutput.numericEvidence).toEqual(expanded);
   });
 
-  it("deduplicates concurrent persistent runs and enforces capacity", async () => {
-    const f = await finished(), read = await getExperimentalLab(f.auth);
+  it.each([false, true])("isolates ad hoc runs and deduplicates only within the actor with Lab %s", async (enabled) => {
+    const f = await finished(enabled), firstExpert = await createConfirmedUser(), secondExpert = await createConfirmedUser();
+    const outsider = await createConfirmedUser();
+    await Participation.create([firstExpert, secondExpert].map((expert) => ({
+      issue: f.issue._id, expert: expert._id, invitationStatus: "accepted",
+    })));
+    if (enabled) await tryPrepareExperimentalLab({ issue: f.issue, dependencies: { httpClient: client() } });
+    const read = await getExperimentalLab(f.auth);
+    const before = await IssueExperimentalLab.findOne({ issue: f.issue._id }).lean();
     let resolve;
     const gate = new Promise((r) => { resolve = r; });
     const httpClient = client(), post = httpClient.post.getMockImplementation();
     httpClient.post.mockImplementation(async (...args) => { await gate; return post(...args); });
-    const request = { ...f.auth, body: { base: read.base, input: { criterionId: "x", weight: .8 } }, dependencies: { httpClient } };
+    const request = { ...f.auth, body: { base: read.base, input: { criterionId: "x", weight: .812345 } }, dependencies: { httpClient } };
     const first = runExperimentalLab(request);
     await vi.waitFor(() => expect(httpClient.post).toHaveBeenCalledTimes(1));
-    expect(await runExperimentalLab(request)).toMatchObject({ status: "pending" });
+    const duplicate = runExperimentalLab(request);
+    const second = runExperimentalLab({ ...request, userId: firstExpert._id });
+    const third = runExperimentalLab({ ...request, userId: secondExpert._id });
+    await vi.waitFor(() => expect(httpClient.post).toHaveBeenCalledTimes(3));
+    await expect(runExperimentalLab({ ...request, userId: outsider._id })).rejects.toMatchObject({ statusCode: 403 });
     resolve();
-    const result = await first;
-    expect((await runExperimentalLab(request)).entry.hash).toBe(result.entry.hash);
-    expect(httpClient.post).toHaveBeenCalledTimes(1);
-    const lab = await IssueExperimentalLab.findOne({ issue: f.issue._id }).lean();
-    await IssueExperimentalLab.updateOne({ _id: lab._id }, { $set: {
-      entries: Array.from({ length: 152 }, (_, i) => ({ ...lab.entries[0], hash: String(i).padStart(64, "0") })),
-    } });
-    await expect(runExperimentalLab({ ...request, body: { base: read.base, input: { criterionId: "y", weight: .9 } } }))
-      .rejects.toMatchObject({ statusCode: 429 });
+    const results = await Promise.all([first, duplicate, second, third]);
+    expect(results.every((result) => result.entry.hash === results[0].entry.hash)).toBe(true);
+    expect((await runExperimentalLab(request)).entry.hash).toBe(results[0].entry.hash);
+    expect(httpClient.post).toHaveBeenCalledTimes(3);
+    expect(await IssueExperimentalLab.findOne({ issue: f.issue._id }).lean()).toEqual(before);
+    if (enabled) {
+      // A legacy ad hoc entry has no recorded owner and must never be exposed as official.
+      await IssueExperimentalLab.updateOne({ issue: f.issue._id }, { $push: { entries: results[0].entry } });
+      expect((await getExperimentalLab(f.auth)).entries.some((entry) => entry.hash === results[0].entry.hash)).toBe(false);
+    }
   });
 });

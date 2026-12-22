@@ -6,6 +6,7 @@ import { IssueEvaluation } from "../../../models/IssueEvaluations.js";
 import { IssueEvaluationRevision } from "../../../models/IssueEvaluationRevisions.js";
 import { IssueEvent } from "../../../models/IssueEvents.js";
 import { ExitUserIssue } from "../../../models/ExitUserIssue.js";
+import { Issue } from "../../../models/Issues.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { IssueResultsAnalysis } from "../../../models/IssueResultsAnalyses.js";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
@@ -491,7 +492,7 @@ describe("definitive Finished Issue contract", () => {
     const orphanScenarioId = new mongoose.Types.ObjectId();
     await IssueResultsAnalysis.create([
       { issue: fixture.issue._id, executionKey: "base", executionType: "base", genericAnalysis: { facts: { rounds: 2 }, interpretation: "Base", visualizations: [] }, generatedAt: new Date("2026-01-12T12:00:00.000Z") },
-      { issue: fixture.issue._id, executionKey: String(fixture.scenarios.scenario._id), executionType: "scenario", scenario: fixture.scenarios.scenario._id, genericAnalysis: { facts: { rounds: 2 }, interpretation: "Scenario", visualizations: [] }, generatedAt: new Date("2026-01-12T12:01:00.000Z") },
+      { issue: fixture.issue._id, executionKey: String(fixture.scenarios.scenario._id), executionType: "scenario", scenario: fixture.scenarios.scenario._id, scenarioOwner: fixture.owner._id, privacyVersion: 1, genericAnalysis: { facts: { rounds: 2 }, interpretation: "Scenario", visualizations: [] }, generatedAt: new Date("2026-01-12T12:01:00.000Z") },
       { issue: fixture.issue._id, executionKey: String(orphanScenarioId), executionType: "scenario", scenario: orphanScenarioId, genericAnalysis: { facts: {}, interpretation: "Deleted", visualizations: [] }, generatedAt: new Date("2026-01-12T12:02:00.000Z") },
     ]);
     const payload = await getFinishedIssueInfoPayload({
@@ -685,5 +686,40 @@ describe("definitive Finished Issue contract", () => {
     ]) {
       expect(payload).not.toHaveProperty(obsoleteField);
     }
+  });
+});
+
+describe.each([false, true])("private Finished projections with Lab %s", (lab) => {
+  it("shares official evidence while isolating each actor's scenarios and cached analyses", async () => {
+    const f = await createCompleteIssue({ consensus: false });
+    const outsider = await createConfirmedUser();
+    await Issue.updateOne({ _id: f.issue._id }, { $set: { enableExperimentalLab: lab,
+      experimentalLabCapability: { version: 1, contract: "topsisNumericWeightsV1" } } });
+    const actors = [f.owner, f.users.accepted, f.users.incomplete];
+    const ids = [String(f.scenarios.scenario._id)];
+    for (const actor of actors.slice(1)) {
+      const copy = f.scenarios.scenario.toObject();
+      delete copy._id;
+      const scenario = await IssueScenario.create({ ...copy, createdBy: actor._id, name: actor.email });
+      ids.push(String(scenario._id));
+    }
+    await IssueScenario.updateOne({ _id: ids[1] }, { $set: {
+      "phaseResults.0.result.modelExecution.source": { kind: "scenario", scenarioId: ids[2], executionAttemptId: "private-reference" },
+    } });
+    for (const [index, actor] of actors.entries()) {
+      await IssueResultsAnalysis.create({ issue: f.issue._id, executionKey: ids[index], executionType: "scenario",
+        scenario: ids[index], scenarioOwner: actor._id, privacyVersion: 1, genericAnalysis: { marker: actor.email }, generatedAt: new Date() });
+    }
+    const payloads = await Promise.all(actors.map((actor) => getFinishedIssueInfoPayload({ issueId: f.issue._id, userId: actor._id })));
+    for (const [index, payload] of payloads.entries()) {
+      expect(payload.phaseResults).toEqual(payloads[0].phaseResults);
+      expect(payload.evaluations).toEqual(payloads[0].evaluations);
+      expect(payload.scenarios.map((scenario) => scenario.id)).toContain(ids[index]);
+      expect(payload.scenarios.map((scenario) => scenario.id).filter((id) => ids.includes(id))).toEqual([ids[index]]);
+      expect(payload.resultsAnalysis.executions.map((entry) => entry.executionKey)).toEqual([ids[index]]);
+      for (const otherId of ids.filter((id) => id !== ids[index])) expect(JSON.stringify(payload)).not.toContain(otherId);
+    }
+    expect(JSON.stringify(payloads[1])).not.toContain("private-reference");
+    await expect(getFinishedIssueInfoPayload({ issueId: f.issue._id, userId: outsider._id })).rejects.toMatchObject({ statusCode: 403 });
   });
 });

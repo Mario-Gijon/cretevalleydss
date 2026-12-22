@@ -63,3 +63,37 @@ npm test -- --maxWorkers=1 --exclude '**/VisualizationReadingGuides.test.jsx' \
   tests/features/finishedIssueDialog/sections/marcos \
   tests/features/finishedIssueDialog/sections/resultsAnalysis/visualizationReadingGuides.test.js
 ```
+
+## DSS-4 · Interpretación y hallazgos
+
+- La [publicación original de Stević et al.](https://doi.org/10.1016/j.cie.2019.106231) define las referencias ideal y antiideal y la utilidad de compromiso. El contrato exacto existente y su oráculo siguen determinando los resultados DSS, incluida la extensión continua cuando B = 0 y las convenciones de escala plana.
+- La interpretación usa la ejecución más reciente verificada, las contribuciones racionales y las direcciones registradas. Describe coincidencias con el ideal, contrastes entre alternativas y diferencias de contribución para el mismo par. Los cocientes comparten el total de la alternativa y las referencias. No se infiere sensibilidad a otros pesos.
+- Los hallazgos contienen hasta tres observaciones respaldadas por la evidencia. Se omiten contrastes inexistentes y referencias redundantes. Los históricos sin evidencia verificable y las entradas planas no reciben hallazgos de relleno. Las diferencias entre expertos se describen solo cuando existen identificadores, nombres y celdas de evaluación compatibles.
+- Las pruebas nuevas cubren 0, 1, 2 y 3 hallazgos, empates parciales y totales, permutaciones de alternativas y criterios, coste y beneficio, exclusión de pesos cero, escala plana definida e indefinida, B = 0, evidencia de expertos y modificación de evidencia. Se conserva el gráfico de barras apiladas con ambas referencias.
+
+Verificación local sin red ni instalaciones
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider -q --disable-warnings \
+  DecisionModelsService/tests/models/test_marcos_report.py \
+  DecisionModelsService/tests/models/test_marcos_numeric_contract.py \
+  DecisionModelsService/tests/api/test_marcos_execution_contract.py
+```
+
+Resultado observado con el entorno Python existente de DecisionModelsService en el otro checkout: **24 passed, 3 warnings**. La prueba numérica existente incluye el oráculo, la fila publicada, 144 permutaciones y los casos límite. No se realizó aceptación visual en esta revisión.
+
+## F2 · Sensibilidad de solo lectura y WS-01
+
+El informe verificado declara `marcosWeightsV1` para ejecuciones aplicadas compatibles con el tamaño máximo y con identificador válido. La vista usa el panel compartido y el GET existente de MARCOS. El servidor conserva la comprobación de acceso, ejecución y huella. Los históricos sin evidencia verificable no declaran esta capacidad. Un criterio único no ofrece redistribución.
+
+La escala vertical es utilidad MARCOS entre 0 y 1, con preferencia por valores mayores. Para referencias válidas, `0 ≤ S ≤ A` y `0 ≤ B ≤ A`, por lo que `S(A+B)/(A²+AB+B²) ≤ 1`. No es una probabilidad. Se recalculan ambas referencias en cada muestra. Los pesos restantes mantienen sus proporciones y, cuando todos son cero, reciben partes iguales. El peso oficial conserva sus valores registrados. Una normalización inválida deja una muestra sin valor. El caso B = 0 conserva la extensión continua y las referencias indefinidas del contrato numérico.
+
+### Evidencia local
+
+- Python, **28 pruebas aprobadas, 3 avisos**. Incluye informe, contrato numérico, API y capacidad. La prueba compara el archivo `DecisionModelsService/tests/fixtures/marcos_weight_view.json` con el informe y las muestras generadas por Python. Se comprueban redistribución con tres criterios y antiideal cero.
+- Frontend, **14 pruebas aprobadas en 4 archivos**. Incluye la vista MARCOS con el archivo generado, el GET exacto sin cuerpo, selección, teclado, valores tabulados, errores y huellas obsoletas, además de regresiones de sensibilidad ARAS y EDAS. El gráfico y el transporte se simulan.
+- Backend, **3 pruebas aprobadas** en `marcosEvidence.test.js`. Incluye validación de evidencia y rechazo de acceso y huella obsoleta con consultas y cliente HTTP simulados.
+
+Las pruebas JavaScript se ejecutaron en una copia desechable con dependencias ya instaladas. No se usó la red externa ni se instaló software. No se verificó la interfaz en vivo ni se reinició la demo o la aplicación activa.
+
+Para una revisión visual independiente, se puede preparar una copia desechable del frontend con una entrada Vite temporal que monte `DeclaredWeightSensitivity` dentro del contexto de diálogo y use el archivo sintético anterior. Se sustituye el transporte en esa copia por respuestas locales de las muestras y una huella fija. Con un puerto libre y exclusivo de esa copia, se revisan el selector, las líneas, los valores y el teclado a 1440 y 390 píxeles. La entrada temporal no forma parte de la aplicación.

@@ -3,10 +3,12 @@ import { Chart as ChartJS, Filler, Legend, LineElement, PointElement, RadialLine
 
 import GraphUnavailable from "./GraphUnavailable.jsx";
 import { buildRadialChartOptions, chartColor } from "../chartTheme.js";
+import { useLightAnalysisCharts, withLightChartText } from "../AnalysisChartAppearance.jsx";
 
 ChartJS.register(RadialLinearScale, PointElement, LineElement, Filler, Legend, Tooltip);
 
 const RadarAnalyticalGraph = ({ visualization }) => {
+  const light = useLightAnalysisCharts();
   const data = visualization?.data;
   if (!Array.isArray(data?.axes) || !data.axes.length || !Array.isArray(data?.series) || !data.series.length) return <GraphUnavailable />;
   const series = data.series.filter((item) => Array.isArray(item?.values));
@@ -17,7 +19,7 @@ const RadarAnalyticalGraph = ({ visualization }) => {
       labels: data.axes.map((axis) => axis.label || axis.key),
       datasets: series.map((item, index) => ({ label: item.label || item.key, data: item.values, borderColor: chartColor(index), backgroundColor: `${chartColor(index)}38`, pointBackgroundColor: chartColor(index), borderWidth: 2, pointRadius: 3 })),
     }}
-    options={buildRadialChartOptions()}
+    options={withLightChartText(buildRadialChartOptions(), light)}
   />;
 };
 

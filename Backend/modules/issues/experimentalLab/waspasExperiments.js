@@ -2,7 +2,7 @@ import axios from "axios";
 import { createHash } from "node:crypto";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
-import { AppError, createConflictError, createBadRequestError, createForbiddenError } from "../../../utils/common/errors.js";
+import { AppError, createConflictError, createBadRequestError } from "../../../utils/common/errors.js";
 import { hasWaspasExperiments } from "../../decisionPlugins/experimentalLabCapability.js";
 import { getIssueByIdOrThrow, assertUserCanAccessIssue } from "../shared/queries.js";
 import { makeWaspasSensitivityBase } from "../waspas/waspasSensitivity.js";
@@ -17,12 +17,9 @@ const unavailable = () => new AppError("WASPAS experiment is unavailable.", { st
 const unit = x => Number.isFinite(x) && x >= 0 && x <= 1;
 let activeRequests = 0;
 
-export async function loadWaspasExperiment({ issueId, userId, ownerOnly = false }) {
+export async function loadWaspasExperiment({ issueId, userId }) {
   const issue = await getIssueByIdOrThrow(issueId);
   await assertUserCanAccessIssue({ issue, userId });
-  if (ownerOnly && String(issue.ownerId) !== String(userId)) {
-    throw createForbiddenError("Only the owner can save a WASPAS scenario.");
-  }
   if (!issue.enableExperimentalLab || !hasWaspasExperiments(issue.experimentalLabCapability)
     || issue.apiModelKey !== "waspas" || issue.active !== false || issue.currentStage !== "finished") throw conflict();
   const stage = await IssueStageResult.findOne({ issue: issue._id, stage: "alternativeEvaluation",

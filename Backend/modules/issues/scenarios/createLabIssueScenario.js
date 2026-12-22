@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import axios from "axios";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
-import { AppError, createBadRequestError, createConflictError, createForbiddenError } from "../../../utils/common/errors.js";
+import { AppError, createBadRequestError, createConflictError } from "../../../utils/common/errors.js";
 import { sameId } from "../../../utils/common/ids.js";
 import { assertUserCanAccessIssue, getIssueByIdOrThrow } from "../shared/queries.js";
-import { loadOfficialLabBase } from "../experimentalLab/experimentalLabService.js";
+import { loadOfficialLabBase, officialLabEntries } from "../experimentalLab/experimentalLabService.js";
+import { requireSaveCapability, verifySaveConfirmation, assertConfirmationOutcome, assertConfirmationCurrent } from "../experimentalLab/saveConfirmationContract.js";
 import { readLab } from "../experimentalLab/labRepository.js";
 import { assertBaseToken, resolveLabVector, toEvidenceOrder, validateOutcome } from "../experimentalLab/weightContract.js";
-import { executeTrackedDecisionModelRequest, expireTrackedDecisionModelRequest, recordReusedDecisionModelResult, markExecutionApplied } from "../modelExecution/executionEvidence.js";
+import { executeTrackedDecisionModelRequest, expireTrackedDecisionModelRequest, recordReusedDecisionModelResult, markExecutionApplied, markExecutionApplicationFailed } from "../modelExecution/executionEvidence.js";
 import { normalizeModelExecutionResult } from "../modelExecution/normalizeModelExecutionResult.js";
 import { tryGenerateFinishedIssueExecutionAnalysis } from "../resultsAnalysis/index.js";
 import { persistScenarioRuns } from "./persistScenarioRuns.js";
@@ -28,7 +29,11 @@ const conflict = (message) => { throw createConflictError(message, { code: "LAB_
 const restart = () => { throw createConflictError("This save failed or expired. Start a new save request.", { code: "LAB_SCENARIO_RESTART" }); };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function parseLabScenario(body) {
+export function parseLabScenario(body, { officialModelId } = {}) {
+  if (officialModelId !== undefined) {
+    if (!keys(body, ["scenarioName", "scenarioDescription", "experimentalLab"])) invalid("Invalid private Lab scenario request.");
+    body = { ...body, targetModelId: String(officialModelId) };
+  }
   if (!keys(body, ["targetModelId", "scenarioName", "scenarioDescription", "experimentalLab"])
     || typeof body.targetModelId !== "string" || !/^[a-f\d]{24}$/i.test(body.targetModelId)
     || typeof body.scenarioName !== "string" || !body.scenarioName.trim() || body.scenarioName.trim().length > 120
@@ -36,10 +41,11 @@ export function parseLabScenario(body) {
     invalid("A model, name (1–120 characters) and description (up to 320 characters) are required.");
   }
   const lab = body.experimentalLab;
-  if (!keys(lab, ["version", "base", "input", "hash", "requestId"]) || lab.version !== 1
+  if (!keys(lab, ["version", "base", "input", "hash", "requestId", "confirmationToken"]) || lab.version !== 1
     || !keys(lab.base, ["version", "stageResultId", "executionAttemptId", "modelId", "snapshotHash"])
     || typeof lab.hash !== "string" || !/^[a-f\d]{64}$/.test(lab.hash)
     || typeof lab.requestId !== "string" || !uuid.test(lab.requestId)
+    || typeof lab.confirmationToken !== "string" || lab.confirmationToken.length > 1024
     || !keys(lab.input, ["weights"])) invalid("Invalid Experimental Lab scenario request.");
   return { ...body, scenarioName: body.scenarioName.trim(), scenarioDescription: body.scenarioDescription.trim() };
 }
@@ -104,9 +110,9 @@ function sourceMatches(scenario, base, vector, input) {
     && JSON.stringify(phase.requestSnapshot) === JSON.stringify(input);
 }
 
-async function findReusableScenario(base, vector, input) {
+async function findReusableScenario(base, vector, input, userId) {
   const matches = await IssueScenario.find({
-    issue: base.issueId, targetModel: base.token.modelId,
+    issue: base.issueId, createdBy: userId, targetModel: base.token.modelId,
     "config.experimentalLab.version": 1, "config.experimentalLab.hash": vector.hash,
     "config.experimentalLab.base.snapshotHash": base.token.snapshotHash,
     "config.experimentalLab.base.executionAttemptId": base.token.executionAttemptId,
@@ -115,7 +121,7 @@ async function findReusableScenario(base, vector, input) {
     if (!sourceMatches(scenario, base, vector, input)) continue;
     const phase = scenario.phaseResults[0];
     const attempt = await IssueExecutionAttempt.findOne({
-      _id: phase.execution.attemptId, issue: base.issueId, scope: "scenario", status: "succeeded",
+      _id: phase.execution.attemptId, issue: base.issueId, scope: "scenario", actorType: "user", actorUser: userId, status: "succeeded",
       "application.status": "applied", "application.entityType": "scenario",
       "application.entityId": { $in: [scenario._id, String(scenario._id)] },
     }).lean();
@@ -147,8 +153,25 @@ async function finishScenario(attempt, { generateAnalysis }) {
   const meta = attempt.modelContext.labScenario;
   const input = attempt.request.executionInput ?? attempt.request.body;
   const context = { evaluationPhase: meta.phase, stageResultId: meta.base.stageResultId, domainType: meta.domainType };
+  try {
+    const issue = await getIssueByIdOrThrow(attempt.issue);
+    await assertUserCanAccessIssue({ issue, userId: attempt.actorUser });
+    if (meta.version === 1 && requireSaveCapability(issue).modelKey !== "topsis") conflict("Unsupported Lab scenario.");
+    const current = meta.strategy === "vikor"
+      ? (await authorizedVikorBase({ issueId: attempt.issue, userId: attempt.actorUser })).base
+      : await loadOfficialLabBase(issue);
+    assertBaseToken(current.token, meta.base);
+    if (meta.version === 1) {
+      assertConfirmationCurrent(current, meta.confirmation);
+      assertConfirmationOutcome(attempt.normalizedResult.rawOutput.numericEvidence, meta.confirmation.outcomeDigest);
+    }
+  } catch (error) {
+    await markExecutionApplicationFailed({ attemptId: attempt._id, error });
+    throw error;
+  }
   const provenance = { version: meta.version, base: meta.base, hash: meta.hash, source: meta.source };
   const scenario = await persistScenarioRuns({
+    actorId: attempt.actorUser,
     fields: { _id: meta.scenarioId, issue: attempt.issue, createdBy: attempt.actorUser,
       targetModel: meta.base.modelId, name: meta.name, description: meta.description,
       config: { parameterOverrides: { weights: clone(input.modelParameters.weights),
@@ -165,7 +188,8 @@ async function finishScenario(attempt, { generateAnalysis }) {
 }
 
 async function replay(attemptId, fingerprint, dependencies) {
-  const attempt = await IssueExecutionAttempt.findById(attemptId).lean();
+  const attempt = await IssueExecutionAttempt.findOne({ _id: attemptId, issue: dependencies.issueId,
+    scope: "scenario", actorType: "user", actorUser: dependencies.userId }).lean();
   if (!attempt || attempt.modelContext?.labScenario?.fingerprint !== fingerprint) conflict("Request ID was used for a different scenario.");
   if (attempt.status === "failed" || attempt.application?.status === "failed") restart();
   if (attempt.status === "running") {
@@ -178,6 +202,7 @@ async function replay(attemptId, fingerprint, dependencies) {
   const meta = attempt.modelContext.labScenario;
   const scenario = await IssueScenario.findOne({ _id: meta.scenarioId, issue: attempt.issue, createdBy: attempt.actorUser }).lean();
   if (scenario && attempt.application?.status === "applied") return { status: "ready", scenarioId: String(scenario._id) };
+  if (!scenario && attempt.application?.status === "applied") restart();
   // Allow the original request to finish. A completed attempt can also be
   // recovered after a process interruption without calling DMS again.
   if (!scenario && Date.now() - new Date(attempt.completedAt).getTime() < 60_000) return { status: "pending" };
@@ -194,9 +219,8 @@ export async function createLabIssueScenario({ issueId, userId, body,
   const input = parseLabScenario(body);
   const issue = await getIssueByIdOrThrow(issueId);
   await assertUserCanAccessIssue({ issue, userId });
-  if (!sameId(issue.ownerId, userId)) throw createForbiddenError("Not authorized: only owner can create scenarios");
-  if (issue.active !== false || issue.currentStage !== "finished" || issue.enableExperimentalLab !== true
-    || issue.apiModelKey !== "topsis" || !sameId(issue.model, input.targetModelId)) {
+  if (requireSaveCapability(issue).modelKey !== "topsis") conflict("Unsupported Lab scenario.");
+  if (!sameId(issue.model, input.targetModelId)) {
     conflict("This issue does not support saving this Experimental Lab scenario.");
   }
   const base = await loadOfficialLabBase(issue);
@@ -205,21 +229,22 @@ export async function createLabIssueScenario({ issueId, userId, body,
   if (vector.hash !== input.experimentalLab.hash) conflict("The weight hash does not match the official vector.");
   const lab = await readLab(base);
   if (!lab || lab.contract !== "topsisNumericWeightsV1" || !["ready", "partial"].includes(lab.status)
-    || lab.entries.length < 2) conflict("Experimental Lab is unavailable.");
+    || officialLabEntries(base, lab).length < 2) conflict("Experimental Lab is unavailable.");
+  const confirmation = verifySaveConfirmation(input.experimentalLab.confirmationToken, { issue, base, userId, vector, version: input.experimentalLab.version });
   const requestId = input.experimentalLab.requestId;
   const attemptId = idFor(["dss2-lab-scenario-attempt", String(issue._id), String(userId), requestId]);
   const scenarioId = idFor(["dss2-lab-scenario", attemptId]);
   const fingerprint = digest([String(issue._id), String(userId), input.targetModelId, input.scenarioName,
-    input.scenarioDescription, base.token, vector.hash, vector.weights]);
-  const prior = await IssueExecutionAttempt.findById(attemptId).lean();
-  const deps = { generateAnalysis };
+    input.scenarioDescription, base.token, vector.hash, vector.weights, confirmation.outcomeDigest, confirmation.snapshotDigest]);
+  const prior = await IssueExecutionAttempt.findOne({ _id: attemptId, issue: issue._id, scope: "scenario", actorType: "user", actorUser: userId }).lean();
+  const deps = { generateAnalysis, issueId: issue._id, userId };
   if (prior) return replay(attemptId, fingerprint, deps);
 
   const requestSnapshot = executionInput(base, vector);
   let reuse = vector.hash === base.vector.hash ? { result: clone(base.officialAttempt.normalizedResult), source: {
     kind: "official", stageResultId: base.token.stageResultId, executionAttemptId: base.token.executionAttemptId,
-  } } : await findReusableScenario(base, vector, requestSnapshot);
-  const cached = reuse ? null : lab.entries.find((e) => e.hash === vector.hash
+  } } : await findReusableScenario(base, vector, requestSnapshot, userId);
+  const cached = reuse ? null : officialLabEntries(base, lab).find((e) => e.hash === vector.hash
     && JSON.stringify(e.weights) === JSON.stringify(vector.weights));
   const source = reuse?.source ?? { kind: "dms", ...(cached ? { verifiedLabSample: {
     version: 1, hash: vector.hash, snapshotHash: base.token.snapshotHash,
@@ -229,7 +254,7 @@ export async function createLabIssueScenario({ issueId, userId, body,
     apiModelKey: issue.apiModelKey, apiEndpointPath: reuse ? null : PATH,
     evaluationStructureKey: issue.evaluationStructureKey, serviceBaseUrl: reuse ? null : decisionModelsServiceBaseUrl,
     modelKind: "scenario",
-    labScenario: { version: 1, fingerprint, scenarioId, requestId, base: base.token, hash: vector.hash,
+    labScenario: { version: 1, fingerprint, confirmation, scenarioId, requestId, base: base.token, hash: vector.hash,
       weights: vector.weights, phase: base.officialStage.consensusPhase, domainType: "numeric",
       name: input.scenarioName, description: input.scenarioDescription, source },
   };
@@ -251,6 +276,7 @@ export async function createLabIssueScenario({ issueId, userId, body,
         decisionModelsServiceBaseUrl, httpClient, errorMessage: "TOPSIS scenario calculation failed",
         normalize: (data) => {
           const result = normalizeLabScenarioResult(data, base, vector);
+          assertConfirmationOutcome(result.rawOutput.numericEvidence, confirmation.outcomeDigest);
           if (cached && (JSON.stringify(cached.ranking) !== JSON.stringify(data.rawOutput.numericEvidence.ranking)
             || cached.scores.some((score, i) => Math.abs(score - data.rawOutput.numericEvidence.scores[i]) > 1e-12))) {
             throw new AppError("Cached TOPSIS result conflicts with scenario evidence.", { statusCode: 503, code: "LAB_EVIDENCE_INVALID" });
@@ -294,8 +320,8 @@ export async function createVikorLabIssueScenario({ issueId, userId, body,
   const attemptId = idFor(["dss2-vikor-lab-scenario-attempt", String(issue._id), String(userId), lab.requestId]);
   const scenarioId = idFor(["dss2-vikor-lab-scenario", attemptId]);
   const fingerprint = digest([String(issue._id), String(userId), body.targetModelId, name, description, lab]);
-  const deps = { generateAnalysis };
-  const prior = await IssueExecutionAttempt.findById(attemptId).lean();
+  const deps = { generateAnalysis, issueId: issue._id, userId };
+  const prior = await IssueExecutionAttempt.findOne({ _id: attemptId, issue: issue._id, scope: "scenario", actorType: "user", actorUser: userId }).lean();
   if (prior) {
     if (String(prior.issue) !== String(issue._id) || String(prior.actorUser) !== String(userId)
       || prior.scope !== "scenario" || prior.modelContext?.apiModelKey !== "vikor"

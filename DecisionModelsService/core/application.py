@@ -4,6 +4,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
+from api.routers.private_weight_grid import router as private_weight_grid_router
 from api.routers.marcos_sensitivity import router as marcos_sensitivity_router
 from api.routers.aras_sensitivity import router as aras_sensitivity_router
 from api.routers.waspas_sensitivity import router as waspas_sensitivity_router
@@ -81,6 +82,7 @@ def create_application() -> FastAPI:
     app.include_router(system_router)
     app.include_router(results_analysis_router)
     app.include_router(experimental_lab_router)
+    app.include_router(private_weight_grid_router)
     app.include_router(edas_sensitivity_router)
     app.include_router(marcos_sensitivity_router)
     app.include_router(aras_sensitivity_router)

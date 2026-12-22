@@ -11,9 +11,11 @@ import { Participation } from "../../../../../models/Participations.js";
 import { ExitUserIssue } from "../../../../../models/ExitUserIssue.js";
 import { IssueEvent } from "../../../../../models/IssueEvents.js";
 
+import { privateScenarioFilter } from "../../../scenarios/privateScenarioAccess.js";
+
 const USER_SELECT = "_id name email university";
 
-export const loadFinishedIssueData = async ({ issue }) => {
+export const loadFinishedIssueData = async ({ issue, userId }) => {
   const issueId = issue._id;
   const [
     alternatives,
@@ -51,16 +53,21 @@ export const loadFinishedIssueData = async ({ issue }) => {
       visibleInIssueCreation: true,
       "manifestSync.isStale": false,
     }).lean(),
-    IssueScenario.find({ issue: issueId })
+    IssueScenario.find(privateScenarioFilter({ issueId, userId }))
       .populate("createdBy", USER_SELECT)
       .populate("targetModel", "name moreInfoUrl")
       .sort({ createdAt: -1, _id: -1 })
       .lean(),
-    IssueResultsAnalysis.find({ issue: issueId }).lean(),
+    IssueResultsAnalysis.find({ issue: issueId, $or: [
+      { executionKey: "base", executionType: "base", scenario: null },
+      { executionType: "scenario", scenarioOwner: userId, privacyVersion: 1 },
+    ] }).lean(),
     ExitUserIssue.find({ issue: issueId })
       .populate("user", USER_SELECT)
       .lean(),
-    IssueEvent.find({ issue: issueId })
+    // This projection only needs participation events. Execution events can
+    // contain private scenario evidence and have no place in this view.
+    IssueEvent.find({ issue: issueId, entityType: { $nin: ["executionAttempt", "scenario"] } })
       .populate("subjectUser", USER_SELECT)
       .sort({ occurredAt: 1, _id: 1 })
       .lean(),

@@ -1,8 +1,7 @@
 import axios from "axios";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
-import { AppError, createBadRequestError, createConflictError, createForbiddenError } from "../../../utils/common/errors.js";
-import { sameId } from "../../../utils/common/ids.js";
+import { AppError, createBadRequestError, createConflictError } from "../../../utils/common/errors.js";
 import { hasVikorWeightsLab } from "../../decisionPlugins/experimentalLabCapability.js";
 import { getIssueByIdOrThrow, assertUserCanAccessIssue } from "../shared/queries.js";
 import {
@@ -14,13 +13,12 @@ import { readSliderGrid } from "./sliderGridRepository.js";
 
 export const VIKOR_STRATEGY_PATH = "/experimental-lab/vikor/scenario";
 
-export async function loadVikorBase({ issueId, userId }, ownerOnly) {
+export async function loadVikorBase({ issueId, userId }) {
   const issue = await getIssueByIdOrThrow(issueId);
   await assertUserCanAccessIssue({ issue, userId });
   if (!hasVikorWeightsLab(issue.experimentalLabCapability) || issue.enableExperimentalLab !== true) {
     throw createConflictError("VIKOR Lab was not enabled for this issue.", { code: "LAB_UNSUPPORTED" });
   }
-  if (ownerOnly && !sameId(issue.ownerId, userId)) throw createForbiddenError("Only the owner can save VIKOR Lab scenarios.");
   if (issue.active !== false || issue.currentStage !== "finished" || issue.isConsensus === true
     || issue.simulateConsensus === true || issue.apiModelKey !== "vikor"
     || issue.evaluationStructureKey !== "alternativeCriteriaMatrix" || issue.apiEndpoint?.path !== "/vikor") {
@@ -61,7 +59,7 @@ export async function readVikorWeightsLab(input) {
   assertVikorWeightsEnabled(issue);
   const grid = await readSliderGrid(base, "vikor");
   return { base: base.token, v: base.officialV, criterionIds: base.criterionIds,
-    alternativeIds: base.alternativeIds, weights: base.evidence.base.weights, canSave: sameId(issue.ownerId, input.userId),
+    alternativeIds: base.alternativeIds, weights: base.evidence.base.weights, canSave: true,
     grid: grid ? { status: grid.status, reason: grid.reason, curves: grid.curves } : { status: "legacy" } };
 }
 
@@ -118,7 +116,7 @@ export async function previewVikorWeights({ issueId, userId, body, dependencies 
     ranking: result.rankedAlternatives.map(({ alternativeId, name, score, rank }) => ({
       id: alternativeId, name, score, rank, q: q.get(alternativeId) })),
     vikorRanking: raw.vikorRanking, solution: raw.solution.map(([i]) => base.alternativeIds[i - 1]),
-    previewToken: sameId(issue.ownerId, userId) ? signVikorPreview({ base, strategy, userId, result }) : null };
+    previewToken: signVikorPreview({ base, strategy, userId, result }) };
 }
 
 export async function previewVikorStrategy({ issueId, userId, body, dependencies }) {

@@ -1,3 +1,4 @@
+import { assertUserCanAccessIssue } from "../../shared/queries.js";
 import { loadFinishedIssueData } from "./loaders/loadFinishedIssueData.js";
 import { serializeAlternatives } from "./serializers/serializeAlternatives.js";
 import { serializeConfiguration } from "./serializers/serializeConfiguration.js";
@@ -34,10 +35,11 @@ export const supportsFinishedIssuePayload = (issue) => {
   }
 };
 
-export const buildFinishedIssuePayload = async ({ issue }) => {
+export const buildFinishedIssuePayload = async ({ issue, userId }) => {
   validateFinishedIssueOrThrow({ issue });
+  await assertUserCanAccessIssue({ issue, userId });
 
-  const loaded = await loadFinishedIssueData({ issue });
+  const loaded = await loadFinishedIssueData({ issue, userId });
   validateFinishedEvidenceOrThrow(loaded);
 
   const alternatives = serializeAlternatives(loaded);
@@ -102,7 +104,7 @@ export const buildFinishedIssuePayload = async ({ issue }) => {
     scenarios: serializeScenarios(loaded),
     resultsAnalysis: serializeResultsAnalysis({
       analyses: loaded.resultsAnalyses,
-      scenarios: loaded.scenarios,
+      scenarios: loaded.scenarios, userId,
     }),
     executionMetadata: serializeExecutionMetadata({ scenarios: loaded.scenarios }),
   };

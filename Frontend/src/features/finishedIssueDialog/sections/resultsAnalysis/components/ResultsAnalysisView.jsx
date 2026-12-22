@@ -1,4 +1,6 @@
 import { Alert, Box, Button, LinearProgress, Stack } from "@mui/material";
+import { useColorScheme } from "@mui/material/styles";
+import { AnalysisChartAppearance } from "../../../../../components/analyticalGraphs/AnalysisChartAppearance.jsx";
 
 import { RESULTS_ANALYSIS_VIEWS, isResultsAnalysisView } from "../logic/resultsAnalysisNavigation";
 import VisualizationsPanel from "./VisualizationsPanel";
@@ -13,6 +15,7 @@ import { withComparableVisualizationScales } from "../logic/withComparableVisual
 import { compareRelationshipDetailScale } from "../logic/compareRelationshipDetailScale.js";
 
 const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) => {
+  const { mode } = useColorScheme();
   const activeView = isResultsAnalysisView(navigation.activeView)
     && (navigation.activeView !== RESULTS_ANALYSIS_VIEWS.EXPERIMENTAL_LAB || navigation.showLab)
     ? navigation.activeView
@@ -23,7 +26,14 @@ const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) =
     ? compareRelationshipDetailScale(executions) : null;
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} sx={(theme) => theme.applyStyles("light", {
+      "--analysis-panel-background": (theme.vars ?? theme).palette.background.paper,
+      "--analysis-toolbar-background": (theme.vars ?? theme).palette.background.paper,
+      bgcolor: "background.paper",
+      color: "text.primary",
+      borderRadius: 2,
+      p: 1.5,
+    })}>
       <ResultsAnalysisNavigation activeView={activeView} onChange={navigation.setActiveView} showLab={navigation.showLab} />
       {navigation.labStatus === "loading" && <LinearProgress aria-label="Checking Experimental Lab availability" />}
       {navigation.labStatus === "error" && <Alert severity="warning" action={<Button onClick={navigation.retryLab}>Retry</Button>}>
@@ -37,7 +47,9 @@ const ResultsAnalysisView = ({ data, selection, navigation, reload, labData }) =
         {(execution) => <Stack spacing={2} sx={{ minWidth: 0 }}>
           {execution.doesNotDiscriminate && <Alert severity="info">{execution.displayLabel} does not distinguish the alternatives. All alternatives share the same rank.</Alert>}
           {activeView === RESULTS_ANALYSIS_VIEWS.VISUALIZATIONS ? <>
-            <VisualizationsPanel visualizations={data.executionVisualizations?.[execution.key] ?? data.visualizations} executions={[execution]} labData={labData} relationshipDetailScale={relationshipDetailScale} />
+            <AnalysisChartAppearance.Provider value={mode === "light"}>
+              <VisualizationsPanel visualizations={data.executionVisualizations?.[execution.key] ?? data.visualizations} executions={[execution]} labData={labData} relationshipDetailScale={relationshipDetailScale} />
+            </AnalysisChartAppearance.Provider>
             {executions.length > 1 && execution.available && <FinalRankingPanel ranking={execution.ranking} />}
             {execution.available === false && <Alert severity="info">{execution.unavailableReason}</Alert>}
           </> : <InterpretationPanel executions={[execution]} />}

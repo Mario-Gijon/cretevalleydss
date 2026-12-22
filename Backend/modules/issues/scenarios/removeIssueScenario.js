@@ -1,3 +1,4 @@
+import { ownsScenario, requireScenarioActor } from "./privateScenarioAccess.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { IssueResultsAnalysis } from "../../../models/IssueResultsAnalyses.js";
 import {
@@ -9,7 +10,6 @@ import {
   createForbiddenError,
   createNotFoundError,
 } from "../../../utils/common/errors.js";
-import { sameId } from "../../../utils/common/ids.js";
 import { isValidObjectIdLike } from "../../../utils/common/mongoose.js";
 
 export const removeIssueScenario = async ({ scenarioId, userId }) => {
@@ -19,7 +19,8 @@ export const removeIssueScenario = async ({ scenarioId, userId }) => {
     });
   }
 
-  const scenario = await IssueScenario.findById(scenarioId);
+  const scenario = await IssueScenario.findOne({ _id: scenarioId, createdBy: requireScenarioActor(userId) })
+    .select("_id issue createdBy").lean();
   if (!scenario) {
     throw createNotFoundError("Scenario not found", {
       field: "scenarioId",
@@ -37,15 +38,13 @@ export const removeIssueScenario = async ({ scenarioId, userId }) => {
     message: "Not authorized to delete this scenario",
   });
 
-  const isCreator = sameId(scenario.createdBy, userId);
-  const isIssueOwner = sameId(issue.ownerId, userId);
-
-  if (!isCreator && !isIssueOwner) {
+  if (!ownsScenario(scenario, userId)) {
     throw createForbiddenError("Not authorized to delete this scenario");
   }
 
   await Promise.all([
-    IssueResultsAnalysis.deleteMany({ issue: scenario.issue, scenario: scenario._id }),
-    IssueScenario.deleteOne({ _id: scenario._id }),
+    IssueResultsAnalysis.deleteMany({ issue: scenario.issue, scenario: scenario._id,
+      executionType: "scenario", $or: [{ scenarioOwner: userId }, { scenarioOwner: null }] }),
+    IssueScenario.deleteOne({ _id: scenario._id, issue: scenario.issue, createdBy: userId }),
   ]);
 };

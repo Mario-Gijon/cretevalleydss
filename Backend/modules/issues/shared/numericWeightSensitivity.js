@@ -43,7 +43,7 @@ export function createNumericWeightSensitivity({ model, validateEvidence }) {
   const conflict = () => createConflictError(`The official ${upper} snapshot is unavailable or changed.`, { code: upper + "_BASE_STALE" });
   const unavailable = () => new AppError(`${upper} sensitivity is unavailable. Retry shortly.`, { statusCode: 503, code: upper + "_UNAVAILABLE" });
 
-  function makeBase({ issue, stage, attempt }) {
+  function makeBase({ issue, stage, attempt }, { forSave = false } = {}) {
     const request = attempt?.request?.body, context = request?.context, params = request?.modelParameters;
     const raw = stage?.result?.rawOutput, standard = stage?.result?.standardResult, e = raw?.[model + "Ranking"];
     const applied = attempt?.application?.resultSnapshot;
@@ -68,7 +68,7 @@ export function createNumericWeightSensitivity({ model, validateEvidence }) {
       || !same(standard?.collectiveEvaluations, attempt?.normalizedResult?.collectiveEvaluations)
       || !Array.isArray(alternatives) || !Array.isArray(criteria)
       || alternatives.length < (model === "waspas" ? 1 : 2) || criteria.length < (model === "waspas" ? 1 : 2) || alternatives.length > 64 || criteria.length > 32
-      || (model !== "waspas" && alternatives.length * criteria.length * 102 > 10000)
+      || (model !== "waspas" && !forSave && alternatives.length * criteria.length * 102 > 10000)
       || criteria.some((c) => !["numericContinuous", "numericDiscrete"].includes(c?.expressionDomain?.typeKey)
         && !(issue.inputContractVersion === 2 && c?.evaluationMode === "objective"
           && c.objectiveValues && alternatives.every((a) => Number.isFinite(c.objectiveValues[a.id]))))

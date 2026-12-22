@@ -3,12 +3,16 @@ import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { describe, expect, it, vi } from "vitest";
 import SampledSensitivityChart from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/SampledSensitivityChart.jsx";
 
+const chartOptions = vi.hoisted(() => ({ current: null }));
 vi.mock("react-chartjs-2", () => ({
-  Line: ({ data, options }) => <div data-testid="line" data-series={JSON.stringify(data.datasets)}
+  Line: ({ data, options }) => {
+    chartOptions.current = options;
+    return <div data-testid="line" data-series={JSON.stringify(data.datasets)}
     data-interaction={JSON.stringify(options.interaction)}
     data-y-max={options.scales.y.max} data-text={options.plugins.legend.labels.color}>
-    {options.plugins.tooltip.callbacks.label({ dataset: data.datasets[0], raw: data.datasets[0].data[2] })}
-  </div>,
+    {options.plugins.tooltip.callbacks.label({ dataset: data.datasets[0], raw: data.datasets[0].data[2] ?? data.datasets[0].data[0] })}
+    </div>;
+  },
 }));
 
 const alternatives = [{ id: "a", name: "North" }, { id: "b", name: "South" }];
@@ -18,6 +22,28 @@ const entries = [
   { weights: [1], scores: [0.8123456789, 0.3] },
 ];
 describe("Shared Weight Sensitivity chart", () => {
+  it("wraps long tooltip text within a narrow canvas while retaining exact samples", () => {
+    const longName = "Northern regional alternative with a long name";
+    const score = 0.8123456789012345;
+    const data = [{ weights: [0.1234567890123456], scores: [score] }];
+    render(<ThemeProvider theme={createTheme()}><SampledSensitivityChart
+      alternatives={[{ id: "a", name: longName }]} entries={data} sampled exactTable
+      xLabel="Criterion weight" label="Calculated values" valueLabel="Value" valueName="score" />
+    </ThemeProvider>);
+    const ctx = { save: vi.fn(), restore: vi.fn(), measureText: text => ({ width: text.length * 7 }) };
+    const item = { dataset: { label: longName }, raw: { x: data[0].weights[0], y: score }, chart: { width: 300, ctx } };
+    const label = chartOptions.current.plugins.tooltip.callbacks.label;
+    const lines = label(item);
+    expect(Array.isArray(lines)).toBe(true);
+    expect(lines.every(line => line.length * 7 <= 236)).toBe(true);
+    expect(lines.join(" ")).toBe(`${longName} · weight ${data[0].weights[0]} · score ${score}`);
+    expect(label({ ...item, chart: { width: 1440, ctx } })).toBe(lines.join(" "));
+    const table = screen.getByRole("table", { name: "Exact sample values" });
+    expect(within(table).getByRole("cell", { name: String(score) })).toBeInTheDocument();
+    expect(within(table).getByRole("rowheader", { name: String(data[0].weights[0]) })).toBeInTheDocument();
+    expect(ctx.save).toHaveBeenCalledTimes(2);
+    expect(ctx.restore).toHaveBeenCalledTimes(2);
+  });
   it.each(["light", "dark"])("draws marker-free solid lines with gaps and exact tooltips in %s", (mode) => {
     const theme = createTheme({ palette: { mode } });
     render(<ThemeProvider theme={theme}><SampledSensitivityChart alternatives={alternatives} entries={entries}

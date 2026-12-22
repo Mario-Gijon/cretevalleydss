@@ -75,3 +75,51 @@ La selección adicional de frontend comprende ranking y evidencia Borda, ranking
 ## Pendientes y límites
 
 La revisión visual de la demo sintética, sus capturas privadas y la aceptación en escritorio, 390 px y temas corresponden al responsable de la demo. Este cambio no crea ni modifica datos de demostración. La ampliación de Experimental Lab para ARAS requiere un contrato específico y queda fuera de esta entrega. No se incluyen publicación ni despliegue.
+
+---
+
+# DSS-4 F2 · ARAS: structured analysis evidence
+
+## Scope and source
+
+The analysis reads the selected execution and recomputes its evidence from the recorded input. It checks the raw evidence and the standard ranking before explaining the result. Historical or inconsistent snapshots retain their recorded ranking and produce no findings or charts. The analysis does not save anything.
+
+Zavadskas and Turskis, [A new additive ratio assessment (ARAS) method in multicriteria decision-making](https://doi.org/10.3846/tede.2010.10), 2010, equations 4–10, provides the normalization, weighted sums and utility ratio. DSS uses the observed best value per retained criterion as its ideal. This combination can be infeasible. The ratio expresses utility relative to that reference for this set, and has no probability interpretation.
+
+## Findings and limits
+
+The existing exact ranking remains authoritative. Findings use exact weighted normalized contributions for comparisons. A large contribution by itself does not establish causal influence or explain a rank difference. Equal exact ratios share a rank, and identifier order within a tie carries no preference. A shared leader comparison identifies the selected member of that group. Equal utility can coexist with different criterion profiles.
+
+Zero-weight and constant criteria do not distinguish alternatives. When all weighted criteria are flat, a defined scale yields one for every alternative. An undefined flat scale uses one as the existing DSS equality convention, without calculated totals. A single alternative has no comparative findings. Unverified evidence produces no findings. Expert contrasts refer only to identified, differing recorded evaluations in a verified input, without inferring consensus or influence.
+
+## Read-only WS-01 connection
+
+The existing ARAS sensitivity endpoint and backend snapshot verification provide the calculation path. A future client adapter can use the shared Weight Sensitivity panel with the official base execution only. It should bind the fixed ARAS transport, verify the execution and snapshot token, and show utility ratio with higher values preferred. Use the existing exact samples, including undefined gaps when a newly weighted criterion violates the domain. Lines between samples are visual guides. Redistribution requires another positive weight, and the existing dimension and weight limits apply.
+
+The current report retains its existing chart format. The versioned findings and execution-scoped interpretation use existing shared presentation conventions. No new sensitivity capability is advertised until a client adapter can consume it. Lab, preview and save authorization remain outside this work.
+
+## Verification
+
+Synthetic DMS model and analysis tests passed. The existing in-process HTTP test passed with a temporary event-loop heartbeat in the test runner. Without it, AnyIO worker-thread completion stalled in this environment, including for a minimal standalone call. The heartbeat was confined to the test process and no application code was changed for it. Direct numerical sensitivity tests passed. No persistence or visual acceptance was tested.
+
+Run from the repository root with the DMS test dependencies installed.
+
+```sh
+python -m pytest -p no:cacheprovider -q --disable-warnings \
+  DecisionModelsService/tests/models/test_aras_analysis.py \
+  DecisionModelsService/tests/models/test_aras_numeric_contract.py
+```
+
+## F2 · Independent read-only WS-01 panel
+
+The verified ARAS report now declares `arasWeightsV1` for supported executions. The client binds the existing ARAS GET transport and the shared Weight Sensitivity panel to the base execution. The adapter checks the attempt, snapshot hash, alternative identities, exact official scores and ranks, and the complete grid including an off-grid official weight. Undefined samples remain gaps. The panel provides a criterion selector, keyboard inspection and exact sample values. Its chart keeps the same instance across selection changes and uses no point markers.
+
+The existing numerical calculation, backend authorization and snapshot checks remain unchanged. Historical evidence retains its existing fallback. No Lab, preview, save, scenario, deployment or demo data changes are included.
+
+### Verification
+
+- 38 Python tests passed across `test_aras_weight_capability.py`, `test_aras_analysis.py` and `test_aras_numeric_contract.py`. The available pre-existing environment was `/tmp/dss4-f1-venv/bin/python`.
+- Four frontend tests passed in `arasSensitivity.test.jsx` using an isolated copy of the current sources and the existing local dependencies. They cover routing, exact and undefined samples, off-grid weights, identity, pinned reads, retry, stale responses, keyboard access and marker settings.
+- The existing backend `arasEvidence.integration.test.js` could not run its four tests. MongoMemoryServer failed during setup with `listen EPERM: operation not permitted 0.0.0.0`. No backend test passed in this attempt. Downloads were disabled and no active stack was used.
+
+No visual acceptance or live endpoint verification was performed.

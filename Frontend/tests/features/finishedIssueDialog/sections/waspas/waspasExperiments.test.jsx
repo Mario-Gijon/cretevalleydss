@@ -27,7 +27,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("WASPAS experiment interface", () => {
-  it("confirms a server preview with its proof and hides saving from an expert", async () => {
+  it("lets an expert save a privately confirmed preview", async () => {
+    api.save.mockResolvedValueOnce({ success: true, data: { status: "ready", scenarioId: "saved" } });
     renderLab();
     await waitFor(() => expect(api.preview).toHaveBeenCalled(), waitOptions);
     const button = screen.getByRole("button", { name: "Confirm on server" });
@@ -36,7 +37,14 @@ describe("WASPAS experiment interface", () => {
     await screen.findByText("Server confirmation complete.", {}, waitOptions);
     expect(api.confirm).toHaveBeenCalledWith("1".repeat(24), base,
       { lambda: .5, weights: { criterionId: "cost", weight: .4 } }, result.hash, "signed");
-    expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "Expert trial" } });
+    const save = screen.getByRole("button", { name: "Save scenario" });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await screen.findByText("Scenario saved.");
+    expect(api.save).toHaveBeenCalledWith("1".repeat(24), expect.objectContaining({
+      scenarioName: "Expert trial", waspasScenario: expect.objectContaining({ confirmationToken: "confirmed-proof" }),
+    }));
   });
   it("saves only after confirmation and retains the request ID for a pending retry", async () => {
     api.save.mockResolvedValueOnce({ success: true, data: { status: "pending" } })

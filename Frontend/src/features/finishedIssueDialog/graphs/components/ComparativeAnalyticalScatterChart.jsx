@@ -1,4 +1,5 @@
 import { alpha } from "@mui/material/styles";
+import { useLightAnalysisCharts, withLightChartText } from "../../../../components/analyticalGraphs/AnalysisChartAppearance.jsx";
 import { Scatter } from "react-chartjs-2";
 import {
   Chart as ChartJS,
@@ -26,6 +27,7 @@ const range = (points, coordinate) => {
 const coordinates = (point) => `(${point.x.toFixed(2)}, ${point.y.toFixed(2)})`;
 
 export const ComparativeAnalyticalScatterChart = ({ groups = [], compact = false }) => {
+  const light = useLightAnalysisCharts();
   const points = groups.flatMap((group) => [...group.expertPoints, group.collectivePoint]);
   if (!points.length) return null;
   const chartData = buildComparativeAnalyticalScatterData({ groups, compact });
@@ -43,7 +45,7 @@ export const ComparativeAnalyticalScatterChart = ({ groups = [], compact = false
       y: { ...range(points, "y"), grid: { color: alpha("#fff", 0.14) }, ticks: { color: alpha("#fff", 0.85) } },
     },
   };
-  return <Scatter data={chartData} options={chartOptions} datasetIdKey="id" />;
+  return <Scatter data={chartData} options={withLightChartText(chartOptions, light)} datasetIdKey="id" />;
 };
 
 export default ComparativeAnalyticalScatterChart;

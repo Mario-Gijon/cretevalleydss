@@ -2,6 +2,8 @@ import { Criterion } from "../../../models/Criteria.js";
 import { ExitUserIssue } from "../../../models/ExitUserIssue.js";
 import { IssueEvaluation } from "../../../models/IssueEvaluations.js";
 import { IssueExpressionDomain } from "../../../models/IssueExpressionDomains.js";
+import { privateScenarioFilter, requireScenarioActor } from "../../issues/scenarios/privateScenarioAccess.js";
+import { assertUserCanAccessIssue } from "../../issues/shared/queries.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { Participation } from "../../../models/Participations.js";
@@ -117,8 +119,18 @@ const buildAdminFinalWeightsMaps = ({ issue, orderedLeafCriteria }) => {
   };
 };
 
-export const getIssueAdminDetailPayload = async ({ issueId }) => {
+export const getIssueAdminDetailPayload = async ({ issueId, userId }) => {
   const issue = await loadIssueForAdminDetailOrThrow({ issueId });
+  let scenarioAccess = false;
+  if (userId) {
+    try {
+      requireScenarioActor(userId);
+      await assertUserCanAccessIssue({ issue, userId });
+      scenarioAccess = true;
+    } catch (error) {
+      if (error.statusCode !== 403) throw error;
+    }
+  }
   const normalizedIssueId = toIdString(issue._id);
 
   const [
@@ -158,14 +170,14 @@ export const getIssueAdminDetailPayload = async ({ issueId }) => {
     })
       .sort({ consensusPhase: 1 })
       .lean(),
-    IssueScenario.find({ issue: issueId })
+    scenarioAccess ? IssueScenario.find(privateScenarioFilter({ issueId, userId }))
       .sort({ createdAt: -1 })
       .select(
-        "_id name targetModel source.domainType execution.startedAt execution.completedAt createdAt createdBy"
+        "_id name targetModel phaseResults.phase phaseResults.source phaseResults.execution createdAt createdBy"
       )
       .populate("targetModel", "name")
       .populate("createdBy", "name email")
-      .lean(),
+      .lean() : Promise.resolve([]),
     IssueExpressionDomain.find({ issue: issueId }).lean(),
     IssueEvaluation.find({
       issue: issueId,

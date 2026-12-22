@@ -1,7 +1,8 @@
 import { Alert, Backdrop, Box, Stack, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { visuallyHidden } from "@mui/utils";
-import { useId } from "react";
+import { useContext, useId } from "react";
+import { AuthContext } from "../../context/auth/auth.context";
 
 import { CircularLoading } from "../../components/LoadingProgress/CircularLoading";
 import { GlassDialog } from "../../components/StyledComponents/GlassDialog";
@@ -81,8 +82,11 @@ export const FinishedIssueDialog = ({
   handleCloseFinishedIssueDialog,
   setOpenRemoveConfirmDialog,
 }) => {
+  const accountId = useContext(AuthContext)?.value?.id ?? null;
+  const issueId = selectedIssue?.id ?? selectedIssue?._id ?? null;
   return (
     <FinishedIssueDialogProvider
+      key={JSON.stringify([accountId, issueId])}
       selectedIssue={selectedIssue}
       openFinishedIssueDialog={openFinishedIssueDialog}
       handleCloseFinishedIssueDialog={handleCloseFinishedIssueDialog}

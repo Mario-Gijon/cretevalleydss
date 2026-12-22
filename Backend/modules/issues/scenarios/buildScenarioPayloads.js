@@ -1,3 +1,4 @@
+import { privateScenarioFilter, ownsScenario, requireScenarioActor, redactScenarioReferences } from "./privateScenarioAccess.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import {
   createBadRequestError,
@@ -19,7 +20,7 @@ const mapScenarioListItem = (scenario) => ({
         name: scenario.targetModel.name ?? null,
       }
     : null,
-  phaseResults: scenario?.phaseResults ?? [],
+  phaseResults: redactScenarioReferences(scenario?.phaseResults ?? []),
   createdAt: scenario?.createdAt || null,
   createdBy: scenario?.createdBy
     ? {
@@ -40,8 +41,8 @@ const mapScenarioDetail = (scenarioDoc) => ({
         name: scenarioDoc.targetModel.name ?? null,
       }
     : null,
-  config: scenarioDoc?.config || {},
-  phaseResults: scenarioDoc?.phaseResults || [],
+  config: redactScenarioReferences(scenarioDoc?.config || {}),
+  phaseResults: redactScenarioReferences(scenarioDoc?.phaseResults || []),
   createdAt: scenarioDoc?.createdAt || null,
   updatedAt: scenarioDoc?.updatedAt || null,
   createdBy: scenarioDoc?.createdBy
@@ -65,7 +66,7 @@ export const getIssueScenariosPayload = async ({ issueId, userId }) => {
     message: "Not authorized to access scenarios for this issue",
   });
 
-  const scenarioDocs = await IssueScenario.find({ issue: issueId })
+  const scenarioDocs = await IssueScenario.find(privateScenarioFilter({ issueId, userId }))
     .sort({ createdAt: -1 })
     .select(
       "_id name targetModel phaseResults createdAt createdBy"
@@ -86,18 +87,17 @@ export const getScenarioByIdPayload = async ({ scenarioId, userId }) => {
     });
   }
 
-  const scenarioDoc = await IssueScenario.findById(scenarioId)
-    .populate("targetModel", "name")
-    .populate("createdBy", "email name")
-    .lean();
-
-  if (!scenarioDoc) {
+  const actor = requireScenarioActor(userId);
+  // Resolve only the access metadata before loading the private payload.
+  const reference = await IssueScenario.findOne({ _id: scenarioId, createdBy: actor })
+    .select("issue createdBy").lean();
+  if (!reference || !ownsScenario(reference, actor)) {
     throw createNotFoundError("Scenario not found", {
       field: "scenarioId",
     });
   }
 
-  const issue = await getIssueByIdOrThrow(scenarioDoc.issue, {
+  const issue = await getIssueByIdOrThrow(reference.issue, {
     select: "ownerId active",
     lean: true,
   });
@@ -107,6 +107,12 @@ export const getScenarioByIdPayload = async ({ scenarioId, userId }) => {
     userId,
     message: "Not authorized to access this scenario",
   });
+
+  const scenarioDoc = await IssueScenario.findOne({ _id: scenarioId, issue: reference.issue, createdBy: actor })
+    .populate("targetModel", "name")
+    .populate("createdBy", "email name")
+    .lean();
+  if (!scenarioDoc) throw createNotFoundError("Scenario not found", { field: "scenarioId" });
 
   return {
     scenario: mapScenarioDetail(scenarioDoc),

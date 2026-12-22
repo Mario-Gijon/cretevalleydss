@@ -200,7 +200,7 @@ describe("WASPAS native evidence", () => {
       expect(await IssueLabSliderGrid.countDocuments()).toBe(0);
     } finally { post.mockRestore(); }
   });
-  it("saves only an owner-confirmed frozen WASPAS result, once per request", async () => {
+  it("saves actor-confirmed frozen WASPAS results privately, once per request", async () => {
     const f = await setup(), expert = await createConfirmedUser(), stranger = await createConfirmedUser();
     f.issue.enableExperimentalLab = true;
     f.issue.experimentalLabCapability = { version: 1, contract: "waspasNumericExperimentsV1" };
@@ -240,7 +240,8 @@ describe("WASPAS native evidence", () => {
       const body = { targetModelId: base.modelId, scenarioName: "Synthetic scenario", scenarioDescription: "Test",
         waspasScenario: { version: 1, base, input, hash, confirmationToken, requestId: randomUUID() } };
       await request(app).post(root + "/scenario").send(body).expect(401);
-      for (const token of [b.accessToken, c.accessToken]) await send("/scenario", token, body).expect(403);
+      await send("/scenario", b.accessToken, body).expect(409);
+      await send("/scenario", c.accessToken, body).expect(403);
       await send("/scenario", a.accessToken, { ...body, scores: [1,2,3] }).expect(400);
       await send("/scenario", a.accessToken, { ...body, waspasScenario: { ...body.waspasScenario, confirmationToken: previewToken } }).expect(409);
       await send("/scenario", a.accessToken, { ...body, waspasScenario: { ...body.waspasScenario,
@@ -285,6 +286,20 @@ describe("WASPAS native evidence", () => {
       expect(await IssueScenario.countDocuments()).toBe(1);
       expect(await IssueExecutionAttempt.countDocuments({ issue: f.issue._id, scope: "scenario", status: "failed" })).toBe(1);
       post.mockImplementation(validPost);
+      const expertPreview = await send("/preview", b.accessToken, { base, input }).expect(200);
+      const expertConfirmed = await send("/confirm", b.accessToken, { base, input, hash,
+        previewToken: expertPreview.body.data.previewToken }).expect(200);
+      const expertSaved = await send("/scenario", b.accessToken, { ...body, waspasScenario: {
+        ...body.waspasScenario, confirmationToken: expertConfirmed.body.data.confirmationToken,
+      } }).expect(201);
+      expect(expertSaved.body.data.scenarioId).not.toBe(scenarioId);
+      expect(await IssueScenario.findById(expertSaved.body.data.scenarioId).lean()).toMatchObject({ createdBy: expert._id });
+      await send("/scenario", b.accessToken, { ...body, waspasScenario: {
+        ...body.waspasScenario, confirmationToken: expertConfirmed.body.data.confirmationToken,
+      } }).expect(201);
+      await request(app).delete(`/api/issues/scenarios/${scenarioId}`).set("Authorization", auth(a.accessToken)).expect(200);
+      await send("/scenario", a.accessToken, body).expect(409);
+      expect(await IssueScenario.findById(expertSaved.body.data.scenarioId)).toBeTruthy();
       await IssueExecutionAttempt.updateOne({ _id: f.attemptId }, { $set: { "request.body.evaluations": [{ weight: .5 }] } });
       await send("/scenario", a.accessToken, body).expect(409);
       expect(await IssueScenario.countDocuments()).toBe(1);

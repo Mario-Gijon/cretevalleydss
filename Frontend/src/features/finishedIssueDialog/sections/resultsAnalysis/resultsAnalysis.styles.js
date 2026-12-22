@@ -10,8 +10,13 @@ export const executionSelectionToolbarSx = {
   p: 1,
   borderRadius: 2.5,
   border: "1px solid rgba(83,198,214,0.14)",
-  bgcolor: "rgba(8,18,29,0.84)",
+  bgcolor: "var(--analysis-toolbar-background, rgba(8,18,29,0.84))",
 };
+
+export const analysisToolbarLightSx = (theme) => theme.applyStyles("light", {
+  "& .MuiButton-root, & .MuiSvgIcon-root": { color: "primary.main" },
+  "& .MuiButton-root": { borderColor: "primary.main" },
+});
 
 export const resultsPanelSx = {
   minWidth: 0,
@@ -19,7 +24,7 @@ export const resultsPanelSx = {
   borderRadius: 3,
   border: "1px solid rgba(83,198,214,0.18)",
   bgcolor: "rgba(8,18,29,0.92)",
-  background: "linear-gradient(150deg, rgba(25,105,140,0.12), rgba(8,18,29,0.97) 50%)",
+  background: "var(--analysis-panel-background, linear-gradient(150deg, rgba(25,105,140,0.12), rgba(8,18,29,0.97) 50%))",
 };
 
 export const scoreOverviewPanelSx = {

@@ -2,13 +2,17 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import evidence from "../experimentalLab/fixtures/numeric-evidence.json";
+import { Issue } from "../../../models/Issues.js";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { IssueExecutionAttempt } from "../../../models/IssueExecutionAttempts.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { Participation } from "../../../models/Participations.js";
+import { signSaveConfirmation, verifySaveConfirmation, requireSaveCapability } from "../../../modules/issues/experimentalLab/saveConfirmationContract.js";
+import { resolveLabVector } from "../../../modules/issues/experimentalLab/weightContract.js";
 import { createLabIssueScenario } from "../../../modules/issues/scenarios/createLabIssueScenario.js";
+import { removeIssueScenario } from "../../../modules/issues/scenarios/removeIssueScenario.js";
 import { buildScenarioCompatibilityMetadata } from "../../../modules/issues/scenarios/validateScenarioModelCompatibility.js";
-import { getExperimentalLab, tryPrepareExperimentalLab } from "../../../modules/issues/experimentalLab/experimentalLabService.js";
+import { getExperimentalLab, tryPrepareExperimentalLab, previewExperimentalLab, loadOfficialLabBase } from "../../../modules/issues/experimentalLab/experimentalLabService.js";
 import { buildIssueHistoryDocument } from "../../../modules/issues/history/index.js";
 import { buildAnalysisContext, projectExecutionAnalysisContext } from "../../../modules/issues/resultsAnalysis/index.js";
 import { writeIssueStateSnapshot } from "../../../modules/issues/stateSnapshots/issueStateSnapshot.js";
@@ -101,6 +105,10 @@ async function fixture(version = 1, { withHistory = false } = {}) {
   const body = { targetModelId: String(modelId), scenarioName: "Investment priority 63%", scenarioDescription: "A precise test",
     experimentalLab: { version: 1, base: lab.base, hash: entry.hash, requestId: randomUUID(),
       input: { weights: lab.criterionIds.map((criterionId, i) => ({ criterionId, weight: entry.weights[i] })) } } };
+  const preview = await previewExperimentalLab({ issueId: issue._id, userId: owner._id,
+    body: { base: lab.base, input: body.experimentalLab.input }, dependencies: { httpClient } });
+  body.experimentalLab.confirmationToken = preview.confirmationToken;
+  httpClient.post.mockClear();
   return { issue, owner, stageId, attemptId, lab, body, httpClient, generateAnalysis: vi.fn().mockResolvedValue(null) };
 }
 const save = (f, overrides = {}) => createLabIssueScenario({ issueId: f.issue._id, userId: f.owner._id,
@@ -114,7 +122,7 @@ describe("Experimental Lab scenario", () => {
       .populate("targetModel", "name").lean();
     const finished = serializeScenarios({ scenarios: [scenario] })[0];
     expect(finished.phaseResults[0].provenance).toMatchObject({ version: 1, hash: f.body.experimentalLab.hash });
-    const history = await buildIssueHistoryDocument({ issueId: f.issue._id });
+    const history = await buildIssueHistoryDocument({ issueId: f.issue._id, scenarioActorId: f.owner._id, scenarioId: saved.scenarioId });
     const context = buildAnalysisContext(history);
     const projected = projectExecutionAnalysisContext({ analysisContext: context, executionKey: saved.scenarioId });
     const selected = projected.analysisContext.rounds[0].selectedExecution;
@@ -155,6 +163,9 @@ describe("Experimental Lab scenario", () => {
     const f = await fixture(2), body = clone(f.body);
     body.experimentalLab.hash = f.lab.baseHash;
     body.experimentalLab.input.weights = f.lab.criterionIds.map((criterionId, i) => ({ criterionId, weight: f.lab.entries[0].weights[i] }));
+    const preview = await previewExperimentalLab({ issueId: f.issue._id, userId: f.owner._id,
+      body: { base: f.lab.base, input: body.experimentalLab.input }, dependencies: { httpClient: f.httpClient } });
+    body.experimentalLab.confirmationToken = preview.confirmationToken;
     const saved = await save(f, { body });
     const scenario = await IssueScenario.findById(saved.scenarioId).lean();
     const attempt = await IssueExecutionAttempt.findById(scenario.phaseResults[0].execution.attemptId).lean();
@@ -167,7 +178,6 @@ describe("Experimental Lab scenario", () => {
     const f = await fixture(), stranger = await createConfirmedUser(), expert = await createConfirmedUser();
     await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });
     await expect(save(f, { userId: stranger._id })).rejects.toMatchObject({ statusCode: 403 });
-    await expect(save(f, { userId: expert._id })).rejects.toMatchObject({ statusCode: 403 });
     const stale = clone(f.body); stale.experimentalLab.base.snapshotHash = "0".repeat(64);
     await expect(save(f, { body: stale })).rejects.toMatchObject({ statusCode: 409 });
     const forged = clone(f.body); forged.experimentalLab.hash = "0".repeat(64);
@@ -178,6 +188,85 @@ describe("Experimental Lab scenario", () => {
     await save(f);
     const changed = clone(f.body); changed.scenarioName = "Different";
     await expect(save(f, { body: changed })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(save(f, { userId: expert._id })).rejects.toMatchObject({ code: "LAB_PREVIEW_STALE" });
+    const expertBody = clone(f.body);
+    const expertPreview = await previewExperimentalLab({ issueId: f.issue._id, userId: expert._id,
+      body: { base: f.lab.base, input: expertBody.experimentalLab.input }, dependencies: { httpClient: f.httpClient } });
+    expertBody.experimentalLab.confirmationToken = expertPreview.confirmationToken;
+    const expertSave = await save(f, { userId: expert._id, body: expertBody });
+    expect(expertSave.scenarioId).not.toBe((await save(f)).scenarioId);
+    expect(await IssueScenario.findById(expertSave.scenarioId).lean()).toMatchObject({ createdBy: expert._id });
+  });
+
+  it("binds the signed confirmation to actor, issue, version, snapshot, vector and expiry", async () => {
+    const f = await fixture(), base = await loadOfficialLabBase(f.issue);
+    const vector = resolveLabVector(base, f.body.experimentalLab.input);
+    const args = { issue: f.issue, base, vector, userId: f.owner._id };
+    const token = f.body.experimentalLab.confirmationToken;
+    expect(verifySaveConfirmation(token, args).outcomeDigest).toMatch(/^[a-f0-9]{64}$/);
+    const expired = signSaveConfirmation({ ...args, outcome: f.lab.entries.find(e => e.hash === vector.hash), now: 0 });
+    for (const [proof, changes] of [
+      [expired, {}], [token + "x", {}], [token, { userId: new mongoose.Types.ObjectId() }],
+      [token, { issue: { ...f.issue.toObject(), _id: new mongoose.Types.ObjectId() } }],
+      [token, { base: { ...base, rankingMode: "changed" } }],
+      [token, { vector: base.vector }],
+    ]) expect(() => verifySaveConfirmation(proof, { ...args, ...changes })).toThrow();
+    expect(() => requireSaveCapability(f.issue, 2)).toThrow();
+    expect(() => requireSaveCapability({ ...f.issue.toObject(), apiModelKey: "edas" })).toThrow();
+    const unsigned = clone(f.body); delete unsigned.experimentalLab.confirmationToken;
+    await expect(save(f, { body: unsigned })).rejects.toMatchObject({ statusCode: 400 });
+    const tampered = clone(f.body); tampered.experimentalLab.confirmationToken += "x";
+    await expect(save(f, { body: tampered })).rejects.toMatchObject({ code: "LAB_PREVIEW_STALE" });
+    expect(await IssueScenario.countDocuments({ issue: f.issue._id })).toBe(0);
+  });
+
+  it("denies OFF and rechecks authorization before applying an in-flight save", async () => {
+    const f = await fixture(), outsider = await createConfirmedUser();
+    await expect(previewExperimentalLab({ issueId: f.issue._id, userId: outsider._id,
+      body: { base: f.lab.base, input: f.body.experimentalLab.input } })).rejects.toMatchObject({ statusCode: 403 });
+    const post = f.httpClient.post.getMockImplementation();
+    let release; const wait = new Promise(resolve => { release = resolve; });
+    f.httpClient.post.mockImplementation(async (...args) => { await wait; return post(...args); });
+    const pending = save(f).then(() => null, error => error);
+    await vi.waitFor(() => expect(f.httpClient.post).toHaveBeenCalledTimes(1));
+    await Issue.updateOne({ _id: f.issue._id }, { $set: { enableExperimentalLab: false } });
+    release();
+    expect(await pending).toMatchObject({ code: "LAB_SCENARIO_UNSUPPORTED" });
+    await expect(save(f)).rejects.toMatchObject({ code: "LAB_SCENARIO_UNSUPPORTED" });
+    expect(await IssueScenario.countDocuments({ issue: f.issue._id })).toBe(0);
+  });
+
+  it("rejects a changed trusted calculation and a changed official request snapshot", async () => {
+    const f = await fixture();
+    const post = f.httpClient.post.getMockImplementation();
+    f.httpClient.post.mockImplementation(async (...args) => {
+      const response = await post(...args);
+      const raw = response.data.data.rawOutput;
+      raw.numericEvidence.scores[0] = raw.collective_scores[0] = .123456;
+      return response;
+    });
+    await expect(save(f)).rejects.toMatchObject({ code: "LAB_PREVIEW_STALE" });
+    expect(await IssueScenario.countDocuments({ issue: f.issue._id })).toBe(0);
+    await IssueExecutionAttempt.updateOne({ _id: f.attemptId }, { $set: { "request.body.context.issue.extra": "changed" } });
+    await expect(save(f)).rejects.toMatchObject({ code: "LAB_PREVIEW_STALE" });
+  });
+
+  it("rechecks expert access before applying a calculation", async () => {
+    const f = await fixture(), expert = await createConfirmedUser();
+    const participation = await Participation.create({ issue: f.issue._id, expert: expert._id, invitationStatus: "accepted" });
+    const preview = await previewExperimentalLab({ issueId: f.issue._id, userId: expert._id,
+      body: { base: f.lab.base, input: f.body.experimentalLab.input }, dependencies: { httpClient: f.httpClient } });
+    const body = clone(f.body); body.experimentalLab.confirmationToken = preview.confirmationToken;
+    const post = f.httpClient.post.getMockImplementation();
+    f.httpClient.post.mockClear();
+    let release; const wait = new Promise(resolve => { release = resolve; });
+    f.httpClient.post.mockImplementation(async (...args) => { await wait; return post(...args); });
+    const pending = save(f, { userId: expert._id, body }).then(() => null, error => error);
+    await vi.waitFor(() => expect(f.httpClient.post).toHaveBeenCalledTimes(1));
+    await Participation.deleteOne({ _id: participation._id });
+    release();
+    expect(await pending).toMatchObject({ statusCode: 403 });
+    expect(await IssueScenario.countDocuments({ issue: f.issue._id })).toBe(0);
   });
 
   it("shares an in-flight request and rejects extra client evidence", async () => {
@@ -195,6 +284,9 @@ describe("Experimental Lab scenario", () => {
     expect(await save(f)).toEqual(ready);
     expect(await IssueScenario.countDocuments({ issue: f.issue._id })).toBe(1);
     expect(f.httpClient.post).toHaveBeenCalledTimes(1);
+    await removeIssueScenario({ scenarioId: ready.scenarioId, userId: f.owner._id });
+    await expect(save(f)).rejects.toMatchObject({ code: "LAB_SCENARIO_RESTART" });
+    expect(await IssueScenario.countDocuments({ issue: f.issue._id })).toBe(0);
   });
 
   it("expires an abandoned attempt without applying a late result", async () => {

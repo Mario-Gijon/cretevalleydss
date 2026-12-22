@@ -1,8 +1,8 @@
 """Explain only the verified, ID-keyed MARCOS execution."""
 from fractions import Fraction
+import re
 
 from models.numeric_analysis_text import named
-from models.shared_numeric_analysis import expert_contrast
 from models.shared_numeric_values import collective_exact
 from schemas.model_requests import GenericModelExecutionRequest
 from .input import marcos_input
@@ -46,16 +46,51 @@ def verified(context):
         return None
 
 
+def _value(value):
+    """Display an exact rational without rounding away a difference."""
+    value = Fraction(value)
+    return str(value.numerator) if value.denominator == 1 else f"{value.numerator}/{value.denominator}"
+
+
+def _expert_evidence(data, retained):
+    """Compare recorded ratings only for participating, compatible expert cells."""
+    request = data["request"]
+    evaluations = request.evaluations or []
+    if len(evaluations) < 2:
+        return None
+    try:
+        experts = [e["expert"] for e in evaluations]
+        if (any(not isinstance(e.get("id"), str) or not e["id"].strip()
+                or not isinstance(e.get("name"), str) or not e["name"].strip() for e in experts)
+                or len({e["id"] for e in experts}) != len(experts)):
+            return None
+        for j in sorted(retained, key=lambda j: data["criteria"][j]["id"]):
+            criterion = data["criteria"][j]
+            source = next(c for c in request.context["criteria"] if c["id"] == criterion["id"])
+            if source.get("evaluationMode") == "objective":
+                continue
+            for alternative in sorted(data["alternatives"], key=lambda a: a["id"]):
+                ratings = [(expert, Fraction(str(e["payload"][alternative["id"]][criterion["id"]])))
+                           for expert, e in zip(experts, evaluations)]
+                ratings.sort(key=lambda pair: (pair[1], pair[0]["id"]))
+                low, high = ratings[0], ratings[-1]
+                if low[1] != high[1]:
+                    return (f"On {named(criterion)}, {named(low[0])} recorded {_value(low[1])} for "
+                            f"{named(alternative)} and {named(high[0])} recorded {_value(high[1])}. "
+                            "This is a difference in the recorded ratings for that cell.")
+    except (KeyError, TypeError, ValueError, ArithmeticError, StopIteration):
+        return None
+    return None
+
+
 def analyze_issue(context):
     data = verified(context)
     if not data:
-        cards = [
-            {"kind": "evidence", "title": "Saved evidence is limited", "text": "The stored result does not verify the two references."},
-            {"kind": "scope", "title": "Recorded order", "text": "The saved ranking remains available as recorded."},
-            {"kind": "limits", "title": "Sensitivity unavailable", "text": "The stored evidence cannot establish changes to the references."}]
-        return {"facts": {"available": False, "interpretationFormat": "marcos-report-v1", "keyFindings": cards},
-            "interpretation": "The saved execution does not provide verified reference contributions. Its recorded ranking remains available.",
+        return {"facts": {"available": False, "interpretationFormat": "marcos-report-v1", "keyFindings": []},
+            "interpretation": "The saved execution does not provide verified MARCOS reference contributions. "
+                              "Its recorded ranking remains available.",
             "sections": [], "visualizations": []}
+
     raw, alts, criteria = data["raw"], data["alternatives"], data["criteria"]
     e, u = raw["marcosRanking"], raw["marcosUtilities"]
     order, ranks, retained = raw["collective_ranking"], e["ranks"], u["retainedIndices"]
@@ -79,66 +114,114 @@ def analyze_issue(context):
     def plain_crit(j):
         return criteria[j]["name"]
 
-    if not any(c["state"] == "active" for c in criteria):
-        j = retained[0]
-        add("variation", "A shared evaluation", f"All alternatives have the same recorded value on {plain_crit(j)}.")
-        add("reference", "Coincident references", "The retained ideal and anti-ideal have the same values.")
-        add("scale", "Shared utility", "The defined utility is two thirds." if u["scaleDefined"]
-            else "The DSS records two thirds as a neutral convention for the undefined flat scale.")
-        paragraphs.append("The positive-weight criteria do not distinguish these alternatives. The ideal and anti-ideal coincide on the retained criteria, so the result identifies no preferred option.")
-        if not u["scaleDefined"]:
-            paragraphs.append("A retained criterion cannot be normalized on this flat input. The DSS uses two thirds as a neutral convention. The reference ratios are unavailable.")
+    def difference(i, k, j):
+        return (x[i][j] - x[k][j]) * (1 if criteria[j]["direction"] == "max" else -1)
+
+    if e["status"] == "no-discrimination":
+        paragraphs.append("All alternatives share the same exact MARCOS score. "
+                          "The result identifies no preferred option.")
+    elif e["status"] == "shared-lead":
+        paragraphs.append(f"{', '.join(alt(i) for i in order if ranks[i] == 1)} share the leading score. "
+                          "Their presentation order follows their identifiers.")
     else:
         top = order[0]
-        active = retained
-        ideal = [max(row[j] for row in x) if criteria[j]["direction"] == "max" else min(row[j] for row in x) for j in active]
-        missed = [j for j, v in zip(active, ideal) if x[top][j] != v]
-        matched = [j for j in active if j not in missed]
-        lead_count = sum(r == 1 for r in ranks)
-        subject = f"One of the tied leaders, {alt(top)}," if 1 < lead_count < len(alts) else (
-            f"{alt(top)}" if lead_count == 1 else f"For example, {alt(top)}")
-        plain_subject = (f"One of the tied leaders, {plain_alt(top)}," if 1 < lead_count < len(alts) else
-                         plain_alt(top) if lead_count == 1 else f"For example, {plain_alt(top)}")
-        if missed:
-            add("ideal", "An incomplete ideal match", f"{plain_subject} falls short of the observed ideal on {', '.join(plain_crit(j) for j in missed)}.")
-            paragraphs.append(f"{subject} does not match the observed ideal on {', '.join(crit(j) for j in missed)}. "
-                + (f"It matches the best observed value on {', '.join(crit(j) for j in matched)}." if matched
-                   else "Its overall position combines smaller contributions across the retained criteria."))
-        else:
-            add("ideal", "An observed ideal match", f"{plain_subject} matches the best observed values on every retained criterion.")
-            paragraphs.append(f"{subject} matches the ideal on every retained criterion. The ideal combines the best observed value from each criterion.")
-        def difference(i, k, j):
-            return (x[i][j] - x[k][j]) * (1 if criteria[j]["direction"] == "max" else -1)
-        other = next((i for i in order if i != top and any(difference(top, i, j) > 0 for j in active)
-                      and any(difference(top, i, j) < 0 for j in active)), None)
-        if other is not None:
-            better = min((j for j in active if difference(top, other, j) > 0), key=lambda j: criteria[j]["id"])
-            worse = min((j for j in active if difference(top, other, j) < 0), key=lambda j: criteria[j]["id"])
-            add("tradeoff", "A criterion trade-off", f"{plain_alt(top)} is stronger on {plain_crit(better)}, while {plain_alt(other)} is stronger on {plain_crit(worse)}.")
-            paragraphs.append(f"Compared with {alt(other)}, {alt(top)} has an advantage on {crit(better)}, while {alt(other)} performs better on {crit(worse)}. "
-                "The weighted contributions show how these differences offset one another.")
-        else:
-            j = min(active, key=lambda j: (-Fraction(str(criteria[j]["weight"])), criteria[j]["id"]))
-            low = min(range(len(alts)), key=lambda i: (x[i][j], alts[i]["id"]))
-            high = min(range(len(alts)), key=lambda i: (-x[i][j], alts[i]["id"]))
-            add("range", "A visible contrast", f"{plain_alt(low)} and {plain_alt(high)} have different recorded values on {plain_crit(j)}.")
-            paragraphs.append(f"On {crit(j)}, {alt(low)} and {alt(high)} define the observed range. "
-                "The direction of preference determines which end contributes more.")
-        if not Fraction(u["exactAntiIdealTotal"]):
-            add("reference", "Zero anti-ideal utility", "The anti-ideal ratio is undefined. The scores use the continuous extension.")
-            paragraphs.append("The anti-ideal has zero weighted utility. Its ratio is undefined, so the scores use the continuous extension. No finite anti-ideal ratio can be read from this result.")
-        else:
-            anti = [min(row[j] for row in x) if criteria[j]["direction"] == "max" else max(row[j] for row in x)
-                    for j in active]
-            matches = [i for i in order if all(x[i][j] == v for j, v in zip(active, anti))]
-            if matches:
-                add("reference", "An observed anti-ideal match", f"{', '.join(plain_alt(i) for i in matches)} {'matches' if len(matches) == 1 else 'match'} the least favorable observed values on every retained criterion.")
-            else:
-                add("reference", "An unattained anti-ideal", "No alternative combines the least favorable observed values on every retained criterion.")
-        paragraphs.append("The ideal and anti-ideal combine criterion values from the observed set. Either may coincide with a real alternative, but neither is necessarily attainable as a whole. "
-            "The two utility ratios share the same alternative total and the same reference values. They do not provide independent evidence or Euclidean distances.")
+        paragraphs.append(f"{alt(top)} leads with utility {_value(e['exactScores'][top])}. "
+                          f"The next rank has utility {_value(e['exactScores'][order[1]])}."
+                          if len(order) > 1 else f"{alt(top)} has utility {_value(e['exactScores'][top])}.")
+
+    for rank in sorted(set(ranks)):
+        group = [i for i in order if ranks[i] == rank]
+        if rank > 1 and len(group) > 1:
+            paragraphs.append(f"{', '.join(alt(i) for i in group)} share rank {rank} with exact utility "
+                              f"{_value(e['exactScores'][group[0]])}.")
+
+    if not any(c["state"] == "active" for c in criteria):
+        paragraphs.append("No positive-weight criterion distinguishes the alternatives. "
+                          "The retained ideal and anti-ideal coincide.")
         if u["scaleDefined"]:
-            # Reference rows are explicitly distinguished from actual alternatives.
+            paragraphs.append("The coincident references give utility 2/3 for every alternative.")
+        else:
+            paragraphs.append("Normalization is undefined on this flat input. "
+                              "The DSS records 2/3 as a neutral convention without reference ratios.")
+    else:
+        top = order[0]
+        # Stable criterion IDs make the examples independent of input column order.
+        columns = sorted(retained, key=lambda j: criteria[j]["id"])
+        ideal = {j: (max(row[j] for row in x) if criteria[j]["direction"] == "max"
+                     else min(row[j] for row in x)) for j in columns}
+        anti = {j: (min(row[j] for row in x) if criteria[j]["direction"] == "max"
+                    else max(row[j] for row in x)) for j in columns}
+        matched = [j for j in columns if x[top][j] == ideal[j]]
+        missed = [j for j in columns if x[top][j] != ideal[j]]
+        subject = f"One of the tied leaders, {alt(top)}," if ranks.count(1) > 1 else alt(top)
+        plain_subject = (f"One of the tied leaders, {plain_alt(top)}," if ranks.count(1) > 1
+                         else plain_alt(top))
+        if missed:
+            add("ideal", "An incomplete ideal match",
+                f"{plain_subject} falls short of the observed ideal on {', '.join(plain_crit(j) for j in missed)}.")
+            paragraphs.append(f"{subject} does not match the observed ideal on "
+                              f"{', '.join(crit(j) for j in missed)}.")
+            j = missed[0]
+            paragraphs.append(f"On {crit(j)}, its recorded value is {_value(x[top][j])}, "
+                              f"against the ideal value of {_value(ideal[j])}.")
+        else:
+            add("ideal", "An observed ideal match",
+                f"{plain_subject} matches the best observed value on every retained criterion.")
+            paragraphs.append(f"{subject} matches the best observed value on every retained criterion.")
+        if matched and missed:
+            paragraphs.append(f"{alt(top)} matches the ideal on {', '.join(crit(j) for j in matched)}.")
+
+        # Prefer the nearest ranked alternative with a genuine two-sided tradeoff.
+        other = next((i for i in order if i != top
+                      and any(difference(top, i, j) > 0 for j in columns)
+                      and any(difference(top, i, j) < 0 for j in columns)), None)
+        if other is not None:
+            better = next(j for j in columns if difference(top, other, j) > 0)
+            worse = next(j for j in columns if difference(top, other, j) < 0)
+            add("tradeoff", "A criterion trade-off",
+                f"{plain_alt(top)} is stronger on {plain_crit(better)}, while "
+                f"{plain_alt(other)} is stronger on {plain_crit(worse)}.")
+            weighted = {j: k for k, j in enumerate(retained)}
+            matrix = u["exactWeightedMatrix"]
+            delta = lambda j: Fraction(matrix[top][weighted[j]]) - Fraction(matrix[other][weighted[j]])
+            relation = ("Their exact utilities are equal." if ranks[top] == ranks[other]
+                        else "The leading alternative has the higher total weighted utility.")
+            paragraphs.append(f"Compared with {alt(other)}, {alt(top)} has a stronger recorded value on "
+                              f"{crit(better)}, while {alt(other)} is stronger on {crit(worse)}. "
+                              f"The weighted contributions differ by {_value(delta(better))} on {crit(better)} "
+                              f"and {_value(delta(worse))} on {crit(worse)}, measured as "
+                              f"{alt(top)} minus {alt(other)}. {relation}")
+
+        b = Fraction(u["exactAntiIdealTotal"])
+        a = Fraction(u["exactIdealTotal"])
+        paragraphs.append(f"The observed ideal has weighted total {_value(a)} and the anti-ideal "
+                          f"has weighted total {_value(b)}. Each reference combines the corresponding "
+                          "best or worst observed value on each retained criterion.")
+        if not b:
+            add("reference", "Zero anti-ideal total",
+                "The anti-ideal total is zero, so the scores use the continuous extension.")
+            paragraphs.append("The anti-ideal ratio and the original utility functions are undefined. "
+                              "The continuous extension gives each alternative its weighted total divided by "
+                              "the ideal total.")
+        else:
+            matches = [i for i in order if all(x[i][j] == anti[j] for j in columns)]
+            # With one criterion, or two alternatives on two criteria, the
+            # reference card would repeat the ideal match or trade-off.
+            if matches and len(columns) > 1 and (len(alts) > 2 or len(columns) > 2):
+                add("reference", "An observed anti-ideal match",
+                    f"{', '.join(plain_alt(i) for i in matches)} "
+                    f"{'matches' if len(matches) == 1 else 'match'} the anti-ideal on every retained criterion.")
+            elif not matches and len(columns) > 1 and (len(alts) > 2 or len(columns) > 2):
+                add("reference", "An unattained anti-ideal",
+                    "No alternative combines the least favorable observed values on every retained criterion.")
+            paragraphs.append("The two utility ratios use the same alternative total and the fixed reference "
+                              "totals. They describe the same score from two reference points.")
+        if len(retained) < len(criteria):
+            paragraphs.append("Constant and zero-weight criteria are excluded from the calculation. "
+                              "The remaining weights keep their recorded values.")
+        paragraphs.append("These comparisons use the recorded weights and do not establish how the order "
+                          "would change under different weights.")
+        if u["scaleDefined"]:
             ref_ids = []
             for label in ("ideal", "anti-ideal"):
                 key = "__marcos_" + label + "__"
@@ -153,18 +236,24 @@ def analyze_issue(context):
                     "series": [{"key": criteria[j]["id"], "label": criteria[j]["name"],
                         "values": [u["weightedMatrix"][i][k] for i in order] + [u["idealWeighted"][k], u["antiIdealWeighted"][k]]}
                         for k, j in enumerate(retained)]}})
-        if e["status"] == "no-discrimination":
-            paragraphs.insert(0, "The weighted totals are equal across the alternatives, even where their criterion profiles differ. No preferred option follows from this result.")
-        elif e["status"] == "shared-lead":
-            paragraphs.insert(0, f"{', '.join(alt(i) for i in order if ranks[i] == 1)} share the leading score. Their profiles can still differ.")
-        if len(retained) < len(criteria):
-            paragraphs.append("Constant and zero-weight criteria are excluded from the calculation. The remaining weights keep their recorded values.")
-    contrast = expert_contrast(data)
+
+    contrast = _expert_evidence(data, retained)
     if contrast:
         paragraphs.append(contrast)
     facts = {"available": True, "sourcePhase": data["sourcePhase"], "attemptId": data["attemptId"],
         "status": e["status"], "items": items, "criteria": criteria, "scaleDefined": u["scaleDefined"],
         "interpretationFormat": "marcos-report-v1", "keyFindings": cards}
+    facts["analysisCapabilities"] = []
+    if (isinstance(data["attemptId"], str) and re.fullmatch(r"[a-fA-F0-9]{24}", data["attemptId"])
+            and all(len(item["id"]) <= 128 for item in alts + criteria)
+            and all(len(value) <= 2048 for row in e["exactMatrix"] for value in row)
+            and abs(sum(Fraction(str(c["weight"])) for c in criteria) - 1) <= Fraction(15, 10000)
+            and 2 <= len(alts) <= 64 and 2 <= len(criteria) <= 32
+            and len(alts) * len(criteria) * 102 <= 10000):
+        facts["analysisCapabilities"] = ["criterionWeightSensitivityV1"]
+        facts["weightSensitivity"] = {"version": 1, "transport": "marcosWeightsV1",
+            "metricName": "MARCOS utility", "metricLabel": "MARCOS utility", "preference": "higher",
+            "recordedField": "score", "min": 0, "max": 1}
     sections = [{"id": "marcos-contributions", "title": "Contributions to the references", "order": 0,
         "description": "", "visualizations": charts}] if charts else []
     return {"facts": facts, "interpretation": "\n\n".join(paragraphs), "sections": sections, "visualizations": charts}

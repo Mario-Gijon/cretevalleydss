@@ -23,6 +23,8 @@ const issueResultsAnalysisSchema = new Schema(
       ref: "IssueScenario",
       default: null,
     },
+    scenarioOwner: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    privacyVersion: { type: Number, default: null },
     genericAnalysis: {
       type: Schema.Types.Mixed,
       required: true,

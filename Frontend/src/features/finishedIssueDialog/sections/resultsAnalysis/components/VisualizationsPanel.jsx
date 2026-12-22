@@ -128,7 +128,7 @@ const GroupChips = ({ group }) => (
         label={execution.label}
         title={execution.fullLabel}
         size="small"
-        sx={{ borderColor: execution.color, color: execution.color }}
+        sx={[{ borderColor: execution.color, color: execution.color }, lightExecutionTextSx]}
         variant="outlined"
       />
     ))}
@@ -304,10 +304,12 @@ const ExecutionComparisonLayout = ({
   </Box>
 );
 
+const lightExecutionTextSx = (theme) => theme.applyStyles("light", { color: "text.primary" });
+
 const ExecutionLabel = ({ execution, visible = true }) => visible ? (
   <Typography
     variant="subtitle1"
-    sx={{ fontWeight: 900, mb: 0.8, color: execution.color || "text.primary" }}
+    sx={[{ fontWeight: 900, mb: 0.8, color: execution.color || "text.primary" }, lightExecutionTextSx]}
   >
     {execution.displayLabel}
   </Typography>
@@ -481,7 +483,7 @@ const RankingAgreementChart = ({ visualization, color }) => {
               color="text.secondary"
               noWrap
             >{`${phaseLabel(entry.fromPhase)} → ${phaseLabel(entry.toPhase)}`}</Typography>
-            <Typography sx={{ fontWeight: 950, color }}>
+            <Typography sx={[{ fontWeight: 950, color }, lightExecutionTextSx]}>
               {entry.coefficient.toFixed(2)}
             </Typography>
             <Box
@@ -673,7 +675,7 @@ const ComparedSection = ({ section, entries, scope }) => {
           {compared.entries.map(({ execution, visualization }) => <Box key={execution.key} sx={{
             minWidth: 0, borderTop: "3px solid", borderColor: execution.color, pt: 1,
           }}>
-            <Typography variant="subtitle1" sx={{ color: execution.color, fontWeight: 900, overflowWrap: "anywhere" }}>{execution.displayLabel}</Typography>
+            <Typography variant="subtitle1" sx={[{ color: execution.color, fontWeight: 900, overflowWrap: "anywhere" }, lightExecutionTextSx]}>{execution.displayLabel}</Typography>
             {visualization ? <VisualizationPane descriptor={visualization} execution={execution} index={0} compactTitle />
               : <VisualizationUnavailableState minHeight={130} />}
           </Box>)}
@@ -704,7 +706,7 @@ const SemanticSection = ({ section }) => {
     <Box sx={{ ...finishedIssueScrollbarSx, overflowX: visibleEntries.length > 2 ? "auto" : "visible", overflowY: "hidden" }}>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: visibleEntries.length > 1 ? scenarioColumns : "minmax(0, 1fr)" }, columnGap: { xs: 0, md: 1.4 }, rowGap: 1.4, minWidth: visibleEntries.length > 2 ? `${visibleEntries.length * 360}px` : 0 }}>
         {visibleEntries.flatMap((entry, index) => [
-          <Box key={entry.execution.key} data-testid="semantic-section-scenario" sx={{ minWidth: 0 }}>{visibleEntries.length > 1 ? <Typography variant="subtitle1" sx={{ mb: 1, color: entry.execution.color, fontWeight: 900 }}>{entry.execution.displayLabel}</Typography> : null}{entry.visualizations.length ? <SectionPanes visualizations={entry.visualizations} execution={entry.execution} stacked={stacked} leadFullWidth={leadFullWidth} compactTitles={!isSingleton} forceFullWidth={visibleEntries.length > 1} /> : <VisualizationUnavailableState minHeight={150} />}</Box>,
+          <Box key={entry.execution.key} data-testid="semantic-section-scenario" sx={{ minWidth: 0 }}>{visibleEntries.length > 1 ? <Typography variant="subtitle1" sx={[{ mb: 1, color: entry.execution.color, fontWeight: 900 }, lightExecutionTextSx]}>{entry.execution.displayLabel}</Typography> : null}{entry.visualizations.length ? <SectionPanes visualizations={entry.visualizations} execution={entry.execution} stacked={stacked} leadFullWidth={leadFullWidth} compactTitles={!isSingleton} forceFullWidth={visibleEntries.length > 1} /> : <VisualizationUnavailableState minHeight={150} />}</Box>,
           ...(index < visibleEntries.length - 1 ? [<Box key={`${entry.execution.key}-divider`} data-testid="semantic-section-scenario-divider" aria-hidden="true" sx={{ display: { xs: "none", md: "block" }, width: 1, bgcolor: "rgba(83,198,214,0.22)" }} />] : []),
         ])}
       </Box>

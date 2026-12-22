@@ -5,6 +5,7 @@ import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Toolt
 import GraphUnavailable from "./GraphUnavailable.jsx";
 import { buildCartesianChartOptions, chartColor } from "../chartTheme.js";
 import { alternativeColor } from "../logic/alternativeColors.js";
+import { useLightAnalysisCharts, withLightChartText } from "../AnalysisChartAppearance.jsx";
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
@@ -12,6 +13,7 @@ const validSeries = (series) => Array.isArray(series) && series.filter((item) =>
 
 const BarAnalyticalGraph = ({ visualization }) => {
   const theme = useTheme();
+  const light = useLightAnalysisCharts();
   const data = visualization?.data;
   const categories = Array.isArray(data?.categories) ? data.categories : null;
   const series = validSeries(data?.series);
@@ -52,7 +54,7 @@ const BarAnalyticalGraph = ({ visualization }) => {
         ...(visualization.stacked ? { stack: "total" } : {}),
       })),
     }}
-    options={chartOptions}
+    options={withLightChartText(chartOptions, light)}
   />;
 };
 

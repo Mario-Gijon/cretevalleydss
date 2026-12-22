@@ -1,5 +1,5 @@
 import { getLeafCriteria } from "../../../utils/criteria.utils";
-import { hasDeclaredWaspasExperiments } from "../../../utils/experimentalLabCapabilities.js";
+import { hasDeclaredWaspasExperiments, hasDeclaredPrivateWeights } from "../../../utils/experimentalLabCapabilities.js";
 import { getDecisionDomainLeaves, decisionDomainConfig, requiresIssueExperts, hasObjectiveCriteria, toExpertDecisionCriteria } from "./createIssueDecisionInput";
 import { isPlainObject } from "../../../utils/common/objects";
 import {
@@ -251,7 +251,7 @@ export const buildCreateIssueRequestPayload = ({
     && selectedModel?.experimentalLabCapability?.version === 1
     && (selectedModel?.experimentalLabCapability?.contract === "topsisNumericWeightsV1"
       || (selectedModel?.apiModelKey === "vikor" && selectedModel.experimentalLabCapability.contract === "vikorNumericWeightsV1")
-      || hasDeclaredWaspasExperiments(selectedModel?.experimentalLabCapability));
+      || hasDeclaredWaspasExperiments(selectedModel?.experimentalLabCapability) || hasDeclaredPrivateWeights(selectedModel));
   if (allData?.inputContractVersion === 2) {
     issueInfoPayload.expressionDomainConfig = decisionDomainConfig(expressionDomainConfig, criteria, 2);
     if (!hasObjectiveCriteria(criteria)) {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../src/services/issue.service", () => ({ getFinishedIssueInfo: vi.fn() }));
 
+import { AuthContext } from "../../../src/context/auth/auth.context";
 import { getFinishedIssueInfo } from "../../../src/services/issue.service";
 import { useFinishedIssueData } from "../../../src/features/finishedIssueDialog/hooks/useFinishedIssueData.js";
 import { resolveEvaluationsWorkspaceSelection } from "../../../src/features/finishedIssueDialog/sections/evaluations/logic/buildEvaluationsWorkspaceData.js";
@@ -10,11 +11,13 @@ import { buildModelsParameterContextData } from "../../../src/features/finishedI
 import { selectFinishedIssueExecution } from "../../../src/features/finishedIssueDialog/logic/selectFinishedIssueExecution.js";
 import { buildFinishedIssuePayloadFixture } from "../../mocks/fixtures/finishedIssueDialog.fixtures.js";
 
+const wrapper = ({ children }) => <AuthContext.Provider value={{ value: { id: "actor-1" } }}>{children}</AuthContext.Provider>;
+
 describe("Finished Issue architecture integrity", () => {
   it("rejects retired response-shape wrappers and accepts only the definitive contract", async () => {
     const canonical = buildFinishedIssuePayloadFixture();
     getFinishedIssueInfo.mockResolvedValueOnce({ data: { payload: canonical } });
-    const { result } = renderHook(() => useFinishedIssueData({ selectedIssue: { id: "issue-1" }, open: true }));
+    const { result } = renderHook(() => useFinishedIssueData({ selectedIssue: { id: "issue-1" }, open: true }), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.payload).toBeNull();
     expect(result.current.error).toBeInstanceOf(Error);
@@ -32,7 +35,7 @@ describe("Finished Issue architecture integrity", () => {
   it("resets payload and errors on close and stores rejected requests as errors", async () => {
     const canonical = buildFinishedIssuePayloadFixture();
     getFinishedIssueInfo.mockResolvedValueOnce({ data: canonical });
-    const { result, rerender } = renderHook(({ open }) => useFinishedIssueData({ selectedIssue: { id: "issue-1" }, open }), { initialProps: { open: true } });
+    const { result, rerender } = renderHook(({ open }) => useFinishedIssueData({ selectedIssue: { id: "issue-1" }, open }), { initialProps: { open: true }, wrapper });
     await waitFor(() => expect(result.current.payload).toEqual(canonical));
     rerender({ open: false });
     expect(result.current.payload).toBeNull();
@@ -41,10 +44,27 @@ describe("Finished Issue architecture integrity", () => {
 
   it("stores rejected requests without leaving a payload", async () => {
     getFinishedIssueInfo.mockRejectedValueOnce(new Error("network failure"));
-    const { result } = renderHook(() => useFinishedIssueData({ selectedIssue: { id: "issue-1" }, open: true }));
+    const { result } = renderHook(() => useFinishedIssueData({ selectedIssue: { id: "issue-1" }, open: true }), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.payload).toBeNull();
     expect(result.current.error).toBeInstanceOf(Error);
+  });
+
+  it("clears private payloads and ignores responses when the account changes", async () => {
+    let actor = "first";
+    const switchingWrapper = ({ children }) => <AuthContext.Provider value={{ value: { id: actor } }}>{children}</AuthContext.Provider>;
+    const first = buildFinishedIssuePayloadFixture();
+    const second = buildFinishedIssuePayloadFixture();
+    second.issue = { ...second.issue, name: "Second account" };
+    let release;
+    getFinishedIssueInfo.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    getFinishedIssueInfo.mockResolvedValueOnce({ data: second });
+    const { result, rerender } = renderHook(() => useFinishedIssueData({ selectedIssue: { id: "issue-1" }, open: true }), { wrapper: switchingWrapper });
+    actor = "second";
+    rerender();
+    await waitFor(() => expect(result.current.payload).toEqual(second));
+    await act(async () => { release({ data: first }); });
+    expect(result.current.payload).toEqual(second);
   });
 
   it("resolves the shared evaluation workspace selection", () => {

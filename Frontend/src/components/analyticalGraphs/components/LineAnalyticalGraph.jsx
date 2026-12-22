@@ -3,10 +3,12 @@ import { CategoryScale, Chart as ChartJS, Legend, LineElement, LinearScale, Poin
 
 import GraphUnavailable from "./GraphUnavailable.jsx";
 import { ANALYTICAL_LINE_STYLE, buildCartesianChartOptions, chartColor } from "../chartTheme.js";
+import { useLightAnalysisCharts, withLightChartText } from "../AnalysisChartAppearance.jsx";
 
 ChartJS.register(CategoryScale, LineElement, LinearScale, PointElement, Legend, Tooltip);
 
 const LineAnalyticalGraph = ({ visualization }) => {
+  const light = useLightAnalysisCharts();
   const data = visualization?.data;
   if (!Array.isArray(data?.x) || !data.x.length || !Array.isArray(data?.series) || !data.series.length) return <GraphUnavailable />;
   const series = data.series.filter((item) => Array.isArray(item?.values));
@@ -23,7 +25,7 @@ const LineAnalyticalGraph = ({ visualization }) => {
         ...ANALYTICAL_LINE_STYLE,
       })),
     }}
-    options={buildCartesianChartOptions({ xAxis: visualization.xAxis, yAxis: visualization.yAxis })}
+    options={withLightChartText(buildCartesianChartOptions({ xAxis: visualization.xAxis, yAxis: visualization.yAxis }), light)}
   />;
 };
 

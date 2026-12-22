@@ -40,5 +40,5 @@ export const getFinishedIssueInfoPayload = async ({ issueId, userId }) => {
     );
   }
 
-  return buildFinishedIssuePayload({ issue });
+  return buildFinishedIssuePayload({ issue, userId });
 };

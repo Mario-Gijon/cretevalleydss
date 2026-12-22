@@ -5,10 +5,13 @@ import userEvent from "@testing-library/user-event";
 const mocks = vi.hoisted(() => ({ preview: vi.fn(), run: vi.fn(), read: vi.fn(), save: vi.fn() }));
 vi.mock("../../../../../src/services/experimentalLab.service.js", () => ({ experimentalLabClient: { read: mocks.read, run: mocks.run, preview: mocks.preview } }));
 vi.mock("../../../../../src/services/issue.service.js", () => ({ createIssueScenario: mocks.save }));
-vi.mock("../../../../../src/context/auth/auth.context", () => ({ useAuthContext: () => ({ value: { id: "owner" } }) }));
+vi.mock("../../../../../src/context/auth/auth.context", async (importOriginal) => ({
+  ...await importOriginal(), useAuthContext: () => ({ value: { id: "owner" } }),
+}));
 import { LabEditor } from "../../../../../src/features/finishedIssueDialog/sections/experimentalLab/ExperimentalLabSection.jsx";
 import { parseLabWeights } from "../../../../../src/features/finishedIssueDialog/sections/experimentalLab/labWeights.js";
 import { useExperimentalLabAvailability } from "../../../../../src/features/finishedIssueDialog/hooks/useExperimentalLabAvailability.js";
+import { AuthContext } from "../../../../../src/context/auth/auth.context";
 import { useFinishedIssueNavigation } from "../../../../../src/features/finishedIssueDialog/hooks/useFinishedIssueNavigation.js";
 import ResultsAnalysisNavigation from "../../../../../src/features/finishedIssueDialog/sections/resultsAnalysis/components/ResultsAnalysisNavigation.jsx";
 
@@ -21,10 +24,10 @@ const data = { version: 1, base, status: "ready", showLab: true, canRun: true, b
 const issue = { id: "1".repeat(24), owner: { id: "owner" }, enableExperimentalLab: true,
   experimentalLabCapability: { version: 1, contract: "topsisNumericWeightsV1" } };
 const renderEditor = () => render(<LabEditor issue={issue} data={data} refreshPayload={vi.fn()} showSnackbarAlert={vi.fn()} onReload={vi.fn()} />);
-const previewResponse = (entry, input) => ({ success: true, data: { status: "ready", base, input, hash: entry.hash, entry } });
+const previewResponse = (entry, input) => ({ success: true, data: { status: "ready", base, input, hash: entry.hash, entry, confirmationToken: "signed-confirmation" } });
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 
-beforeEach(() => { mocks.preview.mockReset(); mocks.run.mockReset(); mocks.read.mockReset(); mocks.save.mockReset(); });
+beforeEach(() => { mocks.preview.mockReset().mockImplementation(async (_id, _base, input) => previewResponse(entry, input)); mocks.run.mockReset(); mocks.read.mockReset(); mocks.save.mockReset(); });
 
 describe("Experimental Lab in Analysis", () => {
   it("only exposes the sibling tab when allowed and resets navigation when removed", () => {
@@ -55,12 +58,48 @@ describe("Experimental Lab in Analysis", () => {
     expect(result.current.show).toBe(false);
   });
 
-  it("does not read the lab without opt-in and hides saving from non-owners", () => {
+  it("clears cached Lab data on account changes and ignores late responses", async () => {
+    const first = deferred(), second = deferred();
+    mocks.read.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    function Probe() {
+      const state = useExperimentalLabAvailability({ issueId: issue.id, issue, open: true });
+      return <div>{state.data?.marker ?? "empty"}</div>;
+    }
+    const page = (id) => <AuthContext.Provider value={{ value: { id } }}><Probe /></AuthContext.Provider>;
+    const { rerender } = render(page("first"));
+    await act(async () => first.resolve({ success: true, data: { ...data, marker: "first" } }));
+    expect(screen.getByText("first")).toBeInTheDocument();
+    rerender(page("second"));
+    expect(screen.getByText("empty")).toBeInTheDocument();
+    await act(async () => second.resolve({ success: true, data: { ...data, marker: "second" } }));
+    expect(screen.getByText("second")).toBeInTheDocument();
+  });
+
+  it("does not read the Lab without opt-in and allows an authorized participant to save", () => {
     renderHook(() => useExperimentalLabAvailability({ issueId: issue.id,
       issue: { ...issue, enableExperimentalLab: false }, open: true }));
     expect(mocks.read).not.toHaveBeenCalled();
     render(<LabEditor issue={{ ...issue, owner: { id: "someone-else" } }} data={data} />);
-    expect(screen.queryByRole("button", { name: "Save scenario" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeInTheDocument();
+  });
+
+  it("requires a signed preview and discards a late confirmation after an account switch", async () => {
+    const first = deferred(), second = deferred();
+    mocks.preview.mockReset().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const page = id => <AuthContext.Provider value={{ value: { id } }}>
+      <LabEditor issue={issue} data={data} refreshPayload={vi.fn()} showSnackbarAlert={vi.fn()} />
+    </AuthContext.Provider>;
+    const { rerender } = render(page("first"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "Copy" } });
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
+    rerender(page("second"));
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(2));
+    await act(async () => first.resolve(previewResponse(entry, mocks.preview.mock.calls[0][2])));
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
+    await act(async () => second.resolve({ success: true, data: {
+      status: "ready", base, input: mocks.preview.mock.calls[1][2], hash: entry.hash, entry,
+    } }));
+    expect(screen.getByRole("button", { name: "Save scenario" })).toBeDisabled();
   });
 
   it("starts the Lab panel with inputs and exposes the result and save sections", () => {
@@ -115,7 +154,7 @@ describe("Experimental Lab in Analysis", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
     await screen.findByText("Scenario saved.");
     expect(mocks.save.mock.calls[0][0]).toEqual(mocks.save.mock.calls[1][0]);
-    expect(mocks.save.mock.calls[0][0].experimentalLab).toEqual({ version: 1, base, hash: "new", requestId: expect.any(String),
+    expect(mocks.save.mock.calls[0][0].experimentalLab).toEqual({ version: 1, base, hash: "new", confirmationToken: "signed-confirmation", requestId: expect.any(String),
       input: { weights: [{ criterionId: "x", weight: .7 }, { criterionId: "y", weight: .3 }] } });
   });
 
@@ -139,7 +178,8 @@ describe("Experimental Lab in Analysis", () => {
     renderEditor();
     fireEvent.change(screen.getByRole("textbox", { name: "Scenario name" }), { target: { value: "Held" } });
     const save = screen.getByRole("button", { name: "Save scenario" });
-    expect(save).toBeEnabled();
+    await waitFor(() => expect(save).toBeEnabled());
+    mocks.preview.mockClear();
     fireEvent(screen.getByRole("slider", { name: "Criterion weight" }).closest(".MuiSlider-root"), new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     expect(save).toBeDisabled();
     fireEvent.change(screen.getByRole("spinbutton", { name: /Weight/ }), { target: { value: ".7" } });

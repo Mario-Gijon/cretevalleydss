@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { alpha, useTheme } from "@mui/material/styles";
 import { Chart } from "chart.js/auto";
+import { useLightAnalysisCharts, withLightChartText } from "../../../../components/analyticalGraphs/AnalysisChartAppearance.jsx";
 
 /**
  * Line chart del nivel de consenso por ronda.
@@ -14,6 +15,7 @@ export const AnalyticalConsensusLineChart = ({
   compact = false,
 }) => {
   const theme = useTheme();
+  const light = useLightAnalysisCharts();
   const canvasRef = useRef(null);
   const chartInstanceRef = useRef(null);
 
@@ -81,7 +83,7 @@ export const AnalyticalConsensusLineChart = ({
     const newChart = new Chart(canvasRef.current, {
       type: "line",
       data: chartData,
-      options: chartOptions,
+      options: withLightChartText(chartOptions, light),
     });
 
     chartInstanceRef.current = newChart;
@@ -93,7 +95,7 @@ export const AnalyticalConsensusLineChart = ({
     }
 
     return () => newChart.destroy();
-  }, [compact, data, theme.palette.secondary.main, theme.palette.warning.main, consensusLevelChartRef]);
+  }, [compact, data, light, theme.palette.secondary.main, theme.palette.warning.main, consensusLevelChartRef]);
 
   return <canvas ref={canvasRef} />;
 };

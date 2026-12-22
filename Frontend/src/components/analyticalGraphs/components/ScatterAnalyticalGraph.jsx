@@ -5,6 +5,7 @@ import { Chart as ChartJS, Legend, LinearScale, PointElement, ScatterController,
 
 import GraphUnavailable from "./GraphUnavailable.jsx";
 import { buildCartesianChartOptions, chartColor } from "../chartTheme.js";
+import { useLightAnalysisCharts, withLightChartText } from "../AnalysisChartAppearance.jsx";
 import { alternativePointColor } from "../logic/alternativeColors.js";
 import {
   buildPreferenceDistributionDatasets,
@@ -24,6 +25,7 @@ const makeIntegerTicks = (min, max) => (scale) => {
 
 const ScatterAnalyticalGraph = ({ visualization }) => {
   const theme = useTheme();
+  const light = useLightAnalysisCharts();
   const series = visualization?.data?.series;
   if (!Array.isArray(series) || !series.length) return <GraphUnavailable />;
   const isPreferenceDistribution = isIndividualPreferenceDistribution(visualization);
@@ -154,7 +156,7 @@ const ScatterAnalyticalGraph = ({ visualization }) => {
       line: theme.palette.text.secondary,
     } };
   }
-  return <Scatter data-testid="scatter-analytical-graph" data={{ datasets: normalized }} options={chartOptions}
+  return <Scatter data-testid="scatter-analytical-graph" data={{ datasets: normalized }} options={withLightChartText(chartOptions, light)}
     plugins={reference ? [topsisReferenceRegions] : undefined} />;
 };
 

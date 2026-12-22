@@ -11,7 +11,9 @@ import { IssueStateSnapshot } from "../../../models/IssueStateSnapshots.js";
 import { Issue } from "../../../models/Issues.js";
 import { Notification } from "../../../models/Notifications.js";
 import { Participation } from "../../../models/Participations.js";
+import { ownsScenario, requireScenarioActor, redactScenarioReferences } from "../scenarios/privateScenarioAccess.js";
 import { createBadRequestError, createInternalError } from "../../../utils/common/errors.js";
+import { assertUserCanAccessIssue } from "../shared/queries.js";
 import { applyOptionalSession } from "../../../utils/common/mongoose.js";
 
 const id = (value) => value == null ? null : String(value);
@@ -159,20 +161,32 @@ const validateTimelineReferences = ({ timeline, snapshots, events, revisions, at
   for (const entry of timeline) if (!ids.get(entry.kind)?.has(entry.refId)) throw createInternalError("Issue history timeline contains a dangling reference", { field: "timeline", details: entry });
 };
 
-export const buildIssueHistoryDocument = async ({ issueId, session = null }) => {
+export const buildIssueHistoryDocument = async ({ issueId, session = null, scenarioActorId = null, scenarioId = null }) => {
   const issue = await read(Issue.findById(issueId).lean(), session);
   if (!issue) throw createBadRequestError("Issue does not exist", { field: "issueId" });
+  if (scenarioActorId != null) await assertUserCanAccessIssue({ issue, userId: scenarioActorId, session });
   const creation = await read(IssueStateSnapshot.findOne({ issue: issue._id, snapshotType: "creation" }).lean(), session);
   const phaseSnapshots = await read(IssueStateSnapshot.find({ issue: issue._id, snapshotType: "consensusPhaseStart" }).sort({ consensusPhase: 1, occurredAt: 1, _id: 1 }).lean(), session);
   const participations = await read(Participation.find({ issue: issue._id }).sort({ expert: 1, _id: 1 }).lean(), session);
   const evaluations = await read(IssueEvaluation.find({ issue: issue._id }).sort({ stage: 1, consensusPhase: 1, expert: 1, _id: 1 }).lean(), session);
   const notifications = await read(Notification.find({ issue: issue._id }).sort({ createdAt: 1, _id: 1 }).lean(), session);
-  const events = await read(IssueEvent.find({ issue: issue._id }).sort({ occurredAt: 1, _id: 1 }).lean(), session);
+  const actor = scenarioActorId == null ? null : requireScenarioActor(scenarioActorId);
+  const candidates = actor ? await read(IssueScenario.find({ issue: issue._id, createdBy: actor,
+    ...(scenarioId ? { _id: scenarioId } : {}) }).sort({ createdAt: 1, _id: 1 }).lean(), session) : [];
+  const scenarios = candidates.filter((entry) => ownsScenario(entry, actor));
+  const attempts = await read(IssueExecutionAttempt.find({ issue: issue._id, $or: [
+    { scope: { $in: ["issueCreation", "issueStage"] } },
+    ...(actor ? [{ scope: "scenario", actorType: "user", actorUser: actor,
+      ...(scenarioId ? { _id: { $in: scenarios.flatMap((entry) => (entry.phaseResults ?? []).map((phase) => phase.execution?.attemptId).filter(Boolean)) } } : {}) }] : []),
+  ] }).sort({ startedAt: 1, _id: 1 }).lean(), session);
+  const events = await read(IssueEvent.find({ issue: issue._id, $or: [
+    { entityType: { $nin: ["executionAttempt", "scenario"] } },
+    { entityType: "executionAttempt", entityId: { $in: attempts.map((entry) => entry._id) } },
+    { entityType: "scenario", entityId: { $in: scenarios.map((entry) => entry._id) } },
+  ] }).sort({ occurredAt: 1, _id: 1 }).lean(), session);
   const revisions = await read(IssueEvaluationRevision.find({ issue: issue._id }).sort({ occurredAt: 1, _id: 1 }).lean(), session);
-  const attempts = await read(IssueExecutionAttempt.find({ issue: issue._id }).sort({ startedAt: 1, _id: 1 }).lean(), session);
   const stageResults = await read(IssueStageResult.find({ issue: issue._id }).sort({ stage: 1, consensusPhase: 1, _id: 1 }).lean(), session);
   const exits = await read(ExitUserIssue.find({ issue: issue._id }).sort({ user: 1, _id: 1 }).lean(), session);
-  const scenarios = await read(IssueScenario.find({ issue: issue._id }).sort({ createdAt: 1, _id: 1 }).lean(), session);
   if (!creation) throw createInternalError("Issue creation snapshot is required for history", { field: "issueId", details: { issueId: id(issue._id) } });
   const serializedSnapshots = [serializeSnapshot(creation), ...phaseSnapshots.map(serializeSnapshot)];
   const serializedExits = exits.map((entry) => {
@@ -189,8 +203,8 @@ export const buildIssueHistoryDocument = async ({ issueId, session = null }) => 
     schemaVersion: 1, issueId: id(issue._id), completeness,
     stateSnapshots: { creation: serializedSnapshots[0], consensusPhaseStarts: serializedSnapshots.slice(1) },
     currentState: { issue: serializeIssue(issue), participants: participations.map(serializeParticipation), evaluations: evaluations.map(serializeEvaluation), notifications: notifications.map(serializeNotification) },
-    evidence: { events: events.map(serializeEvent), evaluationRevisions: revisions.map(serializeRevision), executionAttempts: attempts.map(serializeAttempt), stageResults: stageResults.map(serializeStageResult), participantExitHistory: serializedExits },
-    scenarios: { current: scenarios.map(serializeScenario) },
+    evidence: { events: events.map((entry) => redactScenarioReferences(serializeEvent(entry))), evaluationRevisions: revisions.map(serializeRevision), executionAttempts: attempts.map((entry) => entry.scope === "scenario" ? redactScenarioReferences(serializeAttempt(entry)) : serializeAttempt(entry)), stageResults: stageResults.map(serializeStageResult), participantExitHistory: serializedExits },
+    scenarios: { current: scenarios.map((entry) => redactScenarioReferences(serializeScenario(entry))) },
   };
   dossier.timeline = buildTimeline({ snapshots: serializedSnapshots, events: dossier.evidence.events, revisions: dossier.evidence.evaluationRevisions, attempts: dossier.evidence.executionAttempts, stageResults: dossier.evidence.stageResults, scenarios: dossier.scenarios.current, exits: serializedExits });
   const canonical = canonicalize(dossier, "issueHistoryDocument");

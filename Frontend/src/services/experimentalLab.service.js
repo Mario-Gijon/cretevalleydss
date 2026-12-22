@@ -60,3 +60,30 @@ export const vikorStrategyClient = Object.freeze({
     { ...jsonRequest("POST", { base: token(base), input: { v } }), signal }),
   save: (issueId, body) => request(`${path(issueId)}/vikor/scenario`, jsonRequest("POST", body)),
 });
+
+// Fixed EDAS routes. The server validates the signed preview before saving.
+export const edasWeightsClient = Object.freeze({
+  read: (id, signal) => request(`${path(id)}/edas`, { method: "GET", signal }),
+  preview: (id, base, input, signal) => request(`${path(id)}/edas/preview`,
+    { ...jsonRequest("POST", { base: token(base), input: inputDto(input) }), signal }),
+  save: (id, body) => request(`${path(id)}/edas/scenario`, jsonRequest("POST", body)),
+});
+
+function privateWeightClient(model) {
+  return Object.freeze({
+    read: (id, signal) => request(`${path(id)}/${model}`, { method: "GET", signal }),
+    preview: (id, base, input, signal) => request(`${path(id)}/${model}/preview`,
+      { ...jsonRequest("POST", { base: token(base), input: inputDto(input) }), signal }),
+    curve: (id, base, criterionId, signal) => request(`${path(id)}/${model}/slider-curve`,
+      { ...jsonRequest("POST", { base: token(base), criterionId }), signal }),
+    save: (id, body) => request(`${path(id)}/${model}/scenario`, jsonRequest("POST", body)),
+  });
+}
+
+// The registered clients use fixed server routes.
+export const privateWeightClients = Object.freeze({
+  edas: Object.freeze({ ...edasWeightsClient,
+    curve: (id, base, criterionId, signal) => request(`${path(id)}/edas/slider-curve`,
+      { ...jsonRequest("POST", { base: token(base), criterionId }), signal }) }),
+  aras: privateWeightClient("aras"), marcos: privateWeightClient("marcos"),
+});

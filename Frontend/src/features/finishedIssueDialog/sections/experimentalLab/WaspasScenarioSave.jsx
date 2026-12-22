@@ -22,7 +22,7 @@ export default function WaspasScenarioSave({ issue, base, input, confirmed, onSa
   const inputKey = JSON.stringify([base, input]);
   const fingerprint = JSON.stringify([base.modelId, name.trim(), description.trim(), inputKey, confirmed?.hash]);
   useEffect(() => { setMessage(""); setRestart(false); }, [inputKey]);
-  if (!account?.id || account.id !== issue?.owner?.id) return null;
+  if (!account?.id || !issue?.id) return null;
   const changed = () => { request.current = null; setMessage(""); setRestart(false); };
   const save = async () => {
     if (lock.current || !name.trim() || !confirmed?.confirmationToken || !confirmed.hash || restart) return;

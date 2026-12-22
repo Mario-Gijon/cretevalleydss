@@ -2,12 +2,14 @@ import { Alternative } from "../../../models/Alternatives.js";
 import { Criterion } from "../../../models/Criteria.js";
 import { IssueEvaluation } from "../../../models/IssueEvaluations.js";
 import { Issue } from "../../../models/Issues.js";
+import { getVisibleActiveIssueIdsForUser, getUserFinishedIssueIds } from "../../issues/shared/queries.js";
+import { requireScenarioActor } from "../../issues/scenarios/privateScenarioAccess.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { IssueStageResult } from "../../../models/IssueStageResults.js";
 import { Participation } from "../../../models/Participations.js";
 
 import { toIdString } from "../../../utils/common/ids.js";
-import { isValidObjectIdLike } from "../../../utils/common/mongoose.js";
+import { isValidObjectIdLike, toObjectIdOrNull } from "../../../utils/common/mongoose.js";
 import { EVALUATION_STAGES } from "../../decisionPlugins/evaluations/index.js";
 import {
   getOwnerActionFlags,
@@ -76,6 +78,7 @@ const buildAdminIssuesFilter = ({
 };
 
 export const getAdminIssuesListPayload = async ({
+  userId = null,
   search = "",
   active = "all",
   currentStage = "all",
@@ -109,6 +112,15 @@ export const getAdminIssuesListPayload = async ({
   }
 
   const issueIds = issues.map((issue) => issue._id);
+  let privateIssueIds = [];
+  if (userId) {
+    requireScenarioActor(userId);
+    const [activeAccess, finishedAccess] = await Promise.all([
+      getVisibleActiveIssueIdsForUser(userId), getUserFinishedIssueIds(userId),
+    ]);
+    const visible = new Set([...activeAccess.issueIds, ...finishedAccess]);
+    privateIssueIds = issueIds.filter((id) => visible.has(String(id)));
+  }
 
   const [
     alternativesAgg,
@@ -213,7 +225,7 @@ export const getAdminIssuesListPayload = async ({
     ]),
 
     IssueScenario.aggregate([
-      { $match: { issue: { $in: issueIds } } },
+      { $match: { issue: { $in: privateIssueIds }, createdBy: toObjectIdOrNull(userId) } },
       {
         $group: {
           _id: "$issue",

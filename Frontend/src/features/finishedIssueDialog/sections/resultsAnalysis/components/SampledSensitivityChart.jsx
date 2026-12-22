@@ -7,6 +7,38 @@ import { buildSensitivitySeries } from "../logic/sensitivitySeries.js";
 
 ChartJS.register(LinearScale, LineController, LineElement, PointElement, Legend, Tooltip);
 
+// Canvas tooltips do not wrap automatically. Leave room for padding, the
+// dataset color box and the caret, including at the chart's edges.
+function wrapTooltipText(text, chart) {
+  if (!chart?.ctx || !chart.width) return text;
+  const { ctx } = chart;
+  const maxWidth = Math.max(24, chart.width - 64);
+  ctx.save();
+  ctx.font = `${ChartJS.defaults.font.size}px ${ChartJS.defaults.font.family}`;
+  const fits = (value) => ctx.measureText(value).width <= maxWidth;
+  const lines = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (fits(candidate)) {
+      line = candidate;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = "";
+    for (const character of word) {
+      if (line && !fits(line + character)) {
+        lines.push(line);
+        line = "";
+      }
+      line += character;
+    }
+  }
+  if (line) lines.push(line);
+  ctx.restore();
+  return lines.length > 1 ? lines : text;
+}
+
 export default function SampledSensitivityChart({ alternatives, entries, xLabel, label, sampled = false,
   valueLabel, valueName, colorIds, yMin = 0, yMax = 1, sampleLabel = "weight", exactTable = false, children }) {
   const theme = useTheme();
@@ -17,8 +49,9 @@ export default function SampledSensitivityChart({ alternatives, entries, xLabel,
   }, entries, 0), [alternatives, entries, colorIds]);
   const options = buildCartesianChartOptions({
     xAxis: { label: xLabel, min: 0, max: 1 }, yAxis: { label: valueLabel, min: yMin, max: yMax },
-    tooltipLabel: (c) => sampled ? `${c.dataset.label} · ${sampleLabel} ${String(c.raw.x)} · ${valueName} ${String(c.raw.y)}`
-      : `${c.dataset.label} · ${valueName} ${String(c.raw.y)}`,
+    tooltipLabel: (c) => wrapTooltipText(sampled
+      ? `${c.dataset.label} · ${sampleLabel} ${String(c.raw.x)} · ${valueName} ${String(c.raw.y)}`
+      : `${c.dataset.label} · ${valueName} ${String(c.raw.y)}`, c.chart),
   });
   options.scales.x = { ...options.scales.x, type: "linear", min: 0, max: 1 };
   for (const axis of Object.values(options.scales)) {
@@ -28,7 +61,8 @@ export default function SampledSensitivityChart({ alternatives, entries, xLabel,
     axis.border = { color: theme.palette.divider };
   }
   options.plugins.legend.labels.color = theme.palette.text.primary;
-  if (!sampled) options.plugins.tooltip.callbacks.title = (items) => items.length ? `${xLabel} ${String(items[0].raw.x)}` : "";
+  if (!sampled) options.plugins.tooltip.callbacks.title = (items) => items.length
+    ? wrapTooltipText(`${xLabel} ${String(items[0].raw.x)}`, items[0].chart) : "";
   // Pick a recorded x sample, never a value interpolated along a line.
   options.interaction = { mode: "index", axis: "x", intersect: false };
   options.animation = false;

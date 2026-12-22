@@ -1,4 +1,5 @@
 import { IssueResultsAnalysis } from "../../../models/IssueResultsAnalyses.js";
+import { privateScenarioFilter, requireScenarioActor } from "../scenarios/privateScenarioAccess.js";
 import { IssueScenario } from "../../../models/IssueScenarios.js";
 import { readTopsisInterpretationSamples } from "../experimentalLab/experimentalLabService.js";
 import { requestGenericIssueAnalysis } from "../../../services/modelApi/genericResultsAnalysisClient.js";
@@ -29,13 +30,13 @@ const assertFinishedIssueAccess = async ({ issueId, userId, getIssue = getIssueB
   return issue;
 };
 
-const resolveCurrentExecutionOrThrow = async ({ issue, executionKey, scenarioModel = IssueScenario }) => {
+const resolveCurrentExecutionOrThrow = async ({ issue, userId, executionKey, scenarioModel = IssueScenario }) => {
   const key = normalizeExecutionKeyOrThrow(executionKey);
   if (key === "base") return { key, type: "base", scenarioId: null };
   if (!isValidObjectIdLike(key)) {
     throw createBadRequestError("Scenario execution is not available for this finished issue", { field: "executionKey" });
   }
-  const scenario = await scenarioModel.findOne({ _id: key, issue: issue._id }).select("_id").lean();
+  const scenario = await scenarioModel.findOne({ _id: key, ...privateScenarioFilter({ issueId: issue._id, userId }) }).select("_id").lean();
   if (!scenario) {
     throw createBadRequestError("Scenario execution is not available for this finished issue", { field: "executionKey" });
   }
@@ -84,6 +85,9 @@ const resolveCriteriaWeightingApiModelKeyOrThrow = (analysisContext) => {
 const generateAndReplace = async ({
   issue,
   descriptor,
+  userId,
+  getIssue = getIssueByIdOrThrow,
+  scenarioModel = IssueScenario,
   analysisModel = IssueResultsAnalysis,
   historyBuilder = buildIssueHistoryDocument,
   analysisContextBuilder = buildAnalysisContext,
@@ -93,7 +97,7 @@ const generateAndReplace = async ({
   readTopsisSamples = readTopsisInterpretationSamples,
   now = () => new Date(),
 }) => {
-  const history = await historyBuilder({ issueId: issue._id });
+  const history = await historyBuilder({ issueId: issue._id, ...(descriptor.type === "scenario" ? { scenarioActorId: userId, scenarioId: descriptor.scenarioId } : {}) });
   const context = analysisContextBuilder(history);
   const projected = executionProjector({ analysisContext: context, executionKey: descriptor.key });
   const genericAnalysis = await requestAnalysis({ analysisContext: projected.analysisContext });
@@ -118,15 +122,23 @@ const generateAndReplace = async ({
     ...(criteriaContext ? { criteriaWeighting: { apiModelKey: criteriaApiModelKey, analysis: clone(criteriaAnalysis) } } : {}),
     alternativeEvaluation: { apiModelKey, analysis: clone(modelAnalysis) },
   };
+  // Authorization may have changed while the analysis service was running.
+  const currentIssue = await assertFinishedIssueAccess({ issueId: issue._id, userId, getIssue });
+  if (descriptor.type === "scenario") {
+    await resolveCurrentExecutionOrThrow({ issue: currentIssue, userId, executionKey: descriptor.key, scenarioModel });
+  }
   const generatedAt = now();
   const entry = await analysisModel.findOneAndUpdate(
-    { issue: issue._id, executionKey: descriptor.key },
+    { issue: issue._id, executionKey: descriptor.key, executionType: descriptor.type, scenario: descriptor.scenarioId,
+      ...(descriptor.type === "scenario" ? { $or: [{ scenarioOwner: userId }, { scenarioOwner: null }] } : {}) },
     {
       $set: {
         issue: issue._id,
         executionKey: descriptor.key,
         executionType: descriptor.type,
         scenario: descriptor.scenarioId,
+        scenarioOwner: descriptor.type === "scenario" ? userId : null,
+        privacyVersion: descriptor.type === "scenario" ? 1 : null,
         genericAnalysis: clone(genericAnalysis),
         stageAnalyses,
         generatedAt,
@@ -154,12 +166,14 @@ export const getOrGenerateFinishedIssueExecutionAnalysis = async ({
   now,
 }) => {
   const issue = await assertFinishedIssueAccess({ issueId, userId, getIssue });
-  const descriptor = await resolveCurrentExecutionOrThrow({ issue, executionKey, scenarioModel });
+  const descriptor = await resolveCurrentExecutionOrThrow({ issue, userId, executionKey, scenarioModel });
   if (!force) {
-    const existing = await analysisModel.findOne({ issue: issue._id, executionKey: descriptor.key }).lean();
+    const existing = await analysisModel.findOne({ issue: issue._id, executionKey: descriptor.key,
+      executionType: descriptor.type, scenario: descriptor.scenarioId,
+      ...(descriptor.type === "scenario" ? { scenarioOwner: requireScenarioActor(userId), privacyVersion: 1 } : {}) }).lean();
     if (existing) return serializePersistedExecutionAnalysis(existing);
   }
-  return generateAndReplace({ issue, descriptor, analysisModel, historyBuilder, analysisContextBuilder, executionProjector, requestAnalysis, requestModelAnalysis, readTopsisSamples, now });
+  return generateAndReplace({ issue, descriptor, userId, getIssue, scenarioModel, analysisModel, historyBuilder, analysisContextBuilder, executionProjector, requestAnalysis, requestModelAnalysis, readTopsisSamples, now });
 };
 
 export const reloadFinishedIssueExecutionAnalyses = async ({ issueId, userId, executionKeys, ...dependencies }) => {
@@ -170,6 +184,11 @@ export const reloadFinishedIssueExecutionAnalyses = async ({ issueId, userId, ex
   if (new Set(keys).size !== keys.length) {
     throw createBadRequestError("executionKeys must not contain duplicates", { field: "executionKeys" });
   }
+  // Validate the entire comparison before starting any generation or writes.
+  const issue = await assertFinishedIssueAccess({ issueId, userId, getIssue: dependencies.getIssue });
+  await Promise.all(keys.map((executionKey) => resolveCurrentExecutionOrThrow({
+    issue, userId, executionKey, scenarioModel: dependencies.scenarioModel,
+  })));
   return Promise.all(keys.map((executionKey) => getOrGenerateFinishedIssueExecutionAnalysis({ issueId, userId, executionKey, force: true, ...dependencies })));
 };
 
@@ -181,7 +200,14 @@ export const tryGenerateFinishedIssueExecutionAnalysis = async (input) => {
   }
 };
 
-export const listPersistedIssueExecutionAnalyses = async ({ issueId, analysisModel = IssueResultsAnalysis }) => {
-  const entries = await analysisModel.find({ issue: issueId }).sort({ executionKey: 1 }).lean();
-  return entries.map(serializePersistedExecutionAnalysis);
+export const listPersistedIssueExecutionAnalyses = async ({ issueId, userId, analysisModel = IssueResultsAnalysis }) => {
+  const issue = await assertFinishedIssueAccess({ issueId, userId });
+  const actor = requireScenarioActor(userId);
+  const ids = await IssueScenario.find(privateScenarioFilter({ issueId: issue._id, userId: actor })).distinct("_id");
+  const entries = await analysisModel.find({ issue: issue._id, $or: [
+    { executionKey: "base", executionType: "base", scenario: null },
+    { executionType: "scenario", scenario: { $in: ids }, scenarioOwner: actor, privacyVersion: 1 },
+  ] }).sort({ executionKey: 1 }).lean();
+  return entries.filter((entry) => entry.executionType === "base" || entry.executionKey === String(entry.scenario))
+    .map(serializePersistedExecutionAnalysis);
 };

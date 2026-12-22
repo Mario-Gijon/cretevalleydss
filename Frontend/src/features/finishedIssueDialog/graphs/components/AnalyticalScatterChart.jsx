@@ -1,4 +1,5 @@
 import { alpha } from "@mui/material/styles";
+import { useLightAnalysisCharts, withLightChartText } from "../../../../components/analyticalGraphs/AnalysisChartAppearance.jsx";
 import { Scatter } from "react-chartjs-2";
 import {
   Chart as ChartJS,
@@ -31,6 +32,7 @@ ChartJS.register(
  * @returns {JSX.Element|null}
  */
 export const AnalyticalScatterChart = ({ data, phase, compact = false, color }) => {
+  const light = useLightAnalysisCharts();
   const viewModel = buildAnalyticalScatterViewModel({ data, phase });
 
   if (!viewModel) return null;
@@ -104,5 +106,5 @@ export const AnalyticalScatterChart = ({ data, phase, compact = false, color }) 
     },
   };
 
-  return <Scatter data={chartData} options={chartOptions} />;
+  return <Scatter data={chartData} options={withLightChartText(chartOptions, light)} />;
 };

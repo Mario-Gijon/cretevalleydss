@@ -11,6 +11,7 @@ import {
   assertBaseToken, buildWeightGrid, LAB_LIMITS, makeBaseContract, parseRunRequest,
   resolveLabVector, toEvidenceOrder, validateOutcome,
 } from "./weightContract.js";
+import { requireSaveCapability, signSaveConfirmation } from "./saveConfirmationContract.js";
 import { collectCriterionSamples } from "./criterionSensitivity.js";
 import { createSliderCurveCache } from "./sliderCurveCache.js";
 import { buildTopsisSliderCurve, topsisSliderCurveKey, validateTopsisSlider } from "./topsisSliderCurve.js";
@@ -171,6 +172,15 @@ async function authorizedBase({ issueId, userId }) {
   return { issue, base: await loadOfficialLabBase(issue) };
 }
 
+// Only the deterministic grid belongs to the shared official snapshot. Older
+// documents may also contain ad hoc requests, whose owners were never recorded.
+export function officialLabEntries(base, lab) {
+  const planned = new Map(buildWeightGrid(base).vectors.map((vector) => [vector.hash, vector.weights]));
+  planned.set(base.vector.hash, base.baseWeights);
+  return (lab?.entries ?? []).filter((entry) => planned.has(entry.hash)
+    && JSON.stringify(planned.get(entry.hash)) === JSON.stringify(entry.weights));
+}
+
 const publicEntry = ({ hash, weights, scores, ranking, ranks, discriminates }) =>
   ({ hash, weights, scores, ranking, ranks, discriminates });
 
@@ -180,22 +190,22 @@ export async function getExperimentalLab(input) {
   const status = issue.enableExperimentalLab !== true ? "disabled" : lab?.status ?? "unavailable";
   return {
     version: 1, base: base.token, status, reason: lab?.reason ?? null,
-    canRun: true, showLab: (status === "ready" || status === "partial") && (lab?.entries.length ?? 0) > 1,
+    canRun: true, showLab: (status === "ready" || status === "partial") && officialLabEntries(base, lab).length > 1,
     criterionIds: base.criterionIds, alternativeIds: base.alternativeIds,
     baseHash: base.vector.hash,
-    entries: (lab?.entries ?? [baseEntry(base)]).map(publicEntry),
+    entries: (lab ? officialLabEntries(base, lab) : [baseEntry(base)]).map(publicEntry),
   };
 }
 
 // A bounded, process-local cache. Entries are never written to MongoDB.
 const transient = new Map();
 const TRANSIENT_TTL = 15 * 60_000;
-async function runTransientBatch(base, vectors, dependencies) {
+async function runTransientBatch(base, vectors, dependencies, userId) {
   const now = Date.now();
   for (const [key, item] of transient) {
     if (item.expiresAt < now && !item.running.size) transient.delete(key);
   }
-  const key = base.token.snapshotHash;
+  const key = JSON.stringify([String(userId), base.issueId, base.token.snapshotHash]);
   let cache = transient.get(key);
   if (!cache) {
     if (transient.size >= 64) throw new AppError("Experimental lab cache is full.", { statusCode: 429, code: "LAB_CAPACITY_REACHED" });
@@ -233,8 +243,8 @@ async function runTransientBatch(base, vectors, dependencies) {
   return Promise.all(vectors.map((v) => cache.entries.get(v.hash) || cache.running.get(v.hash)));
 }
 
-async function runTransient(base, vector, dependencies) {
-  return (await runTransientBatch(base, [vector], dependencies))[0];
+async function runTransient(base, vector, dependencies, userId) {
+  return (await runTransientBatch(base, [vector], dependencies, userId))[0];
 }
 
 // Preview requests never initialize or write a Lab document.
@@ -243,13 +253,27 @@ export async function previewExperimentalLab({ issueId, userId, body, dependenci
   const { issue, base } = await authorizedBase({ issueId, userId });
   assertBaseToken(base.token, request.base);
   const vector = resolveLabVector(base, request.input);
-  const response = (entry) => ({ status: "ready", base: base.token, input: request.input,
-    hash: vector.hash, entry: publicEntry(entry) });
-  if (vector.hash === base.vector.hash) return response(baseEntry(base));
   const lab = issue.enableExperimentalLab === true ? await readLab(base) : null;
-  const hit = lab?.entries.find((entry) => entry.hash === vector.hash);
+  const response = (entry) => {
+    let confirmationToken;
+    if (issue.apiModelKey === "topsis" && lab?.contract === "topsisNumericWeightsV1"
+      && ["ready", "partial"].includes(lab.status) && officialLabEntries(base, lab).length >= 2) {
+      requireSaveCapability(issue);
+      confirmationToken = signSaveConfirmation({ issue, base, userId, vector, outcome: entry });
+    }
+    return { status: "ready", base: base.token, input: request.input, hash: vector.hash,
+      entry: publicEntry(entry), ...(confirmationToken ? { confirmationToken } : {}) };
+  };
+  if (vector.hash === base.vector.hash) return response(baseEntry(base));
+  const hit = officialLabEntries(base, lab).find((entry) => entry.hash === vector.hash);
   if (hit) verifyStoredEntry(hit, vector, base);
-  return response(hit || await runTransient(base, vector, dependencies));
+  // A save proof is issued from a server calculation scoped to the actor.
+  // Read-only previews can still use the verified official grid.
+  const canConfirm = issue.apiModelKey === "topsis" && issue.enableExperimentalLab === true
+    && lab?.contract === "topsisNumericWeightsV1" && ["ready", "partial"].includes(lab.status)
+    && officialLabEntries(base, lab).length >= 2;
+  return response(canConfirm ? await runTransient(base, vector, dependencies, userId)
+    : hit || await runTransient(base, vector, dependencies, userId));
 }
 
 function verifyStoredEntry(entry, vector, base) {
@@ -269,7 +293,7 @@ export async function readTopsisInterpretationSamples(issue, execution, {
   const lab = await readStoredLab(base);
   if (!lab) return null;
 
-  const entries = new Map(lab.entries.map((entry) => [entry.hash, entry]));
+  const entries = new Map(officialLabEntries(base, lab).map((entry) => [entry.hash, entry]));
   const criteria = base.criterionIds.map((criterionId) => {
     const samples = [];
     let eligible = 0;
@@ -310,11 +334,20 @@ export async function getCriterionSensitivity({ issueId, userId, body, dependenc
   parseRunRequest({ base: body.base, input: {} });
   const { issue, base } = await authorizedBase({ issueId, userId });
   assertBaseToken(base.token, body.base);
-  const result = await collectCriterionSamples({ base, criterionId: body.criterionId,
-    enabled: issue.enableExperimentalLab === true }, {
-    baseEntry, readLab, initializeLab, claimVariants, verifyStoredEntry,
-    computeClaim: (source, claim) => computeClaim(source, claim, dependencies),
-    runTransientBatch: (source, variants) => runTransientBatch(source, variants, dependencies),
+  const lab = issue.enableExperimentalLab === true ? await readLab(base) : null;
+  const official = new Map(officialLabEntries(base, lab).map((entry) => [entry.hash, entry]));
+  const result = await collectCriterionSamples({ base, criterionId: body.criterionId }, {
+    baseEntry,
+    runTransientBatch: async (source, variants) => {
+      const missing = [];
+      const hits = [];
+      for (const vector of variants) {
+        const hit = official.get(vector.hash);
+        if (hit) { verifyStoredEntry(hit, vector, source); hits.push(hit); }
+        else missing.push(vector);
+      }
+      return [...hits, ...await runTransientBatch(source, missing, dependencies, userId)];
+    },
   });
   return { version: 1, base: base.token, entries: result.entries.map(publicEntry), samples: result.samples };
 }
@@ -342,7 +375,7 @@ export async function getTopsisSliderCurve({ issueId, userId, body, dependencies
     return { ...curve, source: "precomputed" };
   }
   // Existing executions predate the separate grid store.
-  return sliderCurves(topsisSliderCurveKey(base, body.criterionId), () =>
+  return sliderCurves(JSON.stringify([String(userId), topsisSliderCurveKey(base, body.criterionId)]), () =>
     buildTopsisSliderCurve(base, body.criterionId, baseEntry(base),
       (variants) => requestLabVariants(base, variants, dependencies)).then((curve) => ({ ...curve, source: "legacy" })));
 }
@@ -353,13 +386,8 @@ export async function runExperimentalLab({ issueId, userId, body, dependencies =
   assertBaseToken(base.token, request.base);
   const vector = resolveLabVector(base, request.input);
   if (vector.hash === base.vector.hash) return { status: "ready", entry: publicEntry(baseEntry(base)) };
-  if (issue.enableExperimentalLab !== true) {
-    return { status: "ready", entry: publicEntry(await runTransient(base, vector, dependencies)) };
-  }
-  await initializeLab(base);
-  const claim = await claimVariants(base, [vector], { strict: true });
-  if (claim.hits.length) return { status: "ready", entry: publicEntry(claim.hits[0]) };
-  if (claim.waiting.length) return { status: "pending", hash: vector.hash };
-  const [result] = await computeClaim(base, claim, dependencies);
-  return { status: "ready", entry: publicEntry({ ...result, weights: vector.weights }) };
+  const lab = issue.enableExperimentalLab === true ? await readLab(base) : null;
+  const hit = officialLabEntries(base, lab).find((entry) => entry.hash === vector.hash);
+  if (hit) verifyStoredEntry(hit, vector, base);
+  return { status: "ready", entry: publicEntry(hit || await runTransient(base, vector, dependencies, userId)) };
 }

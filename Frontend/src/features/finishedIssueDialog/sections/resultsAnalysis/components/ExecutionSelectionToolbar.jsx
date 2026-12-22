@@ -4,13 +4,13 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import CompareArrowsRoundedIcon from "@mui/icons-material/CompareArrowsRounded";
 
-import { executionSelectionToolbarSx } from "../resultsAnalysis.styles.js";
+import { analysisToolbarLightSx, executionSelectionToolbarSx } from "../resultsAnalysis.styles.js";
 
 const ExecutionSelectionToolbar = ({ data, selectedExecutionKeys, onToggleExecution, onRemoveExecution, onSelectBase, reload }) => {
   const [anchorEl, setAnchorEl] = useState(null);
   const selectedSet = new Set(selectedExecutionKeys);
 
-  return <Box sx={executionSelectionToolbarSx}>
+  return <Box sx={[executionSelectionToolbarSx, analysisToolbarLightSx]}>
     <Stack direction="row" spacing={0.8} alignItems="center">
       <CompareArrowsRoundedIcon sx={{ color: "secondary.light" }} />
       <Typography variant="body2" sx={{ fontWeight: "fontWeightBold" }}>{data.selection.label}</Typography>
